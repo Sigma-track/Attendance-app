@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1F4E5F">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Attendance">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<title>Attendance Sheet</title>
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<div id="app"></div>
+
+<div class="modal" id="startModal" hidden>
+  <form class="sheetbox" id="startForm">
+    <h2>Start a lecture</h2>
+    <p class="sub" id="startDate"></p>
+    <label for="fLecture">LECTURE</label>
+    <input id="fLecture" name="lecture" type="text" placeholder="e.g. Nursing Quality Standards" autocomplete="off" required>
+    <label for="fDoctor">DOCTOR</label>
+    <input id="fDoctor" name="doctor" type="text" placeholder="Your name" autocomplete="off" required>
+    <div class="actions">
+      <button type="button" class="ghost" id="cancelStart">Cancel</button>
+      <button type="submit" class="primary" id="confirmStart">Start</button>
+    </div>
+  </form>
+</div>
+
+<div class="toast" id="toast" hidden></div>
+<script src="app.js"></script>
+<script>
+if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
+  window.addEventListener('load', function () {
+    navigator.serviceWorker.register('./sw.js').catch(function () {});
+  });
+}
+</script>
+</body>
+</html>
