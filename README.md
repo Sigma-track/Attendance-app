@@ -16,8 +16,8 @@ sent anywhere and there is no network code in these files.
     none.
 - `active`: the profile the app opens with. `bue` is the default.
 - `product`: the product identity in one place: `name`, `logo` (the
-  transparent artwork, for the light header) and `show`. `show: false` takes
-  the name and the logo out of the app.
+  transparent artwork, shown at the bottom of the home screen above
+  "Powered by ...") and `show`. `show: false` takes it out of the app.
 - `colors`: `ink` (buttons, bars, the home shape), `blue` (headings and
   links), `sky`, `highlight`, `ok`, `danger`.
 
