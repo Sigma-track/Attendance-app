@@ -335,7 +335,11 @@
     for (var i = 0; i < db.students.length; i++) {
       if (String(db.students[i].field_1).trim() === id) { student = db.students[i]; break; }
     }
-    if (!student) return Promise.reject(new Error('Unknown ID ' + id));
+    if (!student) {
+      return Promise.reject(new Error(db.students.length
+        ? 'Unknown ID ' + id
+        : 'Import the students list first.'));
+    }
     var dup = attendanceFor(s.Id).filter(function (a) { return String(a.field_1).trim() === id; });
     if (dup.length) return Promise.reject(new Error(student.Title + ' is already checked in'));
 
@@ -926,7 +930,9 @@
           }
           if (!scan.warned) {
             scan.warned = true;
-            setScanMsg('Unknown ID. That code does not match a student on the list.');
+            setScanMsg(db.students.length
+              ? 'Unknown ID. That code does not match a student on the list.'
+              : 'Import the students list first.');
           }
         }
         scan.raf = requestAnimationFrame(scanLoop);
