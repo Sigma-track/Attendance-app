@@ -1844,7 +1844,7 @@
       /* ping is the one action that answers without a key, and it says whether
          this Web App wants one at all, so an older Code.gs still connects. */
       cloudAsk('ping').then(function (p) {
-        if (p && p.keyRequired === false) return { ok: true };
+        if (p && p.keyRequired !== true) return { ok: true };
         if (!k) throw new Error('Enter the App Key from your admin');
         return cloudAsk('verify').then(function (j) {
           if (!j || !j.ok) throw new Error((j && j.error) || 'The sheet refused the key');
