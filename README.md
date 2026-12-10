@@ -32,6 +32,13 @@ moves its records into the default profile the first time it loads.
 `manifest.json` also carries the app name and theme colour for the installed
 app.
 
+## Updates
+The service worker is network-first with a 3.5 s budget and a cache fallback,
+so a new build lands on the next reload and the app still opens with no
+connection. When a new version takes over, the app shows a small
+"New version - tap to update" bar; tapping it reloads. Bump `CACHE` in `sw.js`
+when you replace the files.
+
 ## Screens
 - Home: today's lectures and the last sheets.
 - Live: start a lecture, check students in by typing the university ID or by
