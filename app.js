@@ -1306,7 +1306,9 @@
       var qrCol = pick(/qr|barcode/);
       if (idCol >= 0) iId = idCol;
       if (nameCol >= 0) iName = nameCol;
-      if (qrCol >= 0) iQr = qrCol;
+      /* No QR column means no QR value. Leaving the default would copy the
+         student's ID into the QR field and print the wrong card. */
+      iQr = qrCol;
       rows = rows.slice(1);
     }
 
@@ -1320,7 +1322,7 @@
         Id: list.length + 1,
         field_1: id,
         Title: nm || id,
-        QRCode: String(r[iQr] == null ? '' : r[iQr]).trim()
+        QRCode: iQr >= 0 ? String(r[iQr] == null ? '' : r[iQr]).trim() : ''
       });
     });
     return list;
@@ -2002,7 +2004,7 @@
       '<main class="screen sheets settings connect">' +
         '<div class="topbar">' +
           '<a class="back" data-nav="' + back + '" href="#" aria-label="Back">' + ICON_BACK + '</a>' +
-          '<div class="head-text"><h1>Connection</h1><p>Web App link and App Key \u00b7 v31</p></div>' +
+          '<div class="head-text"><h1>Connection</h1><p>Web App link and App Key \u00b7 v32</p></div>' +
         '</div>' +
         keyErrorCard() +
         '<div class="cfield"><label for="cUrl">WEB APP URL</label>' +
