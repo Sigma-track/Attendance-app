@@ -1214,3 +1214,20 @@ body { display: block; background: #fff; }
 .screen.studentslist .attendee .delrow,
 .sheet .attendee .checkdel { margin-left: auto; flex: 0 0 auto; }
 .sheet .attendee .checkdel { margin-left: calc(6 * var(--k)); }
+
+/* ===== the scanner banner: who was just read, and how many ===== */
+.scan-banner {
+  position: absolute; left: calc(40 * var(--k)); right: calc(40 * var(--k)); bottom: calc(60 * var(--k));
+  display: flex; align-items: center; gap: calc(18 * var(--k));
+  padding: calc(20 * var(--k)) calc(28 * var(--k)); border-radius: calc(32 * var(--k));
+  background: rgba(14,124,102,.94); color: #fff;
+}
+.scan-banner[hidden] { display: none; }
+.scan-banner.dup { background: rgba(191,120,10,.95); }
+.scan-banner.err { background: rgba(206,11,33,.94); }
+.scan-banner .scan-count {
+  flex: 0 0 auto; min-width: calc(64 * var(--k)); height: calc(64 * var(--k)); border-radius: calc(32 * var(--k));
+  background: rgba(255,255,255,.22); display: flex; align-items: center; justify-content: center;
+  font-size: calc(30 * var(--k)); font-weight: 700; padding: 0 calc(14 * var(--k));
+}
+.scan-banner .scan-name { flex: 1 1 auto; font-size: calc(32 * var(--k)); font-weight: 600; line-height: 1.25; }

@@ -1625,6 +1625,48 @@
     stage.appendChild(b);
   }
 
+  /* A short tone on every read, so the student standing in front of the phone
+     hears that the card was accepted. Built with the audio API, so it needs no
+     sound file and works with the app offline. */
+  var audioCtx = null;
+  function beep(kind) {
+    try {
+      if (navigator.vibrate) navigator.vibrate(kind === 'ok' ? 45 : [35, 70, 35]);
+      var AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      if (!audioCtx) audioCtx = new AC();
+      if (audioCtx.state === 'suspended') audioCtx.resume();
+      var t0 = audioCtx.currentTime;
+      var notes = kind === 'ok' ? [[1046, 0, 0.10]]
+        : kind === 'dup' ? [[466, 0, 0.09], [466, 0.13, 0.09]]
+          : [[233, 0, 0.20]];
+      notes.forEach(function (n) {
+        var o = audioCtx.createOscillator(), g = audioCtx.createGain();
+        o.type = 'sine';
+        o.frequency.value = n[0];
+        g.gain.setValueAtTime(0.0001, t0 + n[1]);
+        g.gain.exponentialRampToValueAtTime(0.32, t0 + n[1] + 0.012);
+        g.gain.exponentialRampToValueAtTime(0.0001, t0 + n[1] + n[2]);
+        o.connect(g);
+        g.connect(audioCtx.destination);
+        o.start(t0 + n[1]);
+        o.stop(t0 + n[1] + n[2] + 0.03);
+      });
+    } catch (e) { }
+  }
+
+  function scanBanner(text, kind) {
+    if (!scan.el) return;
+    var b = scan.el.querySelector('.scan-banner');
+    if (!b) return;
+    b.hidden = false;
+    b.className = 'scan-banner ' + (kind || '');
+    var n = b.querySelector('.scan-name');
+    if (n) n.textContent = text;
+    var c = b.querySelector('.scan-count');
+    if (c) c.textContent = String(scan.count || 0);
+  }
+
   function scanLoop(ts) {
     if (!scan.active) return;
     var v = scan.video;
@@ -1637,6 +1679,35 @@
           var id = pick(text);
           if (id) {
             var cb = scan.onCode;
+            if (scan.continuous) {
+              /* One card after another: the camera stays open, the same card is
+                 ignored for a few seconds, and every read answers with a tone. */
+              var now = Date.now();
+              if (scan.lastId === id && now - scan.lastIdAt < 3500) {
+                scan.raf = requestAnimationFrame(scanLoop);
+                return;
+              }
+              scan.lastId = id;
+              scan.lastIdAt = now;
+              var out = cb ? cb(id) : null;
+              if (out && out.then) {
+                out.then(function (msg) {
+                  scan.count = (scan.count || 0) + 1;
+                  beep('ok');
+                  scanBanner(msg || 'Checked in', 'ok');
+                }, function (e) {
+                  var m = (e && e.message) || 'Not checked in';
+                  beep(/already/i.test(m) ? 'dup' : 'err');
+                  scanBanner(m, /already/i.test(m) ? 'dup' : 'err');
+                });
+              } else {
+                scan.count = (scan.count || 0) + 1;
+                beep('ok');
+                scanBanner('Scanned ' + id, 'ok');
+              }
+              scan.raf = requestAnimationFrame(scanLoop);
+              return;
+            }
             stopScanner();
             if (cb) cb(id);
             return;
@@ -1677,9 +1748,15 @@
     scan.manualTarget = p.manualTarget || 'cid';
     scan.unknownMsg = p.unknownMsg || '';
     scan.pick = p.pick || idFromCode;
+    scan.continuous = p.continuous !== false;
+    scan.count = 0;
+    scan.lastId = '';
+    scan.lastIdAt = 0;
     scan.onCode = p.onCode || function (id) {
-      checkIn(s, id).then(function (msg) { toast(msg, 'ok'); })
-        .catch(function (e) { toast((e && e.message) || 'Check-in failed', 'err'); });
+      /* The promise goes back to the loop, which plays the tone and shows the
+         name on screen when it resolves. */
+      return checkIn(s, id).then(function (msg) { toast(msg, 'ok'); return msg; })
+        .catch(function (e) { toast((e && e.message) || 'Check-in failed', 'err'); throw e; });
     };
     scan.active = true;
     scan.warned = false;
@@ -1695,6 +1772,7 @@
       '<div class="scanner-stage">' +
         '<video class="scanner-video" playsinline muted autoplay></video>' +
         '<div class="scanner-frame"></div>' +
+        '<div class="scan-banner" hidden><span class="scan-count">0</span><span class="scan-name"></span></div>' +
         '<p class="scanner-msg" hidden></p>' +
       '</div>';
     document.body.appendChild(scan.el);
@@ -2004,7 +2082,7 @@
       '<main class="screen sheets settings connect">' +
         '<div class="topbar">' +
           '<a class="back" data-nav="' + back + '" href="#" aria-label="Back">' + ICON_BACK + '</a>' +
-          '<div class="head-text"><h1>Connection</h1><p>Web App link and App Key \u00b7 v32</p></div>' +
+          '<div class="head-text"><h1>Connection</h1><p>Web App link and App Key \u00b7 v33</p></div>' +
         '</div>' +
         keyErrorCard() +
         '<div class="cfield"><label for="cUrl">WEB APP URL</label>' +
@@ -2520,6 +2598,7 @@
         manualLabel: 'Type the Doctor ID instead',
         manualTarget: 'dId',
         pick: doctorIdFromCode,
+        continuous: false,
         unknownMsg: 'That code does not hold a Doctor ID. Type it instead.',
         onCode: function (id) {
           var f = document.getElementById('dId');
