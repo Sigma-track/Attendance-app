@@ -1074,3 +1074,26 @@ body { display: block; background: #fff; }
 /* the sheet has no admin yet: one quiet line where Settings would be */
 .sheets .nonote { list-style: none; margin: calc(22 * var(--k)) calc(6 * var(--k)) 0; font-size: calc(28 * var(--k)); line-height: 1.5; color: var(--muted); }
 .sheets .nonote b { color: var(--ink); font-weight: 600; }
+
+/* ===== the Team section on Settings (admin only) ===== */
+.screen.settings .teamcard .teamlist { list-style: none; margin: calc(22 * var(--k)) 0 0; padding: 0; display: flex; flex-direction: column; gap: calc(14 * var(--k)); }
+.screen.settings .teamrow { display: flex; align-items: center; gap: calc(18 * var(--k)); flex-wrap: wrap; }
+.screen.settings .teamrow .tinfo { flex: 1 1 auto; min-width: 0; }
+.screen.settings .teamrow .tinfo h2 { margin: 0; font-size: calc(32 * var(--k)); font-weight: 600; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.screen.settings .teamrow .tinfo p { margin: calc(4 * var(--k)) 0 0; font-size: calc(26 * var(--k)); color: var(--muted); }
+.screen.settings .teamrow .you { font-size: calc(22 * var(--k)); font-weight: 600; color: var(--label); letter-spacing: calc(1 * var(--k)); text-transform: uppercase; }
+.screen.settings .tchip.static { background: #F1F3F5; border-color: transparent; color: var(--muted); cursor: default; }
+.screen.settings .tchip {
+  flex: 0 0 auto; height: calc(78 * var(--k)); padding: 0 calc(26 * var(--k)); border: calc(3 * var(--k)) solid #E3E8EB;
+  border-radius: calc(39 * var(--k)); background: #fff; color: var(--teal); font: inherit;
+  font-size: calc(27 * var(--k)); font-weight: 600; cursor: pointer;
+}
+.screen.settings .teamrow.editing { align-items: flex-start; }
+.screen.settings .troles { display: flex; gap: calc(10 * var(--k)); flex-wrap: wrap; width: 100%; margin-top: calc(8 * var(--k)); }
+.screen.settings .trole, .screen.settings .tcancel {
+  height: calc(74 * var(--k)); padding: 0 calc(22 * var(--k)); border-radius: calc(37 * var(--k));
+  border: calc(3 * var(--k)) solid #E3E8EB; background: #fff; color: var(--ink); font: inherit;
+  font-size: calc(26 * var(--k)); font-weight: 600; cursor: pointer;
+}
+.screen.settings .trole.on { background: var(--teal); border-color: var(--teal); color: #fff; }
+.screen.settings .tcancel { border-color: transparent; background: #F1F3F5; color: var(--muted); }

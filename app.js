@@ -431,11 +431,14 @@
     if (!cloudOn() || !db.me || !db.me.id) return Promise.resolve();
     return cloudAsk('doctor', 'id=' + encodeURIComponent(db.me.id)).then(function (j) {
       if (!j || !j.ok || !j.doctor) return;
-      var admin = !!j.doctor.admin;
+      var known = typeof j.doctor.role === 'string' || typeof j.doctor.admin === 'boolean';
+      var legacy = known ? false : !!(db.me && db.me.legacy);
+      var role = known ? (j.doctor.role || (j.doctor.admin ? 'Admin' : 'Doctor')) : 'Admin';
+      var admin = role === 'Admin';
       var anyAdmin = typeof j.anyAdmin === 'boolean' ? j.anyAdmin : admin;
       var name = String(j.doctor.name || db.me.name || '').trim();
-      if (admin === !!db.me.admin && anyAdmin === db.me.anyAdmin && name === db.me.name) return;
-      var next = Object.assign({}, db.me, { name: name || db.me.name, admin: admin, anyAdmin: anyAdmin });
+      if (role === roleOf() && anyAdmin === db.me.anyAdmin && legacy === !!db.me.legacy && name === db.me.name) return;
+      var next = Object.assign({}, db.me, { name: name || db.me.name, role: role, admin: admin, anyAdmin: anyAdmin, legacy: legacy });
       meSet(next);
       if (route.name === 'sheets') go({ name: 'sheets' });
       else if (route.name === 'home') go({ name: 'home' });
@@ -520,10 +523,23 @@
     try { localStorage.removeItem(LS_ME); localStorage.removeItem(LS_DOCTOR); } catch (e) { }
     db.me = null;
     db.doctor = '';
+    team = { loaded: false, loading: false, list: [], error: '', edit: '', busy: false };
   }
   function meVerified() { return !!(db.me && db.me.verified && db.me.id); }
-  /* The Settings screen belongs to the doctor the sheet marks as admin. */
-  function isAdmin() { return !!(meVerified() && db.me.admin); }
+  /* Admin | Supervisor | Doctor, as the sheet says. */
+  function roleOf() {
+    var m = db.me;
+    if (!m) return '';
+    /* An older Code.gs says nothing about permissions. The app then behaves as
+       it did before roles existed, and Settings says a redeploy is needed. */
+    if (m.legacy) return 'Admin';
+    if (m.role) return m.role;
+    return m.admin ? 'Admin' : 'Doctor';
+  }
+  /* The Settings screen and the team belong to the Admin. */
+  function isAdmin() { return !!(meVerified() && roleOf() === 'Admin'); }
+  /* Reports, merging other doctors' sheets and exporting: Admin or Supervisor. */
+  function canReport() { var r = roleOf(); return meVerified() && (r === 'Admin' || r === 'Supervisor'); }
   function settingsLine() {
     var who = db.me && db.me.name ? db.me.name : 'No doctor';
     return who + ' \u00b7 ' + (cloudOn() ? 'Sheets connected' : 'Sheets off');
@@ -531,18 +547,20 @@
 
   /* A GET that hands back the sheet's own answer even when it says no: the
      sign-in screen needs the difference between a wrong ID and no connection. */
+  function looseJson(res) {
+    if (!res.ok) throw new Error('The sheet did not answer properly');
+    var t = String(res.text || '').replace(/^\)\]\}'\s*/, '').trim();
+    try { return JSON.parse(t); } catch (e) {
+      throw new Error('The link did not answer with sheet data. Check it is the Web App link and that access is set to anyone.');
+    }
+  }
+
   function cloudAsk(action, extra) {
     var u = cloudUrl();
     if (!u) return Promise.reject(new Error('No link saved'));
     var join = u.indexOf('?') < 0 ? '?' : '&';
     return cloudFetch(u + join + 'action=' + encodeURIComponent(action) + (extra ? '&' + extra : ''), { method: 'GET' })
-      .then(function (res) {
-        if (!res.ok) throw new Error('The sheet did not answer properly');
-        var t = String(res.text || '').replace(/^\)\]\}'\s*/, '').trim();
-        try { return JSON.parse(t); } catch (e) {
-          throw new Error('The link did not answer with sheet data. Check it is the Web App link and that access is set to anyone.');
-        }
-      });
+      .then(looseJson);
   }
 
   function doctorSignIn(id) {
@@ -552,12 +570,16 @@
         return { ok: true, doctor: {
           id: String(j.doctor.id == null ? id : j.doctor.id).trim() || String(id),
           name: String(j.doctor.name || '').trim() || String(id),
+          role: j.doctor.role || (j.doctor.admin ? 'Admin' : (j.doctor.role === undefined ? '' : j.doctor.role)),
           admin: !!j.doctor.admin,
-          /* undefined when the deployed script is older than the admin column:
+          /* undefined when the deployed script is older than the role column:
              the app then shows no Settings row and no warning either way. */
           anyAdmin: typeof j.anyAdmin === 'boolean'
             ? j.anyAdmin
-            : (typeof j.doctor.admin === 'boolean' ? !!j.doctor.admin : undefined)
+            : (typeof j.doctor.admin === 'boolean' ? !!j.doctor.admin : undefined),
+          /* true when the deployed script is older than roles: it answers with
+             an id and a name and nothing about permissions. */
+          legacy: !(typeof j.doctor.role === 'string' || typeof j.doctor.admin === 'boolean')
         } };
       }
       var msg = (j && j.error) || 'Could not sign in';
@@ -782,8 +804,10 @@
         (isEnded(s) ? '' : '<span class="pill open" style="margin-right:calc(10 * var(--k))"><i class="dot"></i>Live</span>') +
         ICON_CHEV + '</a></li>';
     }).join('') || '<li style="list-style:none;color:#6B7480;font-size:calc(32 * var(--k))">No lectures recorded yet.</li>';
-    cards += '<li><a class="rowcard" data-nav="admin" href="#"><span class="chip">' + ICON_UP + '</span>' +
-      '<div class="txt"><h2>Merge sheets</h2><p>Import the files other doctors send you</p></div>' + ICON_CHEV + '</a></li>';
+    if (canReport()) {
+      cards += '<li><a class="rowcard" data-nav="admin" href="#"><span class="chip">' + ICON_UP + '</span>' +
+        '<div class="txt"><h2>Merge sheets</h2><p>Import the files other doctors send you</p></div>' + ICON_CHEV + '</a></li>';
+    }
     cards += '<li><a class="rowcard" data-nav="identity" href="#"><span class="chip">' + ICON_DOC + '</span>' +
       '<div class="txt"><h2>University identity</h2><p>' + esc(PROFILE_NAME) + ' \u00b7 switch or add</p></div>' + ICON_CHEV + '</a></li>';
     if (isAdmin()) {
@@ -791,8 +815,8 @@
         '<div class="txt"><h2>Settings</h2><p>' + esc(settingsLine()) + '</p></div>' + ICON_CHEV + '</a></li>';
     } else if (db.me && db.me.anyAdmin === false) {
       /* Nobody owns the Settings screen yet: say so instead of hiding it silently. */
-      cards += '<li class="nonote">No admin is set in the Doctors tab. Mark a doctor with ' +
-        '<b>Is Admin = TRUE</b> there to manage settings.</li>';
+      cards += '<li class="nonote">No Admin is set in the Doctors tab. Give a doctor ' +
+        '<b>Role = Admin</b> there to manage settings.</li>';
     }
 
     app.innerHTML =
@@ -1462,6 +1486,7 @@
   /* ---------------- settings screen ---------------- */
   var dangerConfirm = false;
   var switchConfirm = false;
+  var team = { loaded: false, loading: false, list: [], error: '', edit: '', busy: false };
 
   /* Who this device is signed in as, and the one way out of it. */
   function doctorCard(confirming) {
@@ -1469,7 +1494,7 @@
     var verified = meVerified();
     var who = m.name ? String(m.name) : 'No doctor signed in';
     var line = verified
-      ? 'Doctor ID ' + String(m.id) + ' \u00b7 verified from the sheet' + (m.admin ? ' \u00b7 admin' : '')
+      ? 'Doctor ID ' + String(m.id) + ' \u00b7 verified from the sheet \u00b7 ' + roleOf()
       : (m.name ? 'No Doctor ID \u00b7 not verified' : 'Sign in with your Doctor ID');
 
     if (!confirming) {
@@ -1578,9 +1603,11 @@
   function requireCard() {
     var on = requireId();
     var canChange = cloudOn();
-    var note = canChange
-      ? 'Stored in the sheet, in the Settings tab, so every phone follows it.'
-      : 'Connect Google Sheets to change it: the switch lives in the sheet, not on this device.';
+    var note = db.me && db.me.legacy
+      ? 'The Web App on the sheet is older than this switch. Deploy the new Code.gs to change it here.'
+      : (canChange
+        ? 'Stored in the sheet, in the Settings tab, so every phone follows it.'
+        : 'Connect Google Sheets to change it: the switch lives in the sheet, not on this device.');
     return '<section class="cloudcard setcard">' +
       '<div class="setrow">' +
         '<div class="settext"><p class="cstat">Require Doctor ID</p>' +
@@ -1591,6 +1618,114 @@
           'aria-checked="' + (on ? 'true' : 'false') + '"' + (canChange ? '' : ' disabled') + '><i></i></button>' +
       '</div>' +
       '<p class="cline">' + esc(note) + '</p>' +
+      '</section>';
+  }
+
+  function cloudSetRole(targetId, role) {
+    var u = cloudUrl();
+    if (!u) return Promise.reject(new Error('No link saved'));
+    var body = JSON.stringify({ action: 'role', actorId: (db.me && db.me.id) || '', doctorId: targetId, role: role });
+    var join = u.indexOf('?') < 0 ? '?' : '&';
+    return cloudFetch(u, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: body })
+      .then(looseJson)
+      .catch(function () {
+        return cloudFetch(u + join + 'action=role&id=' + encodeURIComponent((db.me && db.me.id) || '') +
+          '&doctorId=' + encodeURIComponent(targetId) + '&role=' + encodeURIComponent(role) +
+          '&data=' + encodeURIComponent(body), { method: 'GET' }).then(looseJson);
+      });
+  }
+
+  function loadTeam() {
+    if (team.loaded || team.loading || team.error || !cloudOn() || !isAdmin()) return;
+    team.loading = true;
+    team.error = '';
+    cloudAsk('doctors', 'id=' + encodeURIComponent(db.me.id)).then(function (j) {
+      team.loading = false;
+      if (j && j.ok && j.doctors) { team.list = j.doctors; team.loaded = true; }
+      else team.error = (j && j.error) || 'Could not read the team';
+      if (route.name === 'settings') renderSettings();
+    }, function (e) {
+      team.loading = false;
+      team.error = (e && e.message) || 'Could not reach the sheet';
+      if (route.name === 'settings') renderSettings();
+    });
+  }
+
+  function changeRole(id, role) {
+    if (team.busy) return;
+    team.busy = true;
+    cloudSetRole(id, role).then(function (j) {
+      team.busy = false;
+      if (j && j.ok && j.doctors) {
+        team.list = j.doctors;
+        team.edit = '';
+        var me = null;
+        j.doctors.forEach(function (d) { if (db.me && d.id === db.me.id) me = d; });
+        if (me) {
+          meSet(Object.assign({}, db.me, { role: me.role, admin: me.role === 'Admin', name: me.name || db.me.name }));
+        }
+        renderSettings();
+        toast('Role saved in the sheet', 'ok');
+        return;
+      }
+      team.error = (j && j.error) || 'Could not change the role';
+      renderSettings();
+      toast(team.error, 'err');
+    }, function (e) {
+      team.busy = false;
+      team.error = (e && e.message) || 'Could not reach the sheet';
+      renderSettings();
+      toast(team.error, 'err');
+    });
+  }
+
+  var ROLE_LIST = ['Admin', 'Supervisor', 'Doctor'];
+
+  /* Everyone in the Doctors tab, and the role each one carries. The admin
+     changes a role here instead of opening the sheet. */
+  function teamCard() {
+    if (!cloudOn()) {
+      return '<section class="cloudcard teamcard"><p class="cstat">Team</p>' +
+        '<p class="cline">Connect Google Sheets to see the doctors and their roles.</p></section>';
+    }
+    if (db.me && db.me.legacy) {
+      return '<section class="cloudcard teamcard"><p class="cstat">Team</p>' +
+        '<p class="cline">The Web App on the sheet is older than roles. Deploy the new Code.gs, then the team and its roles show up here.</p></section>';
+    }
+    if (team.error) {
+      return '<section class="cloudcard teamcard"><p class="cstat">Team</p>' +
+        '<p class="cline">' + esc(team.error) + '</p>' +
+        '<div class="dacts"><button class="cbtn ghost" id="teamRetry" type="button">Try again</button></div></section>';
+    }
+    if (!team.loaded) {
+      return '<section class="cloudcard teamcard"><p class="cstat">Team</p>' +
+        '<p class="cline">Reading the Doctors tab…</p></section>';
+    }
+    var rows = team.list.map(function (d) {
+      var editing = team.edit === d.id;
+      var mine = !!(db.me && d.id === db.me.id);
+      var head = '<div class="tinfo"><h2>' + esc(d.name) + (mine ? ' <span class="you">you</span>' : '') +
+        '</h2><p>ID ' + esc(d.id) + '</p></div>';
+      if (!editing) {
+        /* Your own row is read-only here, so an Admin cannot lock the app out of
+           Settings by demoting the last admin by accident. */
+        var chip = mine
+          ? '<span class="tchip static">' + esc(d.role) + '</span>'
+          : '<button class="tchip" data-edit="' + esc(d.id) + '" type="button">' + esc(d.role) + '</button>';
+        return '<li class="teamrow">' + head + chip + '</li>';
+      }
+      return '<li class="teamrow editing">' + head +
+        '<div class="troles">' + ROLE_LIST.map(function (r) {
+          return '<button class="trole' + (d.role === r ? ' on' : '') + '" data-set="' + esc(d.id) +
+            '" data-role="' + r + '" type="button">' + r + '</button>';
+        }).join('') +
+        '<button class="tcancel" data-cancel="1" type="button">Cancel</button></div></li>';
+    }).join('') || '<li class="teamrow"><div class="tinfo"><h2>No doctors yet</h2><p>The Doctors tab has no rows.</p></div></li>';
+
+    return '<section class="cloudcard teamcard">' +
+      '<p class="cstat">Team</p>' +
+      '<p class="cline">Tap a role to change it. It is written to the Role column of the Doctors tab. Your own role is changed there too, not here.</p>' +
+      '<ul class="teamlist">' + rows + '</ul>' +
       '</section>';
   }
 
@@ -1618,6 +1753,7 @@
         '</div>' +
         doctorCard(switchConfirm) +
         requireCard() +
+        teamCard() +
         '<section class="cloudcard"><p class="cstat ' + cls + '">' + esc(status) + '</p>' + lines + '</section>' +
         '<div class="cfield"><label for="cloudUrl">WEB APP URL</label>' +
           '<input id="cloudUrl" type="url" inputmode="url" autocomplete="off" spellcheck="false" ' +
@@ -1696,6 +1832,24 @@
       toast('Disconnected. The app works on this device only.');
     });
 
+    var retry = document.getElementById('teamRetry');
+    if (retry) retry.addEventListener('click', function () { team.loaded = false; team.error = ''; renderSettings(); loadTeam(); });
+
+    [].forEach.call(app.querySelectorAll('[data-edit]'), function (b) {
+      b.addEventListener('click', function () {
+        team.edit = b.getAttribute('data-edit');
+        renderSettings();
+      });
+    });
+    [].forEach.call(app.querySelectorAll('[data-set]'), function (b) {
+      b.addEventListener('click', function () {
+        changeRole(b.getAttribute('data-set'), b.getAttribute('data-role'));
+      });
+    });
+    [].forEach.call(app.querySelectorAll('[data-cancel]'), function (b) {
+      b.addEventListener('click', function () { team.edit = ''; renderSettings(); });
+    });
+
     var reqBtn = document.getElementById('setReq');
     if (reqBtn) reqBtn.addEventListener('click', function () {
       if (!cloudOn()) return toast('Connect Google Sheets to change this', 'err');
@@ -1743,6 +1897,8 @@
       renderSettings();
       toast('Ready for a new semester', 'ok');
     });
+
+    if (!team.error) loadTeam();
   }
 
   /* ---------------- doctor sign-in screen ----------------
@@ -1827,7 +1983,8 @@
         if (r.ok) {
           meSet({
             id: r.doctor.id, name: r.doctor.name, verified: true,
-            admin: !!r.doctor.admin, anyAdmin: r.doctor.anyAdmin, at: Date.now()
+            role: r.doctor.role || '', admin: !!r.doctor.admin,
+            anyAdmin: r.doctor.anyAdmin, legacy: !!r.doctor.legacy, at: Date.now()
           });
           signin = { view: 'id', busy: false, error: '', note: '', id: '', name: '' };
           go({ name: 'home' });
@@ -1931,7 +2088,13 @@
     if (r.name === 'live') { var s = sessionById(r.id); if (s) return renderLive(s); }
     if (r.name === 'sheet') { var s2 = sessionById(r.id); if (s2) return renderSheet(s2); }
     if (r.name === 'sheets') return renderSheets();
-    if (r.name === 'admin') return renderAdmin();
+    if (r.name === 'admin') {
+      if (!canReport()) {
+        toast('Merging sheets is for an Admin or a Supervisor', 'err');
+        return renderSheets();
+      }
+      return renderAdmin();
+    }
     if (r.name === 'identity') return renderIdentity();
     if (r.name === 'settings') {
       if (!isAdmin()) {

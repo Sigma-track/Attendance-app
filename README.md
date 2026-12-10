@@ -59,16 +59,35 @@ the lectures, online or not.
 - Settings -> Switch doctor removes the ID and the name from the device and
   opens the sign-in screen again. The lectures and the students stay.
 
-## Who may open Settings
-The `Is Admin` cell in the `Doctors` tab decides. A doctor whose row says TRUE
-gets the Settings row and the screen; everyone else signs in, records
-attendance and sees no Settings row at all, and the route itself refuses to
-open. The script checks the same cell before it writes a setting, so a request
-that skips the app is refused too (`Only a doctor with Is Admin = TRUE ...`).
+## Roles
+The `Role` cell in the `Doctors` tab decides what a doctor may do:
 
-With no admin row, the app still works and the Attendance sheets screen says
-that an admin has to be set. A change in the tab lands on the doctor's next
-open: the app re-reads the row and adds or removes the Settings row.
+| Role | May do |
+| --- | --- |
+| `Admin` | everything: Settings, the team and its roles, reports, merging, export |
+| `Supervisor` | reads attendance and reports, exports, merges another doctor's sheet; no Settings, no role changes |
+| `Doctor` | records attendance for their own lectures only |
+
+An empty `Role` cell counts as `Doctor`. A tab made with the older `Is Admin`
+column still works: on the first read the script renames that column to `Role`
+where it stands and turns TRUE into `Admin`, FALSE into `Doctor`. Rows that
+already carry a role are left alone.
+
+Only an `Admin` gets the Settings row and the screen; the route refuses to open
+for anyone else. Settings holds a **Team** section: every doctor in the tab with
+their role, and a role change writes straight to the `Role` cell. The script
+checks the role on every call, so a request that skips the app is refused too:
+
+    action=doctors      Admin only          "Only an Admin can see the team"
+    action=role         Admin only          "Only an Admin can change a role"
+    action=settings     Admin only          "Only an Admin can change settings"
+    action=attendance   Admin or Supervisor "Reports need an Admin or a Supervisor"
+
+The last Admin cannot demote themselves from the app or by a direct call
+(`LAST_ADMIN`); give another doctor Admin first. With no admin row the app
+still works and the Attendance sheets screen says an admin has to be set. A
+change in the tab lands on the doctor's next open: the app re-reads the row and
+adds or removes the Settings row.
 
 ## Screens
 - Doctor sign-in: the Doctor ID, typed or scanned, once per device.
@@ -76,8 +95,8 @@ open: the app re-reads the row and adds or removes the Settings row.
 - Live: start a lecture, check students in by typing the university ID or by
   scanning the QR code on the student card.
 - Sheets: every lecture recorded on this device, with its attendance sheet.
-- Settings: who is signed in (Switch doctor), the `Require Doctor ID` switch
-  and the Google Sheets link.
+- Settings (Admin only): who is signed in (Switch doctor), the `Require
+  Doctor ID` switch, the Team and its roles, and the Google Sheets link.
 - Merge sheets (admin): import the .xlsx or .csv files other doctors send,
   merge them, and export one .xlsx.
 - Sheets export as a real .xlsx file. The spreadsheet reader and writer is
@@ -106,7 +125,7 @@ With a link saved:
 The sheet's three tabs (the script creates them, headers included):
 
     Students    ID | Name | QR code
-    Doctors     Doctor ID | Name | Is Admin
+    Doctors     Doctor ID | Name | Role     (Admin | Supervisor | Doctor)
     Settings    Setting | Value     (one row: Require Doctor ID | ON)
     Attendance  Timestamp | Lecture | Date | Doctor | Doctor ID | Student ID |
                 Name | Status | Time | Key
@@ -115,8 +134,8 @@ Setup, once:
 1. Create a Google Sheet. Extensions -> Apps Script, paste `Code.gs`, save.
 2. Deploy -> New deployment -> Web app. Execute as: Me. Who has access: Anyone.
 3. Copy the Web App URL (ends in `/exec`) and paste it in the app.
-4. Fill the `Doctors` tab: one row per doctor, Doctor ID, Name and Is Admin
-   (TRUE for the one doctor who manages the settings).
+4. Fill the `Doctors` tab: one row per doctor, Doctor ID, Name and Role
+   (`Admin` for the doctor who manages the settings and the team).
 5. Leave the `Settings` tab as it is: `Require Doctor ID | ON`.
 
 `Require Doctor ID` is the one setting that is not stored on the phone: it
@@ -127,7 +146,8 @@ Doctor ID, so the rule holds even for a caller that skips the app.
 
 A sheet made by an earlier version keeps its rows: the script adds the
 `Doctor ID` column to the right of `Doctor` the first time it writes, and
-leaves everything already in the sheet where it is.
+leaves everything already in the sheet where it is. An old `Is Admin` column
+becomes `Role` in place, so no column is added and nothing shifts.
 
 ## Start a new semester
 Sheets -> Settings -> Start a new semester. It shows what is on the device,
