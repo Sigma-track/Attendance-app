@@ -1007,8 +1007,13 @@ body { display: block; background: #fff; }
   display: flex; flex-direction: column; overflow-y: auto;
   padding: calc(30 * var(--k)) calc(60 * var(--k)) calc(34 * var(--k));
 }
-.screen.signin .sbrand { flex: 0 0 auto; display: flex; justify-content: center; padding-top: calc(20 * var(--k)); }
-.screen.signin .smain { flex: 1 1 auto; display: flex; flex-direction: column; justify-content: center; padding-bottom: calc(40 * var(--k)); }
+/* The logo and the form are one block. The spare height goes above the logo
+   and below the form in equal parts (the two auto margins), so a tall phone
+   never shows the logo at the very top with a dead gap under it and the form
+   stranded at the bottom. When the screen is too short for the block, the auto
+   margins fall to zero and the screen scrolls from the top instead of clipping. */
+.screen.signin .sbrand { flex: 0 0 auto; display: flex; justify-content: center; margin-top: auto; }
+.screen.signin .smain { flex: 0 0 auto; display: flex; flex-direction: column; justify-content: flex-start; margin-bottom: auto; padding-top: calc(36 * var(--k)); }
 .screen.signin .slogo { height: calc(96 * var(--k)); width: auto; display: block; }
 .screen.signin .uniname { font-size: calc(34 * var(--k)); font-weight: 700; color: var(--teal); }
 .screen.signin h1 { margin: 0; font-size: calc(56 * var(--k)); font-weight: 700; letter-spacing: -.01em; color: var(--teal); }
