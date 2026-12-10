@@ -840,3 +840,24 @@ body { display: block; background: #fff; }
 .screen.admin .rowcard h2 { white-space: normal; }
 .screen.admin .rowcard .chip svg { width: calc(34 * var(--k)); height: calc(42 * var(--k)); }
 .screen.admin .export { flex: 0 0 auto; margin: calc(16 * var(--k)) calc(60 * var(--k)) calc(48 * var(--k)); height: calc(156 * var(--k)); border-radius: calc(50 * var(--k)); border: calc(3 * var(--k)) solid var(--teal); background: #fff; color: var(--teal); font: inherit; font-size: calc(40 * var(--k)); font-weight: 600; }
+
+/* camera scanner */
+.scanner { position: fixed; inset: 0; z-index: 70; background: #0B1116; display: flex; flex-direction: column; }
+.scanner-head { display: flex; align-items: flex-start; gap: calc(22 * var(--k)); padding: calc(30 * var(--k)) calc(40 * var(--k)) calc(16 * var(--k)); }
+.scanner-close { flex: 0 0 auto; width: calc(84 * var(--k)); height: calc(84 * var(--k)); border-radius: 50%; border: 0; padding: 0;
+  background: rgba(255,255,255,.14); display: flex; align-items: center; justify-content: center; }
+.scanner-close svg { width: calc(38 * var(--k)); height: calc(38 * var(--k)); display: block; }
+.scanner-title h1 { margin: 0; color: #fff; font-size: calc(46 * var(--k)); font-weight: 700; letter-spacing: -.01em; line-height: 1.15; }
+.scanner-title p { margin: calc(8 * var(--k)) 0 0; color: rgba(255,255,255,.66); font-size: calc(29 * var(--k)); line-height: 1.35; }
+.scanner-stage { position: relative; flex: 1 1 auto; overflow: hidden; border-radius: calc(44 * var(--k)) calc(44 * var(--k)) 0 0; background: #000; }
+.scanner-video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; background: #000; }
+.scanner-frame { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
+  width: calc(430 * var(--k)); height: calc(430 * var(--k)); border-radius: calc(46 * var(--k));
+  border: calc(5 * var(--k)) solid rgba(255,255,255,.92); box-shadow: 0 0 0 calc(1400 * var(--k)) rgba(6,10,14,.48); }
+.scanner-msg { position: absolute; left: calc(48 * var(--k)); right: calc(48 * var(--k)); bottom: calc(56 * var(--k)); margin: 0;
+  padding: calc(26 * var(--k)) calc(30 * var(--k)); border-radius: calc(26 * var(--k));
+  background: rgba(6,10,14,.84); color: #fff; font-size: calc(29 * var(--k)); line-height: 1.4; }
+.scanner-msg[hidden] { display: none; }
+.scanner-manual { position: absolute; left: 50%; transform: translateX(-50%); bottom: calc(190 * var(--k));
+  height: calc(104 * var(--k)); padding: 0 calc(44 * var(--k)); border: 0; border-radius: calc(52 * var(--k));
+  background: #fff; color: var(--teal); font: inherit; font-size: calc(32 * var(--k)); font-weight: 600; }
