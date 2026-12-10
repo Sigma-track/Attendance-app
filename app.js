@@ -246,9 +246,8 @@
       '<main class="screen home">' +
         '<section class="hero">' +
           (PROFILE.cover ? '<img class="cover" src="' + esc(PROFILE.cover) + '" alt="">' : '') +
-          '<div class="brandrow">' + productMarkup('prod') + '</div>' +
+          '<div class="brandrow">' + uniMarkup('brand') + '</div>' +
           '<div class="hero-body">' +
-            '<div class="unibrand">' + uniMarkup('unilogo') + '</div>' +
             '<p class="eyebrow">' + fmtDateLong() + '</p>' +
             '<h1 class="title">Attendance</h1>' +
             '<p class="subtitle">' + today.length + (today.length === 1 ? ' lecture' : ' lectures') + ' today &middot; ' + total + ' students expected</p>' +
@@ -264,8 +263,8 @@
         '<div class="section-head"><span class="accent"></span><span class="label">TODAY&rsquo;S LECTURES</span>' +
           '<a class="viewall" data-nav="sheets" href="#">View all</a></div>' +
         '<ul class="lectures">' + cards + empty + '</ul>' +
-        (PRODUCT.show ? '<div class="product-foot"><span class="pow">Powered by <b>' +
-          esc(PRODUCT.name || '') + '</b></span></div>' : '') +
+        (PRODUCT.show ? '<div class="product-foot">' + productMarkup('prod-foot') +
+          '<span class="pow">Powered by <b>' + esc(PRODUCT.name || '') + '</b></span></div>' : '') +
       '</main>';
   }
 
