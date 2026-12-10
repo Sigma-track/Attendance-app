@@ -1,7 +1,7 @@
 {
-  "name": "Attendance Sheet",
-  "short_name": "Attendance",
-  "description": "Lecture attendance: today's lectures, live check-in, and attendance sheets.",
+  "name": "SigmaTrack",
+  "short_name": "SigmaTrack",
+  "description": "SigmaTrack - lecture attendance: today's lectures, live check-in, and attendance sheets.",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
