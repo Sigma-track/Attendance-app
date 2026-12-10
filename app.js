@@ -899,9 +899,104 @@
         '</section>' +
         '<ul class="list">' + rows + '</ul>' +
         '<button class="export" id="exportBtn" type="button">Export sheet (xlsx)</button>' +
+        (isAdmin() ? '<button class="export dellect" id="delLecture" type="button">Delete this lecture</button>' : '') +
       '</main>';
 
     document.getElementById('exportBtn').addEventListener('click', function () { exportSheet(s); });
+    var delLecture = document.getElementById('delLecture');
+    if (delLecture) delLecture.addEventListener('click', function () {
+      var n = attendanceFor(s.Id).length;
+      if (!window.confirm('Delete "' + (s.field_1 || 'Lecture') + '" from this device?\n\nIt removes the lecture and its ' + n + ' check-in' + (n === 1 ? '' : 's') + ' from this phone. The copy in the Google Sheet stays as it is.')) return;
+      deleteLecture(s.Id);
+      toast('Lecture deleted', 'ok');
+      go({ name: 'sheets' });
+    });
+  }
+
+  /* A lecture lives on the device; the sheet keeps its own copy of every
+     check-in, so deleting here never touches the archive in the sheet. */
+  function deleteLecture(sid) {
+    var d = lsGet(LS_DB, { sessions: [], students: [], attendance: [] });
+    d.sessions = (d.sessions || []).filter(function (x) { return String(x.Id) !== String(sid); });
+    d.attendance = (d.attendance || []).filter(function (a) { return sessionOfKey(a.SessionStudentKey) !== String(sid); });
+    lsSet(LS_DB, d);
+    db.sessions = d.sessions;
+    db.attendance = d.attendance;
+  }
+
+  /* ---------------- students ----------------
+     The Students tab in the sheet is the list, so a delete goes to the sheet
+     first when the phone is connected; only then does it leave the device,
+     otherwise the next sync would bring the student straight back. */
+  var studentsQuery = '';
+
+  function localDeleteStudent(id) {
+    var d = lsGet(LS_DB, { sessions: [], students: [], attendance: [] });
+    d.students = (d.students || []).filter(function (x) { return String(x.field_1).trim() !== String(id).trim(); });
+    d.attendance = (d.attendance || []).filter(function (a) { return String(a.field_1).trim() !== String(id).trim(); });
+    lsSet(LS_DB, d);
+    db.students = d.students;
+    db.attendance = d.attendance;
+  }
+
+  function renderStudents() {
+    var q = studentsQuery.trim().toLowerCase();
+    var all = db.students || [];
+    var list = all.filter(function (st) {
+      if (!q) return true;
+      return (String(st.Title || '') + ' ' + String(st.field_1 || '')).toLowerCase().indexOf(q) >= 0;
+    });
+    var shown = list.slice(0, 80);
+    var rows = shown.map(function (st) {
+      var id = String(st.field_1 || '');
+      return '<li class="attendee">' +
+        '<span class="avatar">' + esc(initials(st.Title)) + '</span>' +
+        '<div class="who"><h2>' + esc(st.Title) + '</h2><p>ID ' + esc(id) + '</p></div>' +
+        '<button class="delrow" data-delstudent="' + esc(id) + '" type="button" aria-label="Delete ' + esc(id) + '">' + ICON_TRASH + '</button>' +
+        '</li>';
+    }).join('') || '<li class="nonote">No student matches that.</li>';
+
+    app.innerHTML =
+      '<main class="screen sheet studentslist">' +
+        '<div class="topbar">' +
+          '<a class="back" data-nav="settings" href="#" aria-label="Back">' + ICON_BACK + '</a>' +
+          '<div class="head-text"><h1>Students</h1><p>' + all.length + ' on this device' + (list.length !== all.length ? ' \u00b7 ' + list.length + ' match' : '') + '</p></div>' +
+        '</div>' +
+        '<input class="searchbox" id="stuSearch" type="search" placeholder="Search name or ID" value="' + esc(studentsQuery) + '">' +
+        '<ul class="list">' + rows + '</ul>' +
+        (list.length > shown.length ? '<p class="nonote">Showing the first 80. Type a name or ID to narrow it.</p>' : '') +
+        '<p class="cnote">' + (cloudOn()
+          ? 'Deleting a student removes the row from the Students tab in the sheet and from this phone. Attendance already recorded stays in the sheet.'
+          : 'This phone is not connected, so a delete only changes this device. Connect to the sheet to delete the student there too.') + '</p>' +
+      '</main>';
+
+    var box = document.getElementById('stuSearch');
+    if (box) box.addEventListener('input', function () {
+      studentsQuery = box.value;
+      var pos = box.selectionStart;
+      renderStudents();
+      var again = document.getElementById('stuSearch');
+      if (again) { again.focus(); try { again.setSelectionRange(pos, pos); } catch (e) { } }
+    });
+
+    [].slice.call(document.querySelectorAll('[data-delstudent]')).forEach(function (b) {
+      b.addEventListener('click', function () {
+        var id = b.getAttribute('data-delstudent');
+        if (!window.confirm('Delete student ' + id + '?' + (cloudOn() ? '\n\nThis removes the row from the Students tab in the sheet and from this phone.' : ''))) return;
+        deleteStudent(id);
+      });
+    });
+  }
+
+  function deleteStudent(id) {
+    var done = function (msg) { localDeleteStudent(id); toast(msg, 'ok'); renderStudents(); };
+    if (!cloudOn()) return done('Deleted from this device');
+    cloudGet('deletestudent', 'student=' + encodeURIComponent(id) + '&id=' + encodeURIComponent((db.me && db.me.id) || '')).then(function (j) {
+      if (j && j.ok === false) { toast(j.error || 'The sheet refused the delete', 'err'); return; }
+      done('Deleted from the sheet and this device');
+    }, function (e) {
+      toast((e && e.message ? e.message : 'No connection') + ' \u00b7 nothing deleted', 'err');
+    });
   }
 
   /* ---------------- xlsx ----------------
@@ -1057,6 +1152,7 @@
   /* ---------------- admin: import and merge ---------------- */
   var ICON_LINK = '<svg viewBox="0 0 30 38" aria-hidden="true"><g fill="none" stroke="' + C.ink + '" stroke-width="2.8" stroke-linecap="round"><path d="M12.6 22.4a5.4 5.4 0 0 0 7.6 0l4-4a5.4 5.4 0 0 0-7.6-7.6l-1.6 1.6"/><path d="M17.4 15.6a5.4 5.4 0 0 0-7.6 0l-4 4a5.4 5.4 0 0 0 7.6 7.6l1.6-1.6"/></g></svg>';
   var ICON_UP = '<svg viewBox="0 0 30 38" aria-hidden="true"><path d="M15 27V8M15 8l-7 7M15 8l7 7" fill="none" stroke="' + C.ink + '" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/><path d="M4 25v7h22v-7" fill="none" stroke="' + C.ink + '" stroke-width="2.8" stroke-linecap="round"/></svg>';
+  var ICON_TRASH = '<svg viewBox="0 0 30 38" aria-hidden="true"><g fill="none" stroke="' + C.danger + '" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 10h18M12 10V6.5h6V10M8.5 10l1.3 21h10.4l1.3-21"/><path d="M12.5 16v10M17.5 16v10"/></g></svg>';
 
   function parseCsv(text) {
     var rows = [], row = [], cur = '', q = false;
@@ -1803,7 +1899,7 @@
       '<main class="screen sheets settings connect">' +
         '<div class="topbar">' +
           '<a class="back" data-nav="' + back + '" href="#" aria-label="Back">' + ICON_BACK + '</a>' +
-          '<div class="head-text"><h1>Connection</h1><p>Web App link and App Key \u00b7 v22</p></div>' +
+          '<div class="head-text"><h1>Connection</h1><p>Web App link and App Key \u00b7 v23</p></div>' +
         '</div>' +
         keyErrorCard() +
         '<div class="cfield"><label for="cUrl">WEB APP URL</label>' +
@@ -2023,6 +2119,9 @@
         '</section>' +
         keyErrorCard() +
         appKeyCard() +
+        (on ? '<section class="cloudcard"><p class="cstat">Students</p><p class="cline">' + db.students.length +
+          ' students on this device \u00b7 search and delete</p>' +
+          '<div class="cactions"><button class="cbtn ghost" id="stuManage" type="button">Manage students</button></div></section>' : '') +
         '<p class="cnote">Each check-in writes one row to the sheet: <b>lecture, date, doctor and Doctor ID, student ID, name, status</b> and the time. ' +
         'Without a connection the app keeps working on the device and sends what is waiting when the link answers again. ' +
         'The sheet keeps one row per student per lecture, so a retry never doubles a record.</p>' +
@@ -2167,6 +2266,8 @@
       toast(okDone ? 'Archived, then cleared. Ready for a new semester' : 'Cleared, but the archive download did not start', okDone ? 'ok' : 'err');
     });
 
+    var stuManage = document.getElementById('stuManage');
+    if (stuManage) stuManage.addEventListener('click', function () { studentsQuery = ''; go({ name: 'students' }); });
     if (!team.error) loadTeam();
     loadAppKey();
   }
@@ -2376,6 +2477,13 @@
     }
     if (r.name === 'identity') return renderIdentity();
     if (r.name === 'connect') return renderConnect();
+    if (r.name === 'students') {
+      if (!isAdmin()) {
+        toast('Students are managed by the admin doctor', 'err');
+        return renderSheets();
+      }
+      return renderStudents();
+    }
     if (r.name === 'settings') {
       if (!isAdmin()) {
         toast('Settings is for the admin doctor only', 'err');

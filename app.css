@@ -1147,3 +1147,20 @@ body { display: block; background: #fff; }
   border: 0; border-radius: calc(44 * var(--k)); background: var(--teal); color: #fff;
   font: inherit; font-size: calc(30 * var(--k)); font-weight: 600; cursor: pointer;
 }
+
+/* ===== delete actions: a lecture, or a student (admin only) ===== */
+.sheet .export.dellect { border-color: #CE0B21; color: #CE0B21; }
+.screen.studentslist .searchbox {
+  display: block; width: calc(100% - 120 * var(--k)); margin: calc(6 * var(--k)) calc(60 * var(--k)) calc(10 * var(--k));
+  height: calc(120 * var(--k)); border-radius: calc(36 * var(--k)); border: calc(3 * var(--k)) solid #E3E8EC;
+  background: #fff; padding: 0 calc(34 * var(--k)); font: inherit; font-size: calc(34 * var(--k)); color: var(--ink);
+}
+.screen.studentslist .searchbox:focus { outline: none; border-color: var(--teal); }
+.screen.studentslist .attendee .delrow {
+  flex: 0 0 auto; width: calc(84 * var(--k)); height: calc(84 * var(--k)); border-radius: 50%;
+  border: calc(3 * var(--k)) solid #F3D6D8; background: #fff; padding: calc(18 * var(--k));
+  display: flex; align-items: center; justify-content: center;
+}
+.screen.studentslist .attendee .delrow svg { width: 100%; height: 100%; display: block; }
+.screen.studentslist .cnote { margin: calc(24 * var(--k)) calc(60 * var(--k)) calc(48 * var(--k)); font-size: calc(26 * var(--k)); line-height: 1.5; color: var(--muted); }
+.screen.studentslist .nonote { list-style: none; margin: calc(22 * var(--k)) calc(6 * var(--k)) 0; font-size: calc(28 * var(--k)); color: var(--muted); }
