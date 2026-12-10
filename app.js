@@ -815,12 +815,14 @@
     });
     var cards = items.map(function (s) {
       var n = attendanceFor(s.Id).length;
-      return '<li><a class="rowcard" data-nav="sheet:' + s.Id + '" href="#">' +
+      return '<li class="lecrow"><a class="rowcard" data-nav="sheet:' + s.Id + '" href="#">' +
         '<span class="chip">' + ICON_DOC + '</span>' +
         '<div class="txt"><h2>' + esc(s.field_1 || 'Lecture') + '</h2>' +
         '<p>' + esc(fmtDateShort(s.field_2)) + ' &middot; ' + esc(fmtHM(s.field_3)) + ' &middot; ' + n + ' of ' + total + ' present</p></div>' +
         (isEnded(s) ? '' : '<span class="pill open" style="margin-right:calc(10 * var(--k))"><i class="dot"></i>Live</span>') +
-        ICON_CHEV + '</a></li>';
+        ICON_CHEV + '</a>' +
+        (isAdmin() ? '<button class="delrow listdel" data-delsession="' + s.Id + '" type="button" aria-label="Delete lecture">' + ICON_TRASH + '</button>' : '') +
+        '</li>';
     }).join('') || '<li style="list-style:none;color:#6B7480;font-size:calc(32 * var(--k))">No lectures recorded yet.</li>';
     if (canReport()) {
       cards += '<li><a class="rowcard" data-nav="admin" href="#"><span class="chip">' + ICON_UP + '</span>' +
@@ -858,6 +860,19 @@
         '<ul class="list">' + cards + '</ul>' +
       '</main>';
 
+    [].slice.call(document.querySelectorAll('[data-delsession]')).forEach(function (b) {
+      b.addEventListener('click', function (e) {
+        e.preventDefault(); e.stopPropagation();
+        var sid = b.getAttribute('data-delsession');
+        var lec = sessionById(sid) || {};
+        var n = attendanceFor(sid).length;
+        if (!window.confirm('Delete "' + (lec.field_1 || 'Lecture') + '" from this device?\n\nIt removes the lecture and its ' + n + ' check-in' + (n === 1 ? '' : 's') + ' from this phone. The copy in the Google Sheet stays as it is.')) return;
+        deleteLecture(sid);
+        toast('Lecture deleted', 'ok');
+        renderSheets();
+      });
+    });
+
     var offBtn = document.getElementById('offConnect');
     if (offBtn) offBtn.addEventListener('click', function () {
       conn.error = '';
@@ -881,7 +896,10 @@
       return '<li class="attendee ' + (a ? '' : 'absent') + '">' +
         '<span class="avatar">' + esc(initials(st.Title)) + '</span>' +
         '<div class="who"><h2>' + esc(st.Title) + '</h2><p>ID ' + esc(st.field_1) + (a ? ' &middot; ' + esc(fmtHM(a.field_3)) : ' &middot; absent') + '</p></div>' +
-        '<span class="tick">' + (a ? ICON_TICK : ICON_DASH) + '</span></li>';
+        (a && isAdmin()
+          ? '<button class="delrow checkdel" data-delcheck="' + esc(String(st.field_1)) + '" type="button" aria-label="Remove check-in">' + ICON_TRASH + '</button>'
+          : '<span class="tick">' + (a ? ICON_TICK : ICON_DASH) + '</span>') +
+        '</li>';
     }).join('');
 
     app.innerHTML =
@@ -903,6 +921,17 @@
       '</main>';
 
     document.getElementById('exportBtn').addEventListener('click', function () { exportSheet(s); });
+    [].slice.call(document.querySelectorAll('[data-delcheck]')).forEach(function (b) {
+      b.addEventListener('click', function () {
+        var sid = b.getAttribute('data-delcheck');
+        var who = '';
+        db.students.forEach(function (st) { if (String(st.field_1).trim() === String(sid).trim()) who = st.Title; });
+        if (!window.confirm('Remove the check-in of ' + (who || sid) + ' from this lecture?\n\nIt goes back to absent on this phone. The row in the Google Sheet stays as it is.')) return;
+        removeCheckin(s.Id, sid);
+        toast('Check-in removed', 'ok');
+        renderSheet(sessionById(s.Id) || s);
+      });
+    });
     var delLecture = document.getElementById('delLecture');
     if (delLecture) delLecture.addEventListener('click', function () {
       var n = attendanceFor(s.Id).length;
@@ -921,6 +950,19 @@
     d.attendance = (d.attendance || []).filter(function (a) { return sessionOfKey(a.SessionStudentKey) !== String(sid); });
     lsSet(LS_DB, d);
     db.sessions = d.sessions;
+    db.attendance = d.attendance;
+  }
+
+  /* Undo one check-in: the student goes back to absent on this lecture, on
+     this device only. The sheet keeps the row it was sent, because that is the
+     record the university keeps. */
+  function removeCheckin(sid, studentId) {
+    var d = lsGet(LS_DB, { sessions: [], students: [], attendance: [] });
+    d.attendance = (d.attendance || []).filter(function (a) {
+      if (sessionOfKey(a.SessionStudentKey) !== String(sid)) return true;
+      return String(a.field_1).trim() !== String(studentId).trim();
+    });
+    lsSet(LS_DB, d);
     db.attendance = d.attendance;
   }
 
@@ -1899,7 +1941,7 @@
       '<main class="screen sheets settings connect">' +
         '<div class="topbar">' +
           '<a class="back" data-nav="' + back + '" href="#" aria-label="Back">' + ICON_BACK + '</a>' +
-          '<div class="head-text"><h1>Connection</h1><p>Web App link and App Key \u00b7 v23</p></div>' +
+          '<div class="head-text"><h1>Connection</h1><p>Web App link and App Key \u00b7 v24</p></div>' +
         '</div>' +
         keyErrorCard() +
         '<div class="cfield"><label for="cUrl">WEB APP URL</label>' +
