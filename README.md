@@ -1,9 +1,10 @@
 # SigmaTrack (offline)
 
-A web app for lecture attendance. Everything stays on the device:
+A web app for lecture attendance. By default everything stays on the device:
 the doctor's name, the lectures, the student list, the check-ins and the
-imported doctor sheets are stored in the browser (localStorage). Nothing is
-sent anywhere and there is no network code in these files.
+imported doctor sheets are stored in the browser (localStorage), and nothing is
+sent anywhere. Connecting a Google Sheets link on the Cloud sync screen is the
+only thing that sends data, and it sends only the student list and check-ins.
 
 ## Identity
 `brand.config.js` is the one file that says who the app is.
@@ -49,6 +50,29 @@ when you replace the files.
 - Sheets export as a real .xlsx file. The spreadsheet reader and writer is
   `xlsx.mini.min.js`, bundled in the folder, so it works offline.
 
+## Cloud sync (Google Sheets, optional)
+Sheets -> Cloud sync. Paste the Web App URL of the Apps Script in `Code.gs`
+and tap Connect. With no link saved the app behaves exactly as before: local
+only, nothing sent.
+
+With a link saved:
+- The student list is pulled from the sheet each time the app opens. It
+  replaces the students on this device. An empty answer never wipes them, and
+  with no connection the stored list keeps working.
+- Every check-in is posted to the sheet straight away: lecture, date, doctor,
+  student ID, name, status and time.
+- If the sheet cannot be reached, the check-in stays in a queue on the device
+  and is retried by itself (on the next open, when the phone comes back
+  online, and every 15 s to 5 min until it lands). The Live screen shows how
+  many are waiting.
+- The sheet keeps one row per student per lecture, so a retry never doubles a
+  record.
+
+Setup, once:
+1. Create a Google Sheet. Extensions -> Apps Script, paste `Code.gs`, save.
+2. Deploy -> New deployment -> Web app. Execute as: Me. Who has access: Anyone.
+3. Copy the Web App URL (ends in `/exec`) and paste it in the app.
+
 ## Student list
 The students file the admin screen imports (.xlsx or .csv) has three columns:
 
@@ -60,8 +84,9 @@ matches on that. When it holds some other code, the code goes in this column
 and the scan matches on it instead.
 
 ## Files
-`index.html`, `app.css`, `app.js`, `brand.config.js`, `jsQR.js` (the QR
-decoder, bundled locally), `manifest.json`, `sw.js`, icons, font,
+`index.html`, `app.css`, `app.js`, `brand.config.js`, `Code.gs` (the Apps
+Script for the optional Google Sheets link; it is not part of the site),
+`jsQR.js` (the QR decoder, bundled locally), `manifest.json`, `sw.js`, icons, font,
 `bue-logo.png` and `mark.svg` (the BUE profile), `sigmatrack-logo.png` (the
 product logo).
 All paths are relative, so the folder can be served from any subpath.

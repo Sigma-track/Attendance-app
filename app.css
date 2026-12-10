@@ -856,7 +856,8 @@ body { display: block; background: #fff; }
 .live .topbar, .live .summary, .live .att-head, .live .attendees, .live .end, .live .checkin,
 .sheets .topbar, .sheets .list, .sheet .topbar, .sheet .summary, .sheet .list, .sheet .export,
 .admin .topbar, .admin .summary, .admin .list, .admin .export,
-.identity .topbar, .identity .list {
+.identity .topbar, .identity .list,
+.settings .topbar, .settings .cloudcard, .settings .cfield, .settings .cactions, .settings .cnote {
   left: auto; right: auto; width: auto;
 }
 .attendee .who { right: calc(140 * var(--k)); overflow: hidden; }
@@ -922,4 +923,40 @@ body { display: block; background: #fff; }
   font-size: calc(30 * var(--k)); font-weight: 600;
   box-shadow: 0 calc(12 * var(--k)) calc(28 * var(--k)) rgba(15,23,32,.3);
   display: flex; align-items: center; cursor: pointer;
+}
+
+/* ===== cloud sync (Google Sheets) ===== */
+.screen.settings { height: auto; min-height: 100dvh; overflow: visible; }
+.screen.settings .topbar { margin-top: calc(24 * var(--k)); }
+.screen.settings .cloudcard {
+  position: relative; flex: 0 0 auto; margin: calc(34 * var(--k)) calc(60 * var(--k)) 0;
+  padding: calc(36 * var(--k)) calc(34 * var(--k)); border-radius: calc(40 * var(--k)); background: #fff;
+  box-shadow: 0 calc(8 * var(--k)) calc(20 * var(--k)) rgba(29,53,87,.07);
+}
+.screen.settings .cstat { margin: 0; font-size: calc(40 * var(--k)); font-weight: 700; color: var(--teal); }
+.screen.settings .cstat.off { color: var(--muted); }
+.screen.settings .cstat.bad { color: var(--red); }
+.screen.settings .cline { margin: calc(12 * var(--k)) 0 0; font-size: calc(29 * var(--k)); line-height: 1.45; color: var(--muted); overflow-wrap: anywhere; }
+.screen.settings .cfield { flex: 0 0 auto; margin: calc(30 * var(--k)) calc(60 * var(--k)) 0; }
+.screen.settings .cfield label { display: block; font-size: calc(27 * var(--k)); font-weight: 600; color: var(--label); letter-spacing: calc(1.2 * var(--k)); margin-bottom: calc(12 * var(--k)); }
+.screen.settings .cfield input {
+  width: 100%; box-sizing: border-box; height: calc(120 * var(--k)); padding: 0 calc(28 * var(--k));
+  border: calc(3 * var(--k)) solid #E3E8EB; border-radius: calc(30 * var(--k)); background: #fff;
+  font: inherit; font-size: calc(29 * var(--k)); color: var(--ink); text-overflow: ellipsis;
+}
+.screen.settings .cfield input:focus { outline: none; border-color: var(--teal); }
+.screen.settings .cactions { flex: 0 0 auto; display: flex; flex-direction: column; gap: calc(18 * var(--k)); margin: calc(26 * var(--k)) calc(60 * var(--k)) 0; }
+.screen.settings .cbtn { height: calc(128 * var(--k)); border-radius: calc(38 * var(--k)); border: 0; font: inherit; font-size: calc(36 * var(--k)); font-weight: 600; cursor: pointer; }
+.screen.settings .cbtn.primary { background: var(--teal); color: #fff; }
+.screen.settings .cbtn.ghost { background: #F1F3F5; color: var(--ink); }
+.screen.settings .cbtn:disabled { opacity: .55; }
+.screen.settings .cnote { flex: 0 0 auto; margin: calc(28 * var(--k)) calc(60 * var(--k)) calc(60 * var(--k)); font-size: calc(28 * var(--k)); line-height: 1.5; color: var(--muted); }
+.screen.settings .cnote b { color: var(--ink); font-weight: 600; }
+
+/* check-ins waiting to sync: one line, tappable */
+.syncnote {
+  display: block; width: auto; flex: 0 0 auto; text-align: left; cursor: pointer;
+  margin: calc(26 * var(--k)) calc(60 * var(--k)) 0; padding: calc(24 * var(--k)) calc(30 * var(--k));
+  border: 0; border-radius: calc(30 * var(--k)); background: #FFF3E0; color: #7A4A00;
+  font: inherit; font-size: calc(28 * var(--k)); line-height: 1.4;
 }

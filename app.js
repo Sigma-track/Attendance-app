@@ -209,6 +209,216 @@
   }
   function isEnded(s) { return !!(s.field_4 && String(s.field_4).trim()); }
 
+  /* ---------------- cloud sync: Google Sheets web app ----------------
+     Optional, and off until a link is saved. With no link, flow() above is
+     still the only store and nothing leaves the device. With a link, the
+     students list is pulled when the app opens and every check-in is posted
+     to the sheet. A check-in that cannot be sent stays in a queue on this
+     device and is retried until the sheet acknowledges it, so nothing is
+     lost and nothing is written twice: the sheet keeps one row per student
+     per lecture. */
+  var LS_CLOUD = 'att.cloud.v1.' + PROFILE_ID;
+  var LS_QUEUE = 'att.queue.v1.' + PROFILE_ID;
+  var CLOUD_TIMEOUT = 12000;
+
+  var cloud = {
+    cfg: lsGet(LS_CLOUD, { url: '', connected: false, lastSync: 0, lastError: '', students: 0 }),
+    sending: false,
+    retryTimer: null,
+    retryDelay: 0
+  };
+
+  function cloudSave() { lsSet(LS_CLOUD, cloud.cfg); }
+  function cloudUrl() { return String(cloud.cfg.url || '').trim(); }
+  function cloudOn() { return !!(cloud.cfg.connected && cloudUrl()); }
+  function queueList() { return lsGet(LS_QUEUE, []); }
+  function queueSet(list) { lsSet(LS_QUEUE, list); }
+  function queueCount() { return queueList().length; }
+  function cloudKey(rec) { return [rec.date, rec.lecture, rec.studentId].join('|'); }
+
+  function cloudStatusLine() {
+    if (!cloudOn()) return 'Google Sheets \u00b7 not connected';
+    var q = queueCount();
+    return 'Google Sheets \u00b7 connected' + (q ? ' \u00b7 ' + q + ' waiting' : '');
+  }
+
+  function fmtWhen(ts) {
+    if (!ts) return '';
+    var d = new Date(ts);
+    return fmtDateShort(todayISO(d)) + ' \u00b7 ' + pad(d.getHours()) + ':' + pad(d.getMinutes());
+  }
+
+  function cloudNote() {
+    var n = queueCount();
+    if (!n) return '';
+    var why = cloud.cfg.lastError ? ' \u00b7 ' + esc(cloud.cfg.lastError) : '';
+    return '<button class="syncnote" id="syncNote" type="button">' +
+      n + ' check-in' + (n === 1 ? '' : 's') + ' waiting to sync' + why + ' \u00b7 Tap to retry</button>';
+  }
+  function cloudBindNote() {
+    var el = document.getElementById('syncNote');
+    if (el) el.addEventListener('click', function () { cloudFlush(); toast('Trying to sync\u2026'); });
+  }
+  function cloudRefreshNote() {
+    var el = document.getElementById('syncNote');
+    if (!el) return;
+    var n = queueCount();
+    if (!n) { if (el.parentNode) el.parentNode.removeChild(el); return; }
+    el.textContent = n + ' check-in' + (n === 1 ? '' : 's') + ' waiting to sync' +
+      (cloud.cfg.lastError ? ' \u00b7 ' + cloud.cfg.lastError : '') + ' \u00b7 Tap to retry';
+  }
+
+  /* One request helper for both directions. Apps Script answers a POST with a
+     redirect to googleusercontent; fetch follows it and reads the JSON. */
+  function cloudFetch(url, opts) {
+    var ctl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+    var timer = setTimeout(function () { if (ctl) { try { ctl.abort(); } catch (e) { } } }, CLOUD_TIMEOUT);
+    opts = opts || {};
+    if (ctl) opts.signal = ctl.signal;
+    opts.cache = 'no-store';
+    return fetch(url, opts).then(function (r) {
+      clearTimeout(timer);
+      return r.text().then(function (t) { return { ok: r.ok, status: r.status, text: t }; });
+    }, function (e) {
+      clearTimeout(timer);
+      throw new Error(e && e.name === 'AbortError' ? 'The sheet took too long to answer' : 'No connection to the sheet');
+    });
+  }
+
+  function cloudJson(res) {
+    if (!res.ok) throw new Error('The sheet did not answer properly');
+    var t = String(res.text || '').replace(/^\)\]\}'\s*/, '').trim();
+    var j;
+    try { j = JSON.parse(t); } catch (e) {
+      throw new Error('The link did not answer with sheet data. Check it is the Web App link and that access is set to anyone.');
+    }
+    if (!j || j.ok === false) throw new Error((j && j.error) || 'The sheet refused the request');
+    return j;
+  }
+
+  function cloudGet(action, extra) {
+    var u = cloudUrl();
+    if (!u) return Promise.reject(new Error('No link saved'));
+    var join = u.indexOf('?') < 0 ? '?' : '&';
+    return cloudFetch(u + join + 'action=' + encodeURIComponent(action) + (extra ? '&' + extra : ''), { method: 'GET' }).then(cloudJson);
+  }
+
+  function cloudPost(recs) {
+    var u = cloudUrl();
+    var body = JSON.stringify({ action: 'checkin', items: recs });
+    var join = u.indexOf('?') < 0 ? '?' : '&';
+    /* text/plain keeps this a simple request: no preflight, which Apps Script
+       cannot answer. If the POST is blocked anyway, the same payload goes
+       through as a GET. Either way the sheet dedupes, so a retry is safe. */
+    return cloudFetch(u, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: body })
+      .then(cloudJson)
+      .catch(function () {
+        return cloudFetch(u + join + 'action=checkin&data=' + encodeURIComponent(body), { method: 'GET' }).then(cloudJson);
+      });
+  }
+
+  /* The sheet is the list: it replaces the students on this device. An empty
+     answer never wipes them. */
+  function cloudPullStudents() {
+    return cloudGet('students').then(function (j) {
+      var rows = j.students || [];
+      var fromSheet = [];
+      rows.forEach(function (r, i) {
+        var id = String(r && r.id != null ? r.id : '').trim();
+        if (!id) return;
+        fromSheet.push({
+          Id: 800000 + i,
+          Title: String(r.name == null ? '' : r.name).trim() || id,
+          field_1: id,
+          field_2: String(r.code == null ? '' : r.code).trim()
+        });
+      });
+      if (!fromSheet.length) return 0;
+      var d = lsGet(LS_DB, { sessions: [], students: [], attendance: [] });
+      d.students = fromSheet;
+      lsSet(LS_DB, d);
+      db.students = fromSheet;
+      cloud.cfg.lastSync = Date.now();
+      cloud.cfg.students = fromSheet.length;
+      cloud.cfg.lastError = '';
+      cloudSave();
+      return fromSheet.length;
+    });
+  }
+
+  function cloudQueue(rec) {
+    if (!cloudOn()) return;
+    var key = cloudKey(rec);
+    var q = queueList();
+    for (var i = 0; i < q.length; i++) if (q[i].key === key) { cloudFlush(); return; }
+    q.push({ key: key, rec: rec, tries: 0, ts: Date.now() });
+    queueSet(q);
+    cloudFlush();
+  }
+
+  function cloudFlush() {
+    if (!cloudOn() || cloud.sending) return;
+    var q = queueList();
+    if (!q.length) return;
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) { cloudScheduleRetry(); return; }
+    cloud.sending = true;
+    var batch = q.slice(0, 20);
+    cloudPost(batch.map(function (i) { return i.rec; })).then(function (j) {
+      /* The sheet answers in the order it was asked, and normalises the key,
+         so an answer is matched by position first and by key second. */
+      var done = {};
+      (j.results || []).forEach(function (r, i) {
+        if (!r || !(r.added || r.duplicate)) return;
+        if (batch[i]) done[batch[i].key] = 1;
+        if (r.key) done[r.key] = 1;
+      });
+      var left = [];
+      queueList().forEach(function (item) {
+        if (done[item.key]) return;
+        item.tries = (item.tries || 0) + 1;
+        left.push(item);
+      });
+      queueSet(left);
+      cloud.cfg.lastSync = Date.now();
+      cloud.cfg.lastError = left.length ? 'Some check-ins are still waiting' : '';
+      cloudSave();
+      cloud.sending = false;
+      cloud.retryDelay = 0;
+      cloudRefreshNote();
+      if (left.length) cloudScheduleRetry();
+    }).catch(function (e) {
+      cloud.sending = false;
+      cloud.cfg.lastError = (e && e.message) || 'Could not reach the sheet';
+      cloudSave();
+      cloudScheduleRetry();
+      cloudRefreshNote();
+    });
+  }
+
+  function cloudScheduleRetry() {
+    if (cloud.retryTimer) return;
+    cloud.retryDelay = cloud.retryDelay ? Math.min(cloud.retryDelay * 2, 300000) : 15000;
+    cloud.retryTimer = setTimeout(function () { cloud.retryTimer = null; cloudFlush(); }, cloud.retryDelay);
+  }
+
+  function cloudInit() {
+    window.addEventListener('online', function () {
+      cloud.retryDelay = 0;
+      cloudFlush();
+      if (!cloudOn()) return;
+      cloudPullStudents().then(function (n) {
+        if (n && route.name === 'home') go({ name: 'home' });
+      }).catch(function () { });
+    });
+    if (!cloudOn()) return;
+    cloudPullStudents().then(function (n) {
+      if (n && route.name === 'home') go({ name: 'home' });
+    }).catch(function (e) {
+      cloud.cfg.lastError = (e && e.message) || 'Could not reach the sheet';
+      cloudSave();
+    }).then(function () { cloudFlush(); });
+  }
+
   /* ---------------- icons ---------------- */
   var ICON_DOC = '<svg viewBox="0 0 30 38" aria-hidden="true"><rect x="1.4" y="1.4" width="27.2" height="35.2" rx="4.6" fill="none" stroke="' + C.ink + '" stroke-width="2.8"/><path d="M8 12.5h14M8 19h14M8 25.5h9" stroke="' + C.ink + '" stroke-width="2.8" stroke-linecap="round"/></svg>';
   var ICON_BACK = '<svg viewBox="0 0 34 34" aria-hidden="true"><path d="M23 1.5 6.5 17 23 32.5" fill="none" stroke="' + C.text + '" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
@@ -270,9 +480,12 @@
         '<div class="section-head"><span class="accent"></span><span class="label">TODAY&rsquo;S LECTURES</span>' +
           '<a class="viewall" data-nav="sheets" href="#">View all</a></div>' +
         '<ul class="lectures">' + cards + empty + '</ul>' +
+        cloudNote() +
         (PRODUCT.show ? '<div class="product-foot">' + productMarkup('prod-foot') +
           '<span class="pow">Powered by <b>' + esc(PRODUCT.name || '') + '</b></span></div>' : '') +
       '</main>';
+
+    cloudBindNote();
   }
 
   function renderLive(s) {
@@ -303,6 +516,7 @@
         '</section>' +
         '<div class="att-head"><span class="label">ATTENDEES</span><span class="sort">Newest first</span></div>' +
         '<ul class="attendees">' + list + '</ul>' +
+        cloudNote() +
         '<div class="checkin">' +
           '<input id="cid" inputmode="numeric" autocomplete="off" placeholder="Student ID">' +
           '<button type="button" id="cbtn">Check in</button>' +
@@ -327,6 +541,7 @@
     input.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); submit(); } });
     document.getElementById('cscan').addEventListener('click', function () { openScanner(s); });
     document.getElementById('endBtn').addEventListener('click', function () { endLecture(s); });
+    cloudBindNote();
   }
 
   function checkIn(s, rawId) {
@@ -358,6 +573,16 @@
         Id: created.Id || (Date.now() % 100000), Title: body.Title, field_1: body.field_1,
         field_2: body.field_2, field_3: body.field_3, field_4: body.field_4,
         SessionStudentKey: body.SessionStudentKey, Date: body.Date
+      });
+      cloudQueue({
+        lecture: s.field_1 || '',
+        date: s.field_2 || '',
+        doctor: s.DoctorName || db.doctor || '',
+        studentId: id,
+        name: student.Title || '',
+        status: 'Present',
+        time: body.field_3,
+        session: String(s.Id)
       });
       go({ name: 'live', id: s.Id });
       return student.Title + ' checked in';
@@ -396,6 +621,8 @@
       '<div class="txt"><h2>Merge sheets</h2><p>Import the files other doctors send you</p></div>' + ICON_CHEV + '</a></li>';
     cards += '<li><a class="rowcard" data-nav="identity" href="#"><span class="chip">' + ICON_DOC + '</span>' +
       '<div class="txt"><h2>University identity</h2><p>' + esc(PROFILE_NAME) + ' \u00b7 switch or add</p></div>' + ICON_CHEV + '</a></li>';
+    cards += '<li><a class="rowcard" data-nav="settings" href="#"><span class="chip">' + ICON_UP + '</span>' +
+      '<div class="txt"><h2>Cloud sync</h2><p>' + cloudStatusLine() + '</p></div>' + ICON_CHEV + '</a></li>';
 
     app.innerHTML =
       '<main class="screen sheets">' +
@@ -990,6 +1217,106 @@
     }).catch(function (e) { if (scan.active) showScanError(e); });
   }
 
+
+  /* ---------------- cloud sync screen ---------------- */
+  function renderSettings() {
+    var on = cloudOn();
+    var bad = !!(on && cloud.cfg.lastError);
+    var q = queueCount();
+    var status = !on ? 'Not connected' : (bad ? 'Connected \u00b7 not syncing' : 'Connected');
+    var cls = !on ? 'off' : (bad ? 'bad' : '');
+    var lines;
+    if (on) {
+      lines = '<p class="cline">' + (cloud.cfg.students || db.students.length) + ' students in the sheet</p>' +
+        (cloud.cfg.lastSync ? '<p class="cline">Last sync ' + esc(fmtWhen(cloud.cfg.lastSync)) + '</p>' : '') +
+        (bad ? '<p class="cline">' + esc(cloud.cfg.lastError) + '</p>' : '');
+    } else {
+      lines = '<p class="cline">The app is working on this device only. Paste the Web App link to send attendance to the sheet.</p>';
+    }
+
+    app.innerHTML =
+      '<main class="screen sheets settings">' +
+        '<div class="topbar">' +
+          '<a class="back" data-nav="sheets" href="#" aria-label="Back">' + ICON_BACK + '</a>' +
+          '<div class="head-text"><h1>Cloud sync</h1><p>Google Sheets</p></div>' +
+        '</div>' +
+        '<section class="cloudcard"><p class="cstat ' + cls + '">' + esc(status) + '</p>' + lines + '</section>' +
+        '<div class="cfield"><label for="cloudUrl">WEB APP URL</label>' +
+          '<input id="cloudUrl" type="url" inputmode="url" autocomplete="off" spellcheck="false" ' +
+          'placeholder="https://script.google.com/macros/s/.../exec" value="' + esc(cloudUrl()) + '"></div>' +
+        '<div class="cactions">' +
+          '<button class="cbtn primary" id="cloudConnect" type="button">' + (on ? 'Reconnect' : 'Connect') + '</button>' +
+          (on ? '<button class="cbtn ghost" id="cloudSync" type="button">Sync students now</button>' : '') +
+          (q ? '<button class="cbtn ghost" id="cloudSend" type="button">Send ' + q + ' waiting check-in' + (q === 1 ? '' : 's') + '</button>' : '') +
+          (on ? '<button class="cbtn ghost" id="cloudOff" type="button">Disconnect</button>' : '') +
+        '</div>' +
+        '<p class="cnote">Each check-in writes one row to the sheet: <b>lecture, date, doctor, student ID, name, status</b> and the time. ' +
+        'Without a connection the app keeps working on the device and sends what is waiting when the link answers again. ' +
+        'The sheet keeps one row per student per lecture, so a retry never doubles a record.</p>' +
+      '</main>';
+
+    var urlInput = document.getElementById('cloudUrl');
+    var connectBtn = document.getElementById('cloudConnect');
+
+    connectBtn.addEventListener('click', function () {
+      var v = String(urlInput.value || '').trim();
+      if (!v) return toast('Paste the Web App link first', 'err');
+      if (!/^https?:\/\//i.test(v)) return toast('The link must start with https://', 'err');
+      connectBtn.disabled = true;
+      connectBtn.textContent = 'Connecting\u2026';
+      cloud.cfg.url = v;
+      cloud.cfg.connected = true;
+      cloudSave();
+      cloudGet('ping').then(function () { return cloudPullStudents(); }).then(function (n) {
+        if (!n) throw new Error('The sheet has no students yet. Add them to the Students sheet, then sync again.');
+        toast('Connected \u00b7 ' + n + ' students', 'ok');
+        cloudFlush();
+        renderSettings();
+      }).catch(function (e) {
+        cloud.cfg.connected = false;
+        cloud.cfg.lastError = (e && e.message) || 'Could not connect';
+        cloudSave();
+        connectBtn.disabled = false;
+        connectBtn.textContent = 'Connect';
+        toast('Not connected: ' + cloud.cfg.lastError, 'err');
+        renderSettings();
+      });
+    });
+
+    var syncBtn = document.getElementById('cloudSync');
+    if (syncBtn) syncBtn.addEventListener('click', function () {
+      syncBtn.disabled = true;
+      cloudPullStudents().then(function (n) {
+        toast(n ? n + ' students from the sheet' : 'The sheet has no students', n ? 'ok' : 'err');
+        cloudFlush();
+        renderSettings();
+      }).catch(function (e) {
+        cloud.cfg.lastError = (e && e.message) || 'Could not reach the sheet';
+        cloudSave();
+        syncBtn.disabled = false;
+        toast('Sync failed: ' + cloud.cfg.lastError, 'err');
+        renderSettings();
+      });
+    });
+
+    var sendBtn = document.getElementById('cloudSend');
+    if (sendBtn) sendBtn.addEventListener('click', function () {
+      cloud.retryDelay = 0;
+      cloudFlush();
+      toast('Sending\u2026');
+      setTimeout(function () { if (route.name === 'settings') renderSettings(); }, 2500);
+    });
+
+    var offBtn = document.getElementById('cloudOff');
+    if (offBtn) offBtn.addEventListener('click', function () {
+      cloud.cfg.connected = false;
+      cloud.cfg.lastError = '';
+      cloudSave();
+      renderSettings();
+      toast('Disconnected. The app works on this device only.');
+    });
+  }
+
   /* ---------------- router ---------------- */
   /* One profile per university: which one this device is showing. */
   function renderIdentity() {
@@ -1033,6 +1360,7 @@
     if (r.name === 'sheets') return renderSheets();
     if (r.name === 'admin') return renderAdmin();
     if (r.name === 'identity') return renderIdentity();
+    if (r.name === 'settings') return renderSettings();
     if (r.name === 'start') { renderHome(); return openStart(); }
     renderHome();
   }
@@ -1091,7 +1419,7 @@
     migrateLegacy();
     try { db.doctor = localStorage.getItem(LS_DOCTOR) || ''; } catch (e) { }
     app.innerHTML = '<main class="screen home"><p style="padding:40px;font:16px system-ui;color:#6B7480">Loading…</p></main>';
-    loadAll().then(function () { go({ name: 'home' }); }).catch(function (e) {
+    loadAll().then(function () { go({ name: 'home' }); cloudInit(); }).catch(function (e) {
       app.innerHTML = '<main class="screen home"><div style="padding:32px;font:15px system-ui;color:#CE0B21">' +
         'Could not read the attendance data.<br><br>' + esc(e.message) + '</div></main>';
     });

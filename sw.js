@@ -2,8 +2,10 @@
    Network first: every load asks the server for the newest files (3.5 s budget)
    and falls back to the cached copy when there is no connection, so an update
    lands on the next reload and the app still opens offline.
-   Data never leaves the device. */
-var CACHE = 'attendance-shell-v10';
+   Attendance data stays on the device unless the doctor connects a Google
+   Sheets Web App link on the Cloud sync screen; only then are students and
+   check-ins sent to that link. */
+var CACHE = 'attendance-shell-v11';
 var SHELL = ['./index.html', './app.css', './app.js', './brand.config.js', './jsQR.js', './xlsx.mini.min.js', './bue-logo.png', './sigmatrack-logo.png', './mark.svg', './inter-var.woff2', './icon-192.png', './icon-512.png', './manifest.json'];
 var BUDGET = 3500;
 
