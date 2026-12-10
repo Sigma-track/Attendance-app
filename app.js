@@ -58,7 +58,7 @@
     if (PROFILE.logo) {
       return '<img class="' + cls + '" src="' + esc(PROFILE.logo) + '" alt="' + esc(PROFILE_NAME) + '">';
     }
-    return '<span class="' + cls + ' uniname">' + esc(PROFILE_NAME) + '</span>';
+    return '<span class="uniname">' + esc(PROFILE_NAME) + '</span>';
   }
 
   /* The product mark, only when the config switches it on. */
@@ -246,10 +246,9 @@
       '<main class="screen home">' +
         '<section class="hero">' +
           (PROFILE.cover ? '<img class="cover" src="' + esc(PROFILE.cover) + '" alt="">' : '') +
-          '<div class="brandrow">' + productMarkup('prod') +
-            '<div class="unirow">' + uniMarkup('brand') + '</div>' +
-          '</div>' +
+          '<div class="brandrow">' + productMarkup('prod') + '</div>' +
           '<div class="hero-body">' +
+            '<div class="unibrand">' + uniMarkup('unilogo') + '</div>' +
             '<p class="eyebrow">' + fmtDateLong() + '</p>' +
             '<h1 class="title">Attendance</h1>' +
             '<p class="subtitle">' + today.length + (today.length === 1 ? ' lecture' : ' lectures') + ' today &middot; ' + total + ' students expected</p>' +
