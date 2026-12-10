@@ -828,9 +828,11 @@
     }
     cards += '<li><a class="rowcard" data-nav="identity" href="#"><span class="chip">' + ICON_DOC + '</span>' +
       '<div class="txt"><h2>University identity</h2><p>' + esc(PROFILE_NAME) + ' \u00b7 switch or add</p></div>' + ICON_CHEV + '</a></li>';
-    cards += '<li><a class="rowcard" data-nav="connect" href="#"><span class="chip">' + ICON_UP + '</span>' +
+    /* The way back to the sheet belongs to every role: a phone with no
+       connection cannot know its role, so it must not hide this behind one. */
+    cards += '<li><a class="rowcard" data-nav="connect" href="#"><span class="chip">' + ICON_LINK + '</span>' +
       '<div class="txt"><h2>Connection</h2><p>' +
-        (cloudOn() ? 'Connected \u00b7 ' + esc(hostOf(cloudUrl())) : 'Not connected \u00b7 paste the Web App link') +
+      (cloudOn() ? 'Connected \u00b7 ' + esc(hostOf(cloudUrl())) : 'Not connected \u00b7 tap to connect') +
       '</p></div>' + ICON_CHEV + '</a></li>';
     if (isAdmin()) {
       cards += '<li><a class="rowcard" data-nav="settings" href="#"><span class="chip">' + ICON_UP + '</span>' +
@@ -847,8 +849,23 @@
           '<a class="back" data-nav="home" href="#" aria-label="Back">' + ICON_BACK + '</a>' +
           '<div class="head-text"><h1>Attendance sheets</h1><p>All lectures</p></div>' +
         '</div>' +
+        (cloudOn() ? '' :
+          '<div class="offbanner">' +
+            '<p class="offtitle">Not connected to Google Sheets</p>' +
+            '<p class="offtext">Attendance stays on this device and nothing reaches the sheet yet.</p>' +
+            '<button class="offgo" id="offConnect" type="button">Connect</button>' +
+          '</div>') +
         '<ul class="list">' + cards + '</ul>' +
       '</main>';
+
+    var offBtn = document.getElementById('offConnect');
+    if (offBtn) offBtn.addEventListener('click', function () {
+      conn.error = '';
+      conn.note = '';
+      conn.url = null;
+      conn.key = null;
+      go({ name: 'connect' });
+    });
   }
 
   function renderSheet(s) {
@@ -1038,6 +1055,7 @@
   });
 
   /* ---------------- admin: import and merge ---------------- */
+  var ICON_LINK = '<svg viewBox="0 0 30 38" aria-hidden="true"><g fill="none" stroke="' + C.ink + '" stroke-width="2.8" stroke-linecap="round"><path d="M12.6 22.4a5.4 5.4 0 0 0 7.6 0l4-4a5.4 5.4 0 0 0-7.6-7.6l-1.6 1.6"/><path d="M17.4 15.6a5.4 5.4 0 0 0-7.6 0l-4 4a5.4 5.4 0 0 0 7.6 7.6l1.6-1.6"/></g></svg>';
   var ICON_UP = '<svg viewBox="0 0 30 38" aria-hidden="true"><path d="M15 27V8M15 8l-7 7M15 8l7 7" fill="none" stroke="' + C.ink + '" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/><path d="M4 25v7h22v-7" fill="none" stroke="' + C.ink + '" stroke-width="2.8" stroke-linecap="round"/></svg>';
 
   function parseCsv(text) {
@@ -1777,7 +1795,7 @@
   function renderConnect() {
     var url = conn.url != null ? conn.url : cloudUrl();
     var key = conn.key != null ? conn.key : cloudKeyVal();
-    var back = isAdmin() ? 'settings' : (db.me ? 'sheets' : 'signin');
+    var back = isAdmin() ? 'settings' : (db.me ? 'home' : 'signin');
     app.innerHTML =
       '<main class="screen sheets settings connect">' +
         '<div class="topbar">' +
@@ -2178,7 +2196,8 @@
             : 'No Doctor ID was used, so this device is marked as not verified.') + '</p>' +
           '<div class="scard">' + body + '</div>' +
           (note ? '<p class="snote">' + esc(note) + '</p>' : '') +
-          (cloudOn() ? '' : '<button class="sconnect" id="dConnect" type="button">Connect Google Sheets</button>') +
+          '<button class="sconnect" id="dConnect" type="button">' +
+            (cloudOn() ? 'Connection' : 'Connect Google Sheets') + '</button>' +
           keyErrorCard() +
         '</div>' +
       '</main>';

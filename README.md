@@ -75,6 +75,13 @@ Apps Script always answers a Web App with HTTP 200, so the refusal travels in
 the JSON body (with `status: 401` inside it); the app reads the body, not the
 status code.
 
+The Connection screen is reachable from every role, all the time: a row on the
+Attendance sheets screen next to University identity, a link on the sign-in
+screen, and a button in Settings. A phone that cannot reach the sheet cannot
+know its role, so the way back in is never hidden behind one. While the phone
+is not connected, the sheets screen also shows a banner at the top
+(Not connected to Google Sheets) with a Connect button.
+
 On the phone the key is typed once on the Connection screen, next to the Web
 App link, and stored with it. Every request carries it. If the sheet refuses
 the key the app says so on whatever screen it was on, with a button to the

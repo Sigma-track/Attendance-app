@@ -1134,3 +1134,16 @@ body { display: block; background: #fff; }
   width: 100%; height: calc(92 * var(--k)); border: 0; border-radius: calc(46 * var(--k));
   background: var(--red); color: #fff; font: inherit; font-size: calc(31 * var(--k)); font-weight: 600; cursor: pointer;
 }
+
+/* ===== the connection banner on the sheets screen ===== */
+.screen.sheets .offbanner {
+  margin: 0 0 calc(26 * var(--k)); padding: calc(26 * var(--k)) calc(28 * var(--k));
+  background: #FDF6E8; border: calc(3 * var(--k)) solid #F0DFBC; border-radius: calc(24 * var(--k));
+}
+.screen.sheets .offtitle { margin: 0; font-size: calc(32 * var(--k)); font-weight: 700; color: #7A5A12; }
+.screen.sheets .offtext { margin: calc(8 * var(--k)) 0 0; font-size: calc(27 * var(--k)); line-height: 1.4; color: #8A6D2F; }
+.screen.sheets .offgo {
+  margin-top: calc(20 * var(--k)); width: 100%; height: calc(88 * var(--k));
+  border: 0; border-radius: calc(44 * var(--k)); background: var(--teal); color: #fff;
+  font: inherit; font-size: calc(30 * var(--k)); font-weight: 600; cursor: pointer;
+}
