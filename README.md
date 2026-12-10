@@ -73,6 +73,14 @@ Setup, once:
 2. Deploy -> New deployment -> Web app. Execute as: Me. Who has access: Anyone.
 3. Copy the Web App URL (ends in `/exec`) and paste it in the app.
 
+## Start a new semester
+Sheets -> Cloud sync -> Start a new semester. It shows what is on the device,
+offers "Download everything first" (one .xlsx with three sheets: Lectures,
+Attendance and Students), then asks once more before deleting the lectures, the
+check-ins, the students list and any waiting check-ins on this device. The
+Cloud sync link, the university and the doctor's name stay, and nothing is
+deleted from the Google Sheet.
+
 ## Student list
 The students file the admin screen imports (.xlsx or .csv) has three columns:
 

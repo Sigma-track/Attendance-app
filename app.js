@@ -694,6 +694,23 @@
     return String(v || 'Sheet1').replace(/[\\\/\?\*\[\]:]/g, ' ').slice(0, 31) || 'Sheet1';
   }
 
+  /* Several sheets in one file: used by "Download everything first". */
+  function downloadWorkbook(sheets, fileName) {
+    if (!xlsxReady()) { toast('The spreadsheet library did not load', 'err'); return false; }
+    var wb = XLSX.utils.book_new();
+    sheets.forEach(function (sh) {
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(sh.rows), sheetNameFor(sh.name));
+    });
+    var out = XLSX.write(wb, { bookType: 'xlsx', type: 'array' });
+    var blob = new Blob([out], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = fileName;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function () { URL.revokeObjectURL(a.href); }, 2000);
+    return true;
+  }
+
   function downloadXlsx(rows, name, fileName) {
     var wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(rows), sheetNameFor(name));
@@ -1234,6 +1251,92 @@
 
 
   /* ---------------- cloud sync screen ---------------- */
+  var dangerConfirm = false;
+
+  /* Wipes this device's records and nothing else: the Cloud sync link, the
+     university and the doctor's name stay, and the sheet is never touched. */
+  function clearLocalData() {
+    [LS_DB, LS_IMPORTS, LS_QUEUE, 'att.db.v1', 'att.imports.v1'].forEach(function (k) {
+      try { localStorage.removeItem(k); } catch (e) { }
+    });
+    db.sessions = [];
+    db.students = [];
+    db.attendance = [];
+    cloud.cfg.students = 0;
+    cloud.cfg.lastError = '';
+    cloudSave();
+    if (cloud.retryTimer) { clearTimeout(cloud.retryTimer); cloud.retryTimer = null; }
+    cloud.retryDelay = 0;
+  }
+
+  function plural(n, one, many) { return n + ' ' + (n === 1 ? one : many); }
+
+  /* Everything on this device, in one file: the lectures, every check-in and
+     the students list, each on its own sheet. */
+  function downloadEverything() {
+    var lec = [['Lecture', 'Date', 'Doctor', 'Start', 'End', 'Present', 'Students']];
+    db.sessions.slice().sort(function (a, b) {
+      if (a.field_2 !== b.field_2) return String(b.field_2 || '').localeCompare(String(a.field_2 || ''));
+      return b.Id - a.Id;
+    }).forEach(function (s) {
+      lec.push([String(s.field_1 || ''), String(s.field_2 || ''), String(s.DoctorName || ''),
+        String(s.field_3 || ''), String(s.field_4 || ''), attendanceFor(s.Id).length, db.students.length]);
+    });
+
+    var att = [['Lecture', 'Date', 'Doctor', 'Session', 'ID', 'Name', 'Status', 'Time']];
+    db.attendance.slice().sort(function (a, b) { return (a.Id || 0) - (b.Id || 0); }).forEach(function (a) {
+      var s = sessionById(sessionOfKey(a.SessionStudentKey)) || {};
+      att.push([String(s.field_1 || ''), String(s.field_2 || ''), String(s.DoctorName || ''), String(s.Id || ''),
+        String(a.field_1 || ''), String(a.field_2 || ''), String(a.field_4 || ''), String(a.field_3 || '')]);
+    });
+
+    var stu = [['ID', 'Name', 'QR code']];
+    db.students.forEach(function (st) {
+      stu.push([String(st.field_1 || ''), String(st.Title || ''), String(st.field_2 || '')]);
+    });
+
+    var okDone = downloadWorkbook([
+      { name: 'Lectures', rows: lec },
+      { name: 'Attendance', rows: att },
+      { name: 'Students', rows: stu }
+    ], 'attendance-everything-' + todayISO() + '.xlsx');
+    if (okDone) toast('Downloaded: lectures, check-ins and students', 'ok');
+  }
+
+  function semesterBlock(confirming) {
+    var lec = db.sessions.length, stu = db.students.length;
+    var nothing = !lec && !stu;
+    var download = nothing ? '' : '<button class="cbtn ghost" id="downloadAll" type="button">Download everything first</button>';
+
+    if (!confirming) {
+      return '<section class="cdanger">' +
+        '<p class="dtitle">Start a new semester</p>' +
+        '<p class="cline">' + (nothing
+          ? 'This device is empty already: no lectures and no students.'
+          : 'This device has ' + plural(lec, 'lecture', 'lectures') + ' and ' + plural(stu, 'student', 'students') +
+            '. Starting a new semester clears them so the next term starts empty. The Cloud sync link and the university stay.') +
+        '</p>' +
+        '<div class="dacts">' + download +
+        (nothing ? '' : '<button class="cbtn danger" id="clearAll" type="button">Start a new semester</button>') +
+        '</div>' +
+        '</section>';
+    }
+
+    var q = queueCount();
+    return '<section class="cdanger">' +
+      '<p class="dtitle alert">Start a new semester?</p>' +
+      '<p class="cline">Every lecture on this device will be deleted: ' +
+        plural(lec, 'lecture', 'lectures') + ', ' + plural(db.attendance.length, 'check-in', 'check-ins') + ', ' +
+        plural(stu, 'student', 'students') + (q ? ' and ' + plural(q, 'waiting check-in', 'waiting check-ins') : '') +
+        '. ' + (cloudOn() ? 'The copy in your Google Sheet stays as it is. ' : '') +
+        'The Cloud sync link and the university stay on this device. This cannot be undone.</p>' +
+      '<div class="dacts">' + download +
+        '<button class="cbtn danger-fill" id="clearYes" type="button">Yes, start a new semester</button>' +
+        '<button class="cbtn ghost" id="clearNo" type="button">Cancel</button>' +
+      '</div>' +
+      '</section>';
+  }
+
   function renderSettings() {
     var on = cloudOn();
     var bad = !!(on && cloud.cfg.lastError);
@@ -1242,7 +1345,7 @@
     var cls = !on ? 'off' : (bad ? 'bad' : '');
     var lines;
     if (on) {
-      lines = '<p class="cline">' + (cloud.cfg.students || db.students.length) + ' students in the sheet</p>' +
+      lines = '<p class="cline">' + db.students.length + ' students on this device</p>' +
         (cloud.cfg.lastSync ? '<p class="cline">Last sync ' + esc(fmtWhen(cloud.cfg.lastSync)) + '</p>' : '') +
         (bad ? '<p class="cline">' + esc(cloud.cfg.lastError) + '</p>' : '');
     } else {
@@ -1268,6 +1371,7 @@
         '<p class="cnote">Each check-in writes one row to the sheet: <b>lecture, date, doctor, student ID, name, status</b> and the time. ' +
         'Without a connection the app keeps working on the device and sends what is waiting when the link answers again. ' +
         'The sheet keeps one row per student per lecture, so a retry never doubles a record.</p>' +
+        semesterBlock(dangerConfirm) +
       '</main>';
 
     var urlInput = document.getElementById('cloudUrl');
@@ -1329,6 +1433,20 @@
       cloudSave();
       renderSettings();
       toast('Disconnected. The app works on this device only.');
+    });
+
+    var dlBtn = document.getElementById('downloadAll');
+    if (dlBtn) dlBtn.addEventListener('click', downloadEverything);
+    var clearBtn = document.getElementById('clearAll');
+    if (clearBtn) clearBtn.addEventListener('click', function () { dangerConfirm = true; renderSettings(); });
+    var clearNo = document.getElementById('clearNo');
+    if (clearNo) clearNo.addEventListener('click', function () { dangerConfirm = false; renderSettings(); });
+    var clearYes = document.getElementById('clearYes');
+    if (clearYes) clearYes.addEventListener('click', function () {
+      clearLocalData();
+      dangerConfirm = false;
+      renderSettings();
+      toast('Ready for a new semester', 'ok');
     });
   }
 

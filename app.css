@@ -926,7 +926,7 @@ body { display: block; background: #fff; }
 }
 
 /* ===== cloud sync (Google Sheets) ===== */
-.screen.settings { height: auto; min-height: 100dvh; overflow: visible; }
+.screen.settings { height: 100dvh; min-height: 100dvh; overflow-y: auto; overflow-x: hidden; -webkit-overflow-scrolling: touch; }
 .screen.settings .topbar { margin-top: calc(24 * var(--k)); }
 .screen.settings .cloudcard {
   position: relative; flex: 0 0 auto; margin: calc(34 * var(--k)) calc(60 * var(--k)) 0;
@@ -980,3 +980,18 @@ body { display: block; background: #fff; }
 /* The live list now carries every student, so the row rhythm is tighter than
    the mockup's short attendee list. */
 .live .attendees { gap: calc(20 * var(--k)); }
+
+/* ===== clear all data (on the Cloud sync screen) ===== */
+.screen.settings .cdanger {
+  flex: 0 0 auto; margin: calc(10 * var(--k)) calc(60 * var(--k)) calc(60 * var(--k));
+  padding: calc(34 * var(--k)) calc(34 * var(--k)) calc(30 * var(--k));
+  border-radius: calc(40 * var(--k)); background: #fff;
+  border: calc(2 * var(--k)) solid #F6D6D8;
+}
+.screen.settings .dtitle { margin: 0 0 calc(10 * var(--k)); font-size: calc(34 * var(--k)); font-weight: 700; color: var(--red); }
+.screen.settings .dtitle.alert { color: var(--red); }
+.screen.settings .cdanger .cline { margin: 0 0 calc(24 * var(--k)); }
+.screen.settings .cbtn.danger { background: #fff; color: var(--red); border: calc(3 * var(--k)) solid var(--red); }
+.screen.settings .cbtn.danger-fill { background: var(--red); color: #fff; }
+.screen.settings .cdanger .dacts { display: flex; flex-direction: column; gap: calc(16 * var(--k)); }
+.screen.settings .cdanger .cbtn { width: 100%; font-size: calc(33 * var(--k)); }
