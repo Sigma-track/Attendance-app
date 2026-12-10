@@ -1,6 +1,6 @@
 /* Attendance Sheet - offline shell.
    Caches the app files so it opens with no connection. Data never leaves the device. */
-var CACHE = 'attendance-shell-v7';
+var CACHE = 'attendance-shell-v8';
 var SHELL = ['./index.html', './app.css', './app.js', './brand.config.js', './jsQR.js', './bue-logo.png', './sigmatrack-logo.png', './mark.svg', './inter-var.woff2', './icon-192.png', './icon-512.png', './manifest.json'];
 
 self.addEventListener('install', function (e) {
