@@ -126,13 +126,15 @@ body {
   gap: calc(30 * var(--k));
   max-width: calc(790 * var(--k));
 }
-.brandrow .prod { height: calc(82 * var(--k)); width: auto; display: block; flex: 0 0 auto; }
-.brandrow .unirow { display: flex; align-items: center; gap: calc(18 * var(--k)); min-width: 0; }
-.brandrow .uniname {
-  font-size: calc(28 * var(--k)); line-height: 1.22; font-weight: 600;
-  color: var(--teal); text-align: right; max-width: calc(420 * var(--k));
+.brandrow .prod { height: calc(90 * var(--k)); width: auto; display: block; flex: 0 0 auto; }
+
+/* the university sits above the date, on the same left edge as the title */
+.hero-body .unibrand { display: flex; align-items: center; margin: 0 0 calc(26 * var(--k)); }
+.unilogo { height: calc(120 * var(--k)); width: auto; display: block; }
+.uniname {
+  font-size: calc(34 * var(--k)); line-height: 1.2; font-weight: 600;
+  color: var(--teal); letter-spacing: -.01em;
 }
-.brand { height: calc(84 * var(--k)); width: auto; display: block; flex: 0 0 auto; }
 .brand-text {
   font-size: calc(52 * var(--k));
   font-weight: 700;
@@ -828,9 +830,8 @@ body { display: block; background: #fff; }
 .home .product-foot { margin-top: auto; padding-top: calc(40 * var(--k)); }
 .home .hero { position: relative; left: auto; top: 0; width: 100%; height: calc(875 * var(--k)); overflow: hidden; }
 .home .cover { left: 0; top: 0; width: calc(250 * var(--k)); height: calc(773 * var(--k)); }
-.home .brandrow { left: auto; right: calc(51 * var(--k)); top: calc(66 * var(--k)); max-width: calc(730 * var(--k)); }
-.home .brandrow .prod { height: calc(82 * var(--k)); }
-.home .brand { height: calc(80 * var(--k)); }
+.home .brandrow { left: auto; right: calc(51 * var(--k)); top: calc(67 * var(--k)); max-width: calc(730 * var(--k)); }
+.home .brandrow .prod { height: calc(90 * var(--k)); }
 .home .hero-body { left: calc(295 * var(--k)); top: calc(181 * var(--k)); width: calc(725 * var(--k)); }
 .home .counter { left: calc(295 * var(--k)); top: calc(599 * var(--k)); }
 .home .bar { left: calc(295 * var(--k)); top: calc(676 * var(--k)); width: calc(725 * var(--k)); }
