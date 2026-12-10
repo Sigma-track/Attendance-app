@@ -828,6 +828,10 @@
     }
     cards += '<li><a class="rowcard" data-nav="identity" href="#"><span class="chip">' + ICON_DOC + '</span>' +
       '<div class="txt"><h2>University identity</h2><p>' + esc(PROFILE_NAME) + ' \u00b7 switch or add</p></div>' + ICON_CHEV + '</a></li>';
+    cards += '<li><a class="rowcard" data-nav="connect" href="#"><span class="chip">' + ICON_UP + '</span>' +
+      '<div class="txt"><h2>Connection</h2><p>' +
+        (cloudOn() ? 'Connected \u00b7 ' + esc(hostOf(cloudUrl())) : 'Not connected \u00b7 paste the Web App link') +
+      '</p></div>' + ICON_CHEV + '</a></li>';
     if (isAdmin()) {
       cards += '<li><a class="rowcard" data-nav="settings" href="#"><span class="chip">' + ICON_UP + '</span>' +
         '<div class="txt"><h2>Settings</h2><p>' + esc(settingsLine()) + '</p></div>' + ICON_CHEV + '</a></li>';
@@ -1773,7 +1777,7 @@
   function renderConnect() {
     var url = conn.url != null ? conn.url : cloudUrl();
     var key = conn.key != null ? conn.key : cloudKeyVal();
-    var back = isAdmin() ? 'settings' : (db.me ? 'home' : 'signin');
+    var back = isAdmin() ? 'settings' : (db.me ? 'sheets' : 'signin');
     app.innerHTML =
       '<main class="screen sheets settings connect">' +
         '<div class="topbar">' +
