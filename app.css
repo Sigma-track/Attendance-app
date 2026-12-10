@@ -900,3 +900,15 @@ body { display: block; background: #fff; }
 .screen.identity .tick svg { width: calc(40 * var(--k)); height: calc(40 * var(--k)); }
 .screen.identity .idnote { margin: calc(22 * var(--k)) calc(60 * var(--k)) 0; font-size: calc(29 * var(--k)); line-height: 1.45; color: var(--muted); }
 .screen.identity .idnote b { font-weight: 600; color: var(--ink); }
+
+/* new version prompt */
+.update-bar {
+  position: fixed; left: 50%; transform: translateX(-50%);
+  bottom: calc(44 * var(--k)); z-index: 90;
+  height: calc(96 * var(--k)); padding: 0 calc(44 * var(--k));
+  border: 0; border-radius: calc(48 * var(--k));
+  background: var(--teal); color: #fff; font: inherit;
+  font-size: calc(30 * var(--k)); font-weight: 600;
+  box-shadow: 0 calc(12 * var(--k)) calc(28 * var(--k)) rgba(15,23,32,.3);
+  display: flex; align-items: center; cursor: pointer;
+}
