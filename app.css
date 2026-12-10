@@ -1087,7 +1087,17 @@ body { display: block; background: #fff; }
 .screen.settings .teamrow .tinfo h2 { margin: 0; font-size: calc(32 * var(--k)); font-weight: 600; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .screen.settings .teamrow .tinfo p { margin: calc(4 * var(--k)) 0 0; font-size: calc(26 * var(--k)); color: var(--muted); }
 .screen.settings .teamrow .you { font-size: calc(22 * var(--k)); font-weight: 600; color: var(--label); letter-spacing: calc(1 * var(--k)); text-transform: uppercase; }
-.screen.settings .tchip.static { background: #F1F3F5; border-color: transparent; color: var(--muted); cursor: default; }
+.screen.settings .tchip.static { cursor: default; }
+/* The role badge has to read at a glance, so each role gets its own colour
+   instead of the pale grey chip that disappeared on the card. */
+.screen.settings .tchip {
+  text-transform: uppercase; letter-spacing: calc(1.2 * var(--k)); font-size: calc(25 * var(--k));
+}
+.screen.settings .tchip.r-admin { background: #0E7C66; border-color: #0E7C66; color: #fff; }
+.screen.settings .tchip.r-supervisor { background: #1F4E5F; border-color: #1F4E5F; color: #fff; }
+.screen.settings .tchip.r-doctor { background: #fff; border-color: #B9C6D0; color: #1F4E5F; }
+.screen.settings .tchip.static.r-admin,
+.screen.settings .tchip.static.r-supervisor { color: #fff; }
 .screen.settings .tchip {
   flex: 0 0 auto; height: calc(78 * var(--k)); padding: 0 calc(26 * var(--k)); border: calc(3 * var(--k)) solid #E3E8EB;
   border-radius: calc(39 * var(--k)); background: #fff; color: var(--teal); font: inherit;
