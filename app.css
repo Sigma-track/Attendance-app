@@ -1174,3 +1174,22 @@ body { display: block; background: #fff; }
   display: flex; align-items: center; justify-content: center; }
 .delrow svg { width: 100%; height: 100%; display: block; }
 .sheet .attendee .checkdel { margin-left: calc(8 * var(--k)); }
+
+/* ===== rows that carry a delete button lay out as a flex row =====
+   .attendee is an absolutely positioned card by default; a delete button
+   inside it needs the row to flow instead, or it lands on top of the avatar. */
+.screen.studentslist .attendee,
+.sheet .attendee {
+  display: flex; align-items: center; gap: calc(20 * var(--k));
+  padding: 0 calc(28 * var(--k)) 0 calc(36 * var(--k));
+}
+.screen.studentslist .attendee .avatar,
+.sheet .attendee .avatar { position: static; flex: 0 0 auto; }
+.screen.studentslist .attendee .who,
+.sheet .attendee .who { position: static; left: auto; top: auto; flex: 1 1 auto; min-width: 0; }
+.screen.studentslist .attendee .who h2,
+.sheet .attendee .who h2 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sheet .attendee .tick { position: static; right: auto; top: auto; margin-left: auto; flex: 0 0 auto; }
+.screen.studentslist .attendee .delrow,
+.sheet .attendee .checkdel { margin-left: auto; flex: 0 0 auto; }
+.sheet .attendee .checkdel { margin-left: calc(6 * var(--k)); }

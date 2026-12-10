@@ -1277,20 +1277,51 @@
     return { lecture: meta.lecture, date: meta.date, doctor: meta.doctor, session: meta.session, items: items };
   }
 
+  /* The students file comes from the university, so its columns are whatever
+     the registrar wrote. The header row is read when there is one, and each
+     column is found by its name: a real Student ID beats a running Serial
+     number, and the header row itself is never imported as a student. */
   function importStudentsText(text) {
-    var rows = parseCsv(text);
-    var qrCol = 2;
-    if (rows.length && /^id$/i.test(String(rows[0][0] || '').trim())) {
-      var head = rows[0].map(function (c) { return String(c).trim().toLowerCase(); });
-      head.forEach(function (h, i) { if (h === 'qrcode' || h === 'qr' || h === 'code') qrCol = i; });
+    var rows = parseCsv(text).filter(function (r) {
+      return r && r.join('').replace(/[\s,]/g, '') !== '';
+    });
+    if (!rows.length) return [];
+    var head = rows[0].map(function (c) { return String(c || '').trim().toLowerCase(); });
+    var headerish = head.some(function (h) {
+      return /^(student )?(full )?name$|^(id|student id|student code|code|code no|student number|number|no|serial|serial number|qr|qr code|barcode)$/.test(h);
+    }) && !head.some(function (h) { return /^\d+$/.test(h); });
+
+    var iId = 0, iName = 1, iQr = 2;
+    if (headerish) {
+      var pick = function (re, notRe) {
+        for (var i = 0; i < head.length; i++) {
+          if (notRe && notRe.test(head[i])) continue;
+          if (re.test(head[i])) return i;
+        }
+        return -1;
+      };
+      var idCol = pick(/^(student id|student code|student number|id|code|code no|number|no)$/);
+      if (idCol < 0) idCol = pick(/serial/);
+      var nameCol = pick(/name/);
+      var qrCol = pick(/qr|barcode/);
+      if (idCol >= 0) iId = idCol;
+      if (nameCol >= 0) iName = nameCol;
+      if (qrCol >= 0) iQr = qrCol;
       rows = rows.slice(1);
     }
+
     var seen = {}, list = [];
     rows.forEach(function (r) {
-      var id = String(r[0] || '').trim();
+      var id = String(r[iId] == null ? '' : r[iId]).trim();
       if (!id || seen[id]) return;
       seen[id] = 1;
-      list.push({ Id: list.length + 1, field_1: id, Title: String(r[1] || '').trim() || id, QRCode: String(r[qrCol] || '').trim() });
+      var nm = String(r[iName] == null ? '' : r[iName]).trim();
+      list.push({
+        Id: list.length + 1,
+        field_1: id,
+        Title: nm || id,
+        QRCode: String(r[iQr] == null ? '' : r[iQr]).trim()
+      });
     });
     return list;
   }
@@ -1956,7 +1987,7 @@
       '<main class="screen sheets settings connect">' +
         '<div class="topbar">' +
           '<a class="back" data-nav="' + back + '" href="#" aria-label="Back">' + ICON_BACK + '</a>' +
-          '<div class="head-text"><h1>Connection</h1><p>Web App link and App Key \u00b7 v26</p></div>' +
+          '<div class="head-text"><h1>Connection</h1><p>Web App link and App Key \u00b7 v27</p></div>' +
         '</div>' +
         keyErrorCard() +
         '<div class="cfield"><label for="cUrl">WEB APP URL</label>' +
