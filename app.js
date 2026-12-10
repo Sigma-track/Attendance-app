@@ -1602,6 +1602,7 @@
       { name: 'Students', rows: stu }
     ], 'attendance-everything-' + todayISO() + '.xlsx');
     if (okDone) toast('Downloaded: lectures, check-ins and students', 'ok');
+    return okDone;
   }
 
   function semesterBlock(confirming) {
@@ -1630,9 +1631,11 @@
         plural(lec, 'lecture', 'lectures') + ', ' + plural(db.attendance.length, 'check-in', 'check-ins') + ', ' +
         plural(stu, 'student', 'students') + (q ? ' and ' + plural(q, 'waiting check-in', 'waiting check-ins') : '') +
         '. ' + (cloudOn() ? 'The copy in your Google Sheet stays as it is. ' : '') +
+        'Archive first and you get one Excel file with the lectures, the check-ins and the students, then the device is cleared. ' +
         'The Cloud sync link and the university stay on this device. This cannot be undone.</p>' +
-      '<div class="dacts">' + download +
-        '<button class="cbtn danger-fill" id="clearYes" type="button">Yes, start a new semester</button>' +
+      '<div class="dacts">' +
+        '<button class="cbtn danger-fill" id="archiveYes" type="button">Archive &amp; start new semester</button>' +
+        '<button class="cbtn danger" id="clearYes" type="button">Clear without archiving</button>' +
         '<button class="cbtn ghost" id="clearNo" type="button">Cancel</button>' +
       '</div>' +
       '</section>';
@@ -1800,7 +1803,7 @@
       '<main class="screen sheets settings connect">' +
         '<div class="topbar">' +
           '<a class="back" data-nav="' + back + '" href="#" aria-label="Back">' + ICON_BACK + '</a>' +
-          '<div class="head-text"><h1>Connection</h1><p>Web App link and App Key \u00b7 v21</p></div>' +
+          '<div class="head-text"><h1>Connection</h1><p>Web App link and App Key \u00b7 v22</p></div>' +
         '</div>' +
         keyErrorCard() +
         '<div class="cfield"><label for="cUrl">WEB APP URL</label>' +
@@ -2154,6 +2157,14 @@
       dangerConfirm = false;
       renderSettings();
       toast('Ready for a new semester', 'ok');
+    });
+    var archiveYes = document.getElementById('archiveYes');
+    if (archiveYes) archiveYes.addEventListener('click', function () {
+      var okDone = downloadEverything();
+      clearLocalData();
+      dangerConfirm = false;
+      renderSettings();
+      toast(okDone ? 'Archived, then cleared. Ready for a new semester' : 'Cleared, but the archive download did not start', okDone ? 'ok' : 'err');
     });
 
     if (!team.error) loadTeam();
