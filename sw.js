@@ -1,23 +1,56 @@
 /* Attendance Sheet - offline shell.
-   Caches the app files so it opens with no connection. Data never leaves the device. */
-var CACHE = 'attendance-shell-v8';
+   Network first: every load asks the server for the newest files (3.5 s budget)
+   and falls back to the cached copy when there is no connection, so an update
+   lands on the next reload and the app still opens offline.
+   Data never leaves the device. */
+var CACHE = 'attendance-shell-v9';
 var SHELL = ['./index.html', './app.css', './app.js', './brand.config.js', './jsQR.js', './bue-logo.png', './sigmatrack-logo.png', './mark.svg', './inter-var.woff2', './icon-192.png', './icon-512.png', './manifest.json'];
+var BUDGET = 3500;
 
 self.addEventListener('install', function (e) {
-  e.waitUntil(caches.open(CACHE).then(function (c) { return c.addAll(SHELL); }).then(function () { return self.skipWaiting(); }));
+  e.waitUntil(caches.open(CACHE).then(function (c) { return c.addAll(SHELL); })
+    .then(function () { return self.skipWaiting(); }));
 });
+
 self.addEventListener('activate', function (e) {
   e.waitUntil(caches.keys().then(function (ks) {
     return Promise.all(ks.map(function (k) { return k === CACHE ? null : caches.delete(k); }));
-  }).then(function () { return self.clients.claim(); }));
+  }).then(function () { return self.clients.claim(); })
+    .then(function () { return self.clients.matchAll({ type: 'window' }); })
+    .then(function (cs) { cs.forEach(function (c) { c.postMessage({ type: 'NEW_VERSION' }); }); }));
 });
+
+self.addEventListener('message', function (e) {
+  if (e.data && e.data.type === 'SKIP_WAITING') self.skipWaiting();
+});
+
+function networkFirst(req) {
+  return new Promise(function (resolve) {
+    var done = false;
+    function finish(r) { if (!done) { done = true; resolve(r); } }
+    var timer = setTimeout(function () {
+      caches.match(req).then(function (hit) { if (hit) finish(hit); });
+    }, BUDGET);
+    fetch(req).then(function (res) {
+      clearTimeout(timer);
+      if (res && res.ok && res.type === 'basic') {
+        var copy = res.clone();
+        caches.open(CACHE).then(function (c) { c.put(req, copy); }).catch(function () {});
+      }
+      finish(res);
+    }).catch(function () {
+      clearTimeout(timer);
+      caches.match(req).then(function (hit) {
+        finish(hit || new Response('Offline', { status: 504, headers: { 'Content-Type': 'text/plain; charset=utf-8' } }));
+      });
+    });
+  });
+}
+
 self.addEventListener('fetch', function (e) {
   var req = e.request;
   if (req.method !== 'GET') return;
   var u = new URL(req.url);
   if (u.origin !== self.location.origin) return;
-  e.respondWith(caches.match(req).then(function (hit) {
-    if (hit) return hit;
-    return caches.match('./index.html');
-  }));
+  e.respondWith(networkFirst(req));
 });
