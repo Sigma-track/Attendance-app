@@ -133,6 +133,7 @@
   var ICON_CHEV = '<svg class="chev" viewBox="0 0 34 34" aria-hidden="true"><path d="M11 3 24 17 11 31" fill="none" stroke="#9AA3AE" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/></svg>';
   var ICON_TICK = '<svg viewBox="0 0 45 45" aria-hidden="true"><path d="M11 23.5 19 31.5 34 15" fill="none" stroke="#2E7D32" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
   var ICON_DASH = '<svg viewBox="0 0 45 45" aria-hidden="true"><path d="M14 22.5h17" fill="none" stroke="#9AA3AE" stroke-width="3.4" stroke-linecap="round"/></svg>';
+  var ICON_CLOSE = '<svg viewBox="0 0 40 40" aria-hidden="true"><path d="M11 11l18 18M29 11L11 29" fill="none" stroke="#fff" stroke-width="3.6" stroke-linecap="round"/></svg>';
   var ICON_CLOCK = '<svg viewBox="0 0 26 26" aria-hidden="true"><circle cx="13" cy="13" r="11.2" fill="none" stroke="#9AA3AE" stroke-width="2.1"/><path d="M13 6.6v6.9l4.3 2.6" fill="none" stroke="#9AA3AE" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/></svg>';
   var ICON_SCAN = '<svg viewBox="0 0 46 46" aria-hidden="true"><g fill="none" stroke="#1F4E5F" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 15V9.5A6 6 0 0 1 9.5 3.5H15"/><path d="M31 3.5h5.5a6 6 0 0 1 6 6V15"/><path d="M42.5 31v5.5a6 6 0 0 1-6 6H31"/><path d="M15 42.5H9.5a6 6 0 0 1-6-6V31"/></g><rect x="16.5" y="16.5" width="13" height="13" rx="3.4" fill="#1F4E5F"/></svg>';
 
@@ -240,9 +241,7 @@
     }
     btn.addEventListener('click', submit);
     input.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); submit(); } });
-    document.getElementById('cscan').addEventListener('click', function () {
-      toast('Type the student ID — camera scanning is not set up yet.');
-    });
+    document.getElementById('cscan').addEventListener('click', function () { openScanner(s); });
     document.getElementById('endBtn').addEventListener('click', function () { endLecture(s); });
   }
 
@@ -468,13 +467,18 @@
 
   function importStudentsText(text) {
     var rows = parseCsv(text);
-    if (rows.length && /^id$/i.test(String(rows[0][0] || '').trim())) rows = rows.slice(1);
+    var qrCol = 2;
+    if (rows.length && /^id$/i.test(String(rows[0][0] || '').trim())) {
+      var head = rows[0].map(function (c) { return String(c).trim().toLowerCase(); });
+      head.forEach(function (h, i) { if (h === 'qrcode' || h === 'qr' || h === 'code') qrCol = i; });
+      rows = rows.slice(1);
+    }
     var seen = {}, list = [];
     rows.forEach(function (r) {
       var id = String(r[0] || '').trim();
       if (!id || seen[id]) return;
       seen[id] = 1;
-      list.push({ Id: list.length + 1, field_1: id, Title: String(r[1] || '').trim() || id });
+      list.push({ Id: list.length + 1, field_1: id, Title: String(r[1] || '').trim() || id, QRCode: String(r[qrCol] || '').trim() });
     });
     return list;
   }
@@ -503,7 +507,7 @@
         '</section>' +
         '<ul class="list">' +
           '<li><button class="rowcard" id="impStudents" type="button"><span class="chip">' + ICON_UP + '</span>' +
-            '<div class="txt"><h2>Students list</h2><p>' + students.length + ' students on this device &middot; tap to import</p></div></button></li>' +
+            '<div class="txt"><h2>Students list</h2><p>' + students.length + ' students &middot; CSV: ID, Name, QR code</p></div></button></li>' +
           '<li><button class="rowcard" id="impSheets" type="button"><span class="chip">' + ICON_UP + '</span>' +
             '<div class="txt"><h2>Doctor sheets</h2><p>Import the CSV files they send you</p></div></button></li>' +
           cards +
@@ -579,6 +583,240 @@
     a.download = name;
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(function () { URL.revokeObjectURL(a.href); }, 2000);
+  }
+
+  /* ---------------- camera scanner ----------------
+     The scan button opens the back camera and reads the code on a student
+     card. Chrome and Android answer with the built-in BarcodeDetector;
+     everything else, iOS Safari included, falls back to jsQR, which ships in
+     this folder. Both go through decodeFromVideo(), so another symbology can
+     be added by naming it in SCAN_FORMATS (jsQR itself is QR only). */
+  var SCAN_FORMATS = ['qr_code'];
+  var SCAN_EVERY_MS = 140;
+  var scan = { el: null, video: null, canvas: null, ctx: null, stream: null, raf: 0, active: false, detector: null, last: 0, warned: false, session: null };
+
+  function makeDetector() {
+    if (!('BarcodeDetector' in window) || !window.BarcodeDetector.getSupportedFormats) return Promise.resolve(null);
+    return window.BarcodeDetector.getSupportedFormats().then(function (list) {
+      var use = SCAN_FORMATS.filter(function (f) { return list.indexOf(f) > -1; });
+      return use.length ? new window.BarcodeDetector({ formats: use }) : null;
+    }).catch(function () { return null; });
+  }
+
+  function decodeWithJsQR(v) {
+    if (!window.jsQR) return '';
+    var w = v.videoWidth, h = v.videoHeight;
+    if (!w || !h) return '';
+    if (scan.canvas.width !== w) scan.canvas.width = w;
+    if (scan.canvas.height !== h) scan.canvas.height = h;
+    scan.ctx.drawImage(v, 0, 0, w, h);
+    var img = scan.ctx.getImageData(0, 0, w, h);
+    var res = window.jsQR(img.data, w, h, { inversionAttempts: 'dontInvert' });
+    return res && res.data ? String(res.data) : '';
+  }
+
+  function decodeFromVideo() {
+    var v = scan.video;
+    if (!v || !v.videoWidth) return Promise.resolve('');
+    if (scan.detector) {
+      return scan.detector.detect(v).then(function (codes) {
+        return codes && codes.length ? String(codes[0].rawValue || '') : '';
+      }).catch(function () { scan.detector = null; return decodeWithJsQR(v); });
+    }
+    return Promise.resolve(decodeWithJsQR(v));
+  }
+
+  /* A student card carries one QR string that holds the student's name and
+     university ID together. It may arrive as plain text, a URL, JSON, or
+     comma/newline separated fields, and the ID may carry a prefix or suffix.
+     Order of the match: stored QR code, then the digits of a university ID
+     anywhere in the text, then the student's name. Nothing matches means the
+     scan is ignored and the student is not recorded. */
+  function normText(v) {
+    return String(v == null ? '' : v).toLowerCase()
+      .replace(/[^a-z0-9\u0600-\u06ff]+/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+  function digitsOf(v) { return String(v == null ? '' : v).replace(/\D+/g, ''); }
+
+  function searchableText(raw) {
+    var out = raw;
+    if (raw.indexOf('%') > -1) {
+      try { out += ' ' + decodeURIComponent(raw); } catch (e) { }
+    }
+    return out;
+  }
+
+  function idFromCode(text) {
+    var raw = String(text || '').trim();
+    if (!raw) return '';
+    var hay = searchableText(raw);
+    var hayNorm = normText(hay);
+    var runs = hay.match(/\d{4,}/g) || [];
+    var i, r, st, qr, name, parts;
+
+    // 1) the payload is exactly a stored QR code
+    for (i = 0; i < db.students.length; i++) {
+      st = db.students[i];
+      qr = normText(st.QRCode);
+      if (qr && qr === normText(raw)) return String(st.field_1 || '').trim();
+    }
+    // 2) the digits of a university ID, anywhere in the payload
+    for (i = 0; i < db.students.length; i++) {
+      var uidDigits = digitsOf(db.students[i].field_1);
+      if (uidDigits.length < 4) continue;
+      for (r = 0; r < runs.length; r++) {
+        if (runs[r] === uidDigits || runs[r].indexOf(uidDigits) > -1) return String(db.students[i].field_1 || '').trim();
+      }
+    }
+    // 3) the student's name, spaces and letter case ignored
+    for (i = 0; i < db.students.length; i++) {
+      st = db.students[i];
+      name = normText(st.Title);
+      if (name.length >= 6 && hayNorm.indexOf(name) > -1) return String(st.field_1 || '').trim();
+      parts = name.split(' ').filter(Boolean);
+      if (parts.length > 1 && hayNorm.indexOf(parts.slice().reverse().join(' ')) > -1) return String(st.field_1 || '').trim();
+    }
+    // 4) a bare number: the check-in answers "unknown ID" for it
+    if (/^\d{4,14}$/.test(raw)) return raw;
+    return '';
+  }
+
+  function setScanMsg(msg) {
+    if (!scan.el) return;
+    var m = scan.el.querySelector('.scanner-msg');
+    if (!m) return;
+    m.textContent = msg;
+    m.hidden = !msg;
+  }
+
+  function stopStream() {
+    if (scan.stream) {
+      scan.stream.getTracks().forEach(function (t) { try { t.stop(); } catch (e) { } });
+      scan.stream = null;
+    }
+  }
+
+  function stopScanner() {
+    scan.active = false;
+    if (scan.raf) { cancelAnimationFrame(scan.raf); scan.raf = 0; }
+    stopStream();
+    if (scan.el && scan.el.parentNode) scan.el.parentNode.removeChild(scan.el);
+    scan.el = null;
+    scan.video = null;
+    scan.canvas = null;
+    scan.ctx = null;
+    scan.detector = null;
+  }
+
+  function showScanError(e) {
+    var name = (e && e.name) || '';
+    var msg = 'The camera did not start. Type the student ID instead.';
+    if (name === 'NotAllowedError' || name === 'SecurityError') {
+      msg = 'Camera access is blocked. Allow the camera for this site in your browser settings, then try again.';
+    } else if (name === 'NotFoundError' || name === 'DevicesNotFoundError' || name === 'OverconstrainedError') {
+      msg = 'No camera was found on this device. Type the student ID instead.';
+    } else if (name === 'NotReadableError' || name === 'TrackStartError') {
+      msg = 'The camera is busy in another app. Close that app and tap scan again.';
+    }
+    stopStream();
+    setScanMsg(msg);
+    addManualButton();
+    toast(msg, 'err');
+  }
+
+  /* When the camera cannot be used, give a way straight back to typing. */
+  function addManualButton() {
+    if (!scan.el || scan.el.querySelector('.scanner-manual')) return;
+    var stage = scan.el.querySelector('.scanner-stage');
+    if (!stage) return;
+    var b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'scanner-manual';
+    b.textContent = 'Type the ID instead';
+    b.addEventListener('click', function () {
+      stopScanner();
+      var i = document.getElementById('cid');
+      if (i) i.focus();
+    });
+    stage.appendChild(b);
+  }
+
+  function scanLoop(ts) {
+    if (!scan.active) return;
+    var v = scan.video;
+    if (v && v.readyState >= 2 && (!ts || ts - scan.last >= SCAN_EVERY_MS)) {
+      scan.last = ts || 0;
+      decodeFromVideo().then(function (text) {
+        if (!scan.active) return;
+        if (text) {
+          var id = idFromCode(text);
+          if (id) {
+            var s = scan.session;
+            stopScanner();
+            checkIn(s, id).then(function (msg) { toast(msg, 'ok'); })
+              .catch(function (e) { toast((e && e.message) || 'Check-in failed', 'err'); });
+            return;
+          }
+          if (!scan.warned) {
+            scan.warned = true;
+            setScanMsg('Unknown ID. That code does not match a student on the list.');
+          }
+        }
+        scan.raf = requestAnimationFrame(scanLoop);
+      }).catch(function () { scan.raf = requestAnimationFrame(scanLoop); });
+      return;
+    }
+    scan.raf = requestAnimationFrame(scanLoop);
+  }
+
+  function openScanner(s) {
+    if (scan.active) return;
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      toast('This browser cannot open the camera. Type the student ID instead.', 'err');
+      return;
+    }
+    if (!window.isSecureContext) {
+      toast('The camera needs an https address. Type the student ID instead.', 'err');
+      return;
+    }
+    scan.session = s;
+    scan.active = true;
+    scan.warned = false;
+    scan.last = 0;
+    scan.el = document.createElement('div');
+    scan.el.className = 'scanner';
+    scan.el.innerHTML =
+      '<div class="scanner-head">' +
+        '<button type="button" class="scanner-close" aria-label="Close">' + ICON_CLOSE + '</button>' +
+        '<div class="scanner-title"><h1>Scan student ID</h1><p>Point the camera at the QR code on the card</p></div>' +
+      '</div>' +
+      '<div class="scanner-stage">' +
+        '<video class="scanner-video" playsinline muted autoplay></video>' +
+        '<div class="scanner-frame"></div>' +
+        '<p class="scanner-msg" hidden></p>' +
+      '</div>';
+    document.body.appendChild(scan.el);
+    scan.video = scan.el.querySelector('.scanner-video');
+    scan.canvas = document.createElement('canvas');
+    scan.ctx = scan.canvas.getContext('2d', { willReadFrequently: true });
+    scan.el.querySelector('.scanner-close').addEventListener('click', function () { stopScanner(); });
+
+    makeDetector().then(function (d) {
+      scan.detector = d;
+      return navigator.mediaDevices.getUserMedia({
+        audio: false,
+        video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } }
+      });
+    }).then(function (stream) {
+      if (!scan.active) { stream.getTracks().forEach(function (t) { t.stop(); }); return; }
+      scan.stream = stream;
+      scan.video.srcObject = stream;
+      var playing = scan.video.play();
+      if (playing && playing.catch) playing.catch(function () { });
+      scan.raf = requestAnimationFrame(scanLoop);
+    }).catch(function (e) { if (scan.active) showScanError(e); });
   }
 
   /* ---------------- router ---------------- */
