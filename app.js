@@ -1800,7 +1800,7 @@
       '<main class="screen sheets settings connect">' +
         '<div class="topbar">' +
           '<a class="back" data-nav="' + back + '" href="#" aria-label="Back">' + ICON_BACK + '</a>' +
-          '<div class="head-text"><h1>Connection</h1><p>Web App link and App Key</p></div>' +
+          '<div class="head-text"><h1>Connection</h1><p>Web App link and App Key \u00b7 v21</p></div>' +
         '</div>' +
         keyErrorCard() +
         '<div class="cfield"><label for="cUrl">WEB APP URL</label>' +
@@ -1844,7 +1844,9 @@
       /* ping is the one action that answers without a key, and it says whether
          this Web App wants one at all, so an older Code.gs still connects. */
       cloudAsk('ping').then(function (p) {
-        if (p && p.keyRequired !== true) return { ok: true };
+        /* No answer, or a script that does not ask for a key: let it connect.
+           The app works offline, so an unreachable ping must not block setup. */
+        if (!p || p.keyRequired !== true) return { ok: true };
         if (!k) throw new Error('Enter the App Key from your admin');
         return cloudAsk('verify').then(function (j) {
           if (!j || !j.ok) throw new Error((j && j.error) || 'The sheet refused the key');
