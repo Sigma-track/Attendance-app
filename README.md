@@ -59,6 +59,33 @@ the lectures, online or not.
 - Settings -> Switch doctor removes the ID and the name from the device and
   opens the sign-in screen again. The lectures and the students stay.
 
+## The App Key
+A Web App deployed as "Anyone" answers anybody who has the link, and a Doctor
+ID is printed on the doctor's card, so neither one is a secret. The script
+therefore keeps one random 32-character **App Key** and refuses every request
+that does not carry it:
+
+    {ok:false, code:"BAD_KEY", status:401,
+     error:"The App Key is wrong or was changed. Ask your admin for the new one."}
+
+Only `ping` answers without a key. The key lives in the `Settings` tab (row
+`AppKey`) and in the script properties, so deleting the row does not lock
+everyone out; whichever copy exists is used and the other is rewritten.
+Apps Script always answers a Web App with HTTP 200, so the refusal travels in
+the JSON body (with `status: 401` inside it); the app reads the body, not the
+status code.
+
+On the phone the key is typed once on the Connection screen, next to the Web
+App link, and stored with it. Every request carries it. If the sheet refuses
+the key the app says so on whatever screen it was on, with a button to the
+Connection screen, and keeps every lecture and check-in already on the device.
+
+An Admin sees the key in Settings, with Copy and Regenerate. Regenerate asks
+twice and replaces the key in the sheet and on that phone first, so the admin
+keeps working; every other phone is refused until the new key is typed in.
+The key is never part of any other answer, and no answer returns it to a
+doctor who is not an Admin.
+
 ## Roles
 The `Role` cell in the `Doctors` tab decides what a doctor may do:
 
@@ -126,7 +153,7 @@ The sheet's three tabs (the script creates them, headers included):
 
     Students    ID | Name | QR code
     Doctors     Doctor ID | Name | Role     (Admin | Supervisor | Doctor)
-    Settings    Setting | Value     (one row: Require Doctor ID | ON)
+    Settings    Setting | Value     (Require Doctor ID | ON, AppKey | 32 characters)
     Attendance  Timestamp | Lecture | Date | Doctor | Doctor ID | Student ID |
                 Name | Status | Time | Key
 
@@ -136,7 +163,9 @@ Setup, once:
 3. Copy the Web App URL (ends in `/exec`) and paste it in the app.
 4. Fill the `Doctors` tab: one row per doctor, Doctor ID, Name and Role
    (`Admin` for the doctor who manages the settings and the team).
-5. Leave the `Settings` tab as it is: `Require Doctor ID | ON`.
+5. Leave the `Settings` tab alone: the script fills `Require Doctor ID | ON`
+   and the `AppKey` row itself. Read the App Key from the app (Settings, App
+   key) and give it to each doctor once.
 
 `Require Doctor ID` is the one setting that is not stored on the phone: it
 lives in the `Settings` tab and every device reads it there, so switching it

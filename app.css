@@ -1102,3 +1102,35 @@ body { display: block; background: #fff; }
 }
 .screen.settings .trole.on { background: var(--teal); border-color: var(--teal); color: #fff; }
 .screen.settings .tcancel { border-color: transparent; background: #F1F3F5; color: var(--muted); }
+
+/* ===== App key: the connect screen and the admin card ===== */
+.screen.sheets .serr { margin: calc(18 * var(--k)) 0 0; font-size: calc(29 * var(--k)); font-weight: 600; color: var(--red); }
+.screen.sheets .keyval {
+  display: block; margin-top: calc(20 * var(--k)); padding: calc(22 * var(--k)) calc(24 * var(--k));
+  background: #F1F3F5; border-radius: calc(20 * var(--k));
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: calc(30 * var(--k)); letter-spacing: calc(2 * var(--k)); color: var(--teal);
+  word-break: break-all; user-select: all;
+}
+.screen.sheets .cwarn {
+  margin: calc(18 * var(--k)) 0 0; padding: calc(18 * var(--k)) calc(20 * var(--k));
+  background: #FDF0F0; border-radius: calc(18 * var(--k));
+  font-size: calc(27 * var(--k)); line-height: 1.45; color: #8C1D24;
+}
+.screen.sheets .cloudcard.keybad { border-color: #F3C9CB; }
+.screen.sheets .cstat.bad { color: var(--red); }
+.screen.sheets .cloudcard.keybad .cbtn.primary { background: var(--red); }
+
+/* The key banner also shows on the sign-in screen, which has no cloud cards. */
+.screen.signin .keybad {
+  margin-top: calc(30 * var(--k)); padding: calc(28 * var(--k));
+  background: #fff; border: calc(3 * var(--k)) solid #F3C9CB; border-radius: calc(26 * var(--k));
+  text-align: left;
+}
+.screen.signin .keybad .cstat { margin: 0; font-size: calc(31 * var(--k)); font-weight: 700; color: var(--red); }
+.screen.signin .keybad .cline { margin: calc(12 * var(--k)) 0 0; font-size: calc(28 * var(--k)); line-height: 1.45; color: var(--muted); }
+.screen.signin .keybad .cactions { margin-top: calc(22 * var(--k)); }
+.screen.signin .keybad .cbtn {
+  width: 100%; height: calc(92 * var(--k)); border: 0; border-radius: calc(46 * var(--k));
+  background: var(--red); color: #fff; font: inherit; font-size: calc(31 * var(--k)); font-weight: 600; cursor: pointer;
+}

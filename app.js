@@ -224,7 +224,7 @@
   var CLOUD_TIMEOUT = 12000;
 
   var cloud = {
-    cfg: lsGet(LS_CLOUD, { url: '', connected: false, lastSync: 0, lastError: '', students: 0 }),
+    cfg: lsGet(LS_CLOUD, { url: '', key: '', connected: false, lastSync: 0, lastError: '', keyError: false, students: 0 }),
     sending: false,
     retryTimer: null,
     retryDelay: 0
@@ -232,7 +232,22 @@
 
   function cloudSave() { lsSet(LS_CLOUD, cloud.cfg); }
   function cloudUrl() { return String(cloud.cfg.url || '').trim(); }
+  function cloudKeyVal() { return String(cloud.cfg.key || '').trim(); }
   function cloudOn() { return !!(cloud.cfg.connected && cloudUrl()); }
+  /* The App Key rides on every request, GET or POST, so one place adds it. */
+  function withKey(url) {
+    var k = cloudKeyVal();
+    if (!k) return url;
+    var join = url.indexOf('?') < 0 ? '?' : '&';
+    return url + join + 'key=' + encodeURIComponent(k);
+  }
+  /* A refusal from the sheet about the key is worth showing on any screen, so
+     every answer passes through here. */
+  function noteKeyAnswer(j) {
+    if (!j || typeof j !== 'object') return;
+    if (j.code === 'BAD_KEY' && !cloud.cfg.keyError) { cloud.cfg.keyError = true; cloudSave(); }
+    else if (j.ok === true && cloud.cfg.keyError) { cloud.cfg.keyError = false; cloudSave(); }
+  }
   function queueList() { return lsGet(LS_QUEUE, []); }
   function queueSet(list) { lsSet(LS_QUEUE, list); }
   function queueCount() { return queueList().length; }
@@ -273,6 +288,7 @@
   /* One request helper for both directions. Apps Script answers a POST with a
      redirect to googleusercontent; fetch follows it and reads the JSON. */
   function cloudFetch(url, opts) {
+    url = withKey(url);
     var ctl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
     var timer = setTimeout(function () { if (ctl) { try { ctl.abort(); } catch (e) { } } }, CLOUD_TIMEOUT);
     opts = opts || {};
@@ -287,14 +303,20 @@
     });
   }
 
-  function cloudJson(res) {
-    if (!res.ok) throw new Error('The sheet did not answer properly');
+  /* A Web App on Apps Script always answers 200, but a server that does set a
+     status still sends the JSON, so the body is read first either way. */
+  function parseSheetJson(res) {
     var t = String(res.text || '').replace(/^\)\]\}'\s*/, '').trim();
-    var j;
-    try { j = JSON.parse(t); } catch (e) {
-      throw new Error('The link did not answer with sheet data. Check it is the Web App link and that access is set to anyone.');
-    }
-    if (!j || j.ok === false) throw new Error((j && j.error) || 'The sheet refused the request');
+    var j = null;
+    try { j = JSON.parse(t); } catch (e) { j = null; }
+    if (j && typeof j === 'object') { noteKeyAnswer(j); return j; }
+    if (!res.ok) throw new Error('The sheet did not answer properly');
+    throw new Error('The link did not answer with sheet data. Check it is the Web App link and that access is set to anyone.');
+  }
+
+  function cloudJson(res) {
+    var j = parseSheetJson(res);
+    if (j.ok === false) throw new Error(j.error || 'The sheet refused the request');
     return j;
   }
 
@@ -548,11 +570,7 @@
   /* A GET that hands back the sheet's own answer even when it says no: the
      sign-in screen needs the difference between a wrong ID and no connection. */
   function looseJson(res) {
-    if (!res.ok) throw new Error('The sheet did not answer properly');
-    var t = String(res.text || '').replace(/^\)\]\}'\s*/, '').trim();
-    try { return JSON.parse(t); } catch (e) {
-      throw new Error('The link did not answer with sheet data. Check it is the Web App link and that access is set to anyone.');
-    }
+    return parseSheetJson(res);
   }
 
   function cloudAsk(action, extra) {
@@ -1729,6 +1747,219 @@
       '</section>';
   }
 
+  var conn = { busy: false, error: '', note: '' };
+  var keyState = { loaded: false, loading: false, value: '', error: '', confirm: false, busy: false };
+
+  function hostOf(u) {
+    return String(u || '').replace(/^https?:\/\//i, '').replace(/\/.*$/, '');
+  }
+
+  /* Shown wherever a request came back refused, so the fix is one tap away. */
+  function keyErrorCard() {
+    if (!cloud.cfg.keyError) return '';
+    return '<section class="cloudcard keybad">' +
+      '<p class="cstat bad">App key</p>' +
+      '<p class="cline">The App Key is wrong or was changed. Ask your admin for the new one, then enter it here. Nothing on this device is lost.</p>' +
+      '<div class="cactions"><button class="cbtn primary" id="fixKey" type="button">Enter the App Key</button></div>' +
+      '</section>';
+  }
+
+  function bindFixKey() {
+    var b = document.getElementById('fixKey');
+    if (b) b.addEventListener('click', function () { conn.error = ''; conn.note = ''; go({ name: 'connect' }); });
+  }
+
+  /* The setup screen: the Web App link and the App Key the admin handed out. */
+  function renderConnect() {
+    var url = conn.url != null ? conn.url : cloudUrl();
+    var key = conn.key != null ? conn.key : cloudKeyVal();
+    var back = isAdmin() ? 'settings' : (db.me ? 'home' : 'signin');
+    app.innerHTML =
+      '<main class="screen sheets settings connect">' +
+        '<div class="topbar">' +
+          '<a class="back" data-nav="' + back + '" href="#" aria-label="Back">' + ICON_BACK + '</a>' +
+          '<div class="head-text"><h1>Connection</h1><p>Web App link and App Key</p></div>' +
+        '</div>' +
+        keyErrorCard() +
+        '<div class="cfield"><label for="cUrl">WEB APP URL</label>' +
+          '<input id="cUrl" type="url" inputmode="url" autocomplete="off" spellcheck="false" ' +
+          'placeholder="https://script.google.com/macros/s/.../exec" value="' + esc(url) + '"></div>' +
+        '<div class="cfield"><label for="cKey">APP KEY</label>' +
+          '<input id="cKey" type="text" autocomplete="off" spellcheck="false" autocapitalize="characters" ' +
+          'placeholder="32 characters from your admin" value="' + esc(key) + '"></div>' +
+        (conn.error ? '<p class="serr">' + esc(conn.error) + '</p>' : '') +
+        (conn.note ? '<p class="cnote">' + esc(conn.note) + '</p>' : '') +
+        '<div class="cactions">' +
+          '<button class="cbtn primary" id="cGo" type="button"' + (conn.busy ? ' disabled' : '') + '>' +
+            (conn.busy ? 'Checking\u2026' : 'Connect') + '</button>' +
+          (cloudOn() ? '<button class="cbtn ghost" id="cOff" type="button">Disconnect</button>' : '') +
+        '</div>' +
+        '<p class="cnote">The App Key is the password of this sheet. Without it the sheet refuses every request, so a Doctor ID alone is not enough. ' +
+        'Ask the admin for it once per phone. Changing the key later locks out every phone until the new key is typed in.</p>' +
+      '</main>';
+
+    var urlEl = document.getElementById('cUrl');
+    var keyEl = document.getElementById('cKey');
+    var goBtn = document.getElementById('cGo');
+
+    goBtn.addEventListener('click', function () {
+      if (conn.busy) return;
+      var u = String(urlEl.value || '').trim();
+      var k = String(keyEl.value || '').trim();
+      if (!u) { conn.error = 'Paste the Web App link first'; conn.url = u; conn.key = k; return renderConnect(); }
+      if (!/^https?:\/\//i.test(u)) { conn.error = 'The link must start with https://'; conn.url = u; conn.key = k; return renderConnect(); }
+      conn.busy = true;
+      conn.error = '';
+      conn.note = '';
+      conn.url = u;
+      conn.key = k;
+      renderConnect();
+      /* The key is stored before the check so the request itself carries it. */
+      cloud.cfg.url = u;
+      cloud.cfg.key = k;
+      cloud.cfg.keyError = false;
+      cloudSave();
+      /* ping is the one action that answers without a key, and it says whether
+         this Web App wants one at all, so an older Code.gs still connects. */
+      cloudAsk('ping').then(function (p) {
+        if (p && p.keyRequired === false) return { ok: true };
+        if (!k) throw new Error('Enter the App Key from your admin');
+        return cloudAsk('verify').then(function (j) {
+          if (!j || !j.ok) throw new Error((j && j.error) || 'The sheet refused the key');
+          return j;
+        });
+      }).then(function () {
+        cloud.cfg.connected = true;
+        cloud.cfg.lastError = '';
+        cloudSave();
+        return cloudSettings().then(function () { return cloudPullStudents().catch(function () { return 0; }); });
+      }).then(function (n) {
+        conn.busy = false;
+        cloudFlush();
+        if (db.me && meVerified()) { go({ name: 'home' }); toast('Connected \u00b7 ' + n + ' students', 'ok'); return; }
+        conn.note = 'Connected \u00b7 ' + n + ' students in the sheet. Sign in with your Doctor ID.';
+        renderConnect();
+      }).catch(function (e) {
+        conn.busy = false;
+        cloud.cfg.connected = false;
+        cloudSave();
+        conn.error = (e && e.message) || 'Could not connect';
+        renderConnect();
+      });
+    });
+
+    var offBtn = document.getElementById('cOff');
+    if (offBtn) offBtn.addEventListener('click', function () {
+      cloud.cfg.connected = false;
+      cloud.cfg.lastError = '';
+      cloud.cfg.keyError = false;
+      cloudSave();
+      renderConnect();
+      toast('Disconnected. The app works on this device only.');
+    });
+
+    bindFixKey();
+  }
+
+  function loadAppKey() {
+    if (keyState.loaded || keyState.loading || !cloudOn() || !isAdmin() || (db.me && db.me.legacy)) return;
+    keyState.loading = true;
+    cloudAsk('settings', 'id=' + encodeURIComponent(db.me.id)).then(function (j) {
+      keyState.loading = false;
+      if (j && j.ok && j.appKey) { keyState.value = String(j.appKey); keyState.loaded = true; }
+      else keyState.error = (j && j.error) || 'Only an Admin can read the key';
+      if (route.name === 'settings') renderSettings();
+    }, function (e) {
+      keyState.loading = false;
+      keyState.error = (e && e.message) || 'Could not read the key';
+      if (route.name === 'settings') renderSettings();
+    });
+  }
+
+  function copyText(v) {
+    return new Promise(function (resolve, reject) {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(v).then(resolve, function () { fallback(); });
+      } else fallback();
+      function fallback() {
+        try {
+          var ta = document.createElement('textarea');
+          ta.value = v;
+          ta.setAttribute('readonly', '');
+          ta.style.position = 'fixed';
+          ta.style.opacity = '0';
+          document.body.appendChild(ta);
+          ta.select();
+          var ok = document.execCommand('copy');
+          document.body.removeChild(ta);
+          ok ? resolve() : reject(new Error('Could not copy'));
+        } catch (e) { reject(new Error('Could not copy')); }
+      }
+    });
+  }
+
+  function rotateAppKey() {
+    if (keyState.busy) return;
+    keyState.busy = true;
+    var u = cloudUrl();
+    var body = JSON.stringify({ action: 'rotatekey', id: (db.me && db.me.id) || '' });
+    var join = u.indexOf('?') < 0 ? '?' : '&';
+    cloudFetch(u, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: body })
+      .then(looseJson)
+      .catch(function () {
+        return cloudFetch(u + join + 'action=rotatekey&id=' + encodeURIComponent((db.me && db.me.id) || ''), { method: 'GET' }).then(looseJson);
+      })
+      .then(function (j) {
+        keyState.busy = false;
+        keyState.confirm = false;
+        if (j && j.ok && j.appKey) {
+          /* This phone keeps working: it saves the new key before anything else. */
+          keyState.value = String(j.appKey);
+          keyState.loaded = true;
+          cloud.cfg.key = keyState.value;
+          cloud.cfg.keyError = false;
+          cloudSave();
+          renderSettings();
+          toast('New App key saved. Other phones need it now.', 'ok');
+          return;
+        }
+        keyState.error = (j && j.error) || 'Could not change the key';
+        renderSettings();
+        toast(keyState.error, 'err');
+      }, function (e) {
+        keyState.busy = false;
+        keyState.error = (e && e.message) || 'Could not reach the sheet';
+        renderSettings();
+        toast(keyState.error, 'err');
+      });
+  }
+
+  function appKeyCard() {
+    /* While the key on this phone is refused, the banner above is the one to
+       act on; reading the old key here would only be noise. */
+    if (!isAdmin() || !cloudOn() || cloud.cfg.keyError || (db.me && db.me.legacy)) return '';
+    if (keyState.loaded && keyState.value) {
+      return '<section class="cloudcard keycard">' +
+        '<p class="cstat">App key</p>' +
+        '<p class="cline">Every phone sends this key with every request. The sheet refuses anything without it.</p>' +
+        '<code class="keyval" id="keyVal">' + esc(keyState.value) + '</code>' +
+        '<div class="cactions">' +
+          '<button class="cbtn ghost" id="keyCopy" type="button">Copy</button>' +
+          '<button class="cbtn ghost' + (keyState.confirm ? ' danger-fill' : '') + '" id="keyRotate" type="button">' +
+            (keyState.busy ? 'Replacing\u2026' : (keyState.confirm ? 'Tap again to replace it' : 'Regenerate')) + '</button>' +
+        '</div>' +
+        (keyState.confirm
+          ? '<p class="cwarn">A new key refuses every other phone until the new key is typed in. This phone saves the new key first, so it keeps working.</p>'
+          : '') +
+        '</section>';
+    }
+    return '<section class="cloudcard keycard">' +
+      '<p class="cstat">App key</p>' +
+      '<p class="cline">' + esc(keyState.error || 'Reading the key\u2026') + '</p>' +
+      '<div class="cactions"><button class="cbtn ghost" id="keyRetry" type="button">Try again</button></div>' +
+      '</section>';
+  }
+
   function renderSettings() {
     if (!isAdmin()) return renderSheets();
     var on = cloudOn();
@@ -1754,49 +1985,52 @@
         doctorCard(switchConfirm) +
         requireCard() +
         teamCard() +
-        '<section class="cloudcard"><p class="cstat ' + cls + '">' + esc(status) + '</p>' + lines + '</section>' +
-        '<div class="cfield"><label for="cloudUrl">WEB APP URL</label>' +
-          '<input id="cloudUrl" type="url" inputmode="url" autocomplete="off" spellcheck="false" ' +
-          'placeholder="https://script.google.com/macros/s/.../exec" value="' + esc(cloudUrl()) + '"></div>' +
-        '<div class="cactions">' +
-          '<button class="cbtn primary" id="cloudConnect" type="button">' + (on ? 'Reconnect' : 'Connect') + '</button>' +
-          (on ? '<button class="cbtn ghost" id="cloudSync" type="button">Sync students now</button>' : '') +
-          (q ? '<button class="cbtn ghost" id="cloudSend" type="button">Send ' + q + ' waiting check-in' + (q === 1 ? '' : 's') + '</button>' : '') +
-          (on ? '<button class="cbtn ghost" id="cloudOff" type="button">Disconnect</button>' : '') +
-        '</div>' +
+        '<section class="cloudcard"><p class="cstat ' + cls + '">' + esc(status) + '</p>' + lines +
+          (on ? '<p class="cline">' + esc(hostOf(cloudUrl())) + '</p>' : '') +
+          '<div class="cactions">' +
+            '<button class="cbtn primary" id="cloudGo" type="button">' + (on ? 'Connection settings' : 'Connect Google Sheets') + '</button>' +
+            (on ? '<button class="cbtn ghost" id="cloudSync" type="button">Sync students now</button>' : '') +
+            (q ? '<button class="cbtn ghost" id="cloudSend" type="button">Send ' + q + ' waiting check-in' + (q === 1 ? '' : 's') + '</button>' : '') +
+            (on ? '<button class="cbtn ghost" id="cloudOff" type="button">Disconnect</button>' : '') +
+          '</div>' +
+        '</section>' +
+        keyErrorCard() +
+        appKeyCard() +
         '<p class="cnote">Each check-in writes one row to the sheet: <b>lecture, date, doctor and Doctor ID, student ID, name, status</b> and the time. ' +
         'Without a connection the app keeps working on the device and sends what is waiting when the link answers again. ' +
         'The sheet keeps one row per student per lecture, so a retry never doubles a record.</p>' +
         semesterBlock(dangerConfirm) +
       '</main>';
 
-    var urlInput = document.getElementById('cloudUrl');
-    var connectBtn = document.getElementById('cloudConnect');
+    var goCloud = document.getElementById('cloudGo');
+    if (goCloud) goCloud.addEventListener('click', function () {
+      conn.error = '';
+      conn.note = '';
+      conn.url = null;
+      conn.key = null;
+      go({ name: 'connect' });
+    });
+    bindFixKey();
 
-    connectBtn.addEventListener('click', function () {
-      var v = String(urlInput.value || '').trim();
-      if (!v) return toast('Paste the Web App link first', 'err');
-      if (!/^https?:\/\//i.test(v)) return toast('The link must start with https://', 'err');
-      connectBtn.disabled = true;
-      connectBtn.textContent = 'Connecting\u2026';
-      cloud.cfg.url = v;
-      cloud.cfg.connected = true;
-      cloudSave();
-      cloudGet('ping').then(function () { return cloudSettings(); }).then(function () { return cloudPullStudents(); }).then(function (n) {
-        if (!n) throw new Error('The sheet has no students yet. Add them to the Students sheet, then sync again.');
-        toast('Connected \u00b7 ' + n + ' students', 'ok');
-        cloudFlush();
-        if (db.me && entryRoute().name === 'home') { go({ name: 'home' }); return; }
-        renderSettings();
-      }).catch(function (e) {
-        cloud.cfg.connected = false;
-        cloud.cfg.lastError = (e && e.message) || 'Could not connect';
-        cloudSave();
-        connectBtn.disabled = false;
-        connectBtn.textContent = 'Connect';
-        toast('Not connected: ' + cloud.cfg.lastError, 'err');
-        renderSettings();
-      });
+    var keyCopy = document.getElementById('keyCopy');
+    if (keyCopy) keyCopy.addEventListener('click', function () {
+      copyText(keyState.value).then(function () { toast('App key copied', 'ok'); },
+        function () { toast('Could not copy. Read it above and type it.', 'err'); });
+    });
+
+    var keyRotate = document.getElementById('keyRotate');
+    if (keyRotate) keyRotate.addEventListener('click', function () {
+      if (keyState.busy) return;
+      if (!keyState.confirm) { keyState.confirm = true; renderSettings(); return; }
+      rotateAppKey();
+    });
+
+    var keyRetry = document.getElementById('keyRetry');
+    if (keyRetry) keyRetry.addEventListener('click', function () {
+      keyState.error = '';
+      keyState.loaded = false;
+      renderSettings();
+      loadAppKey();
     });
 
     var syncBtn = document.getElementById('cloudSync');
@@ -1899,6 +2133,7 @@
     });
 
     if (!team.error) loadTeam();
+    loadAppKey();
   }
 
   /* ---------------- doctor sign-in screen ----------------
@@ -1940,11 +2175,19 @@
           '<div class="scard">' + body + '</div>' +
           (note ? '<p class="snote">' + esc(note) + '</p>' : '') +
           (cloudOn() ? '' : '<button class="sconnect" id="dConnect" type="button">Connect Google Sheets</button>') +
+          keyErrorCard() +
         '</div>' +
       '</main>';
 
     var connectBtn = document.getElementById('dConnect');
-    if (connectBtn) connectBtn.addEventListener('click', function () { go({ name: 'settings' }); });
+    if (connectBtn) connectBtn.addEventListener('click', function () {
+      conn.error = '';
+      conn.note = '';
+      conn.url = null;
+      conn.key = null;
+      go({ name: 'connect' });
+    });
+    bindFixKey();
 
     if (!idView) {
       var nameEl = document.getElementById('dName');
@@ -2096,6 +2339,7 @@
       return renderAdmin();
     }
     if (r.name === 'identity') return renderIdentity();
+    if (r.name === 'connect') return renderConnect();
     if (r.name === 'settings') {
       if (!isAdmin()) {
         toast('Settings is for the admin doctor only', 'err');
