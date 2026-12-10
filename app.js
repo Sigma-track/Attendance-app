@@ -1567,6 +1567,15 @@
     }
   }
 
+  /* Closing from the X also removes the history entry the scanner pushed, so
+     the phone's back gesture keeps working normally afterwards. */
+  function closeScanner() {
+    var pushed = false;
+    try { pushed = !!(history.state && history.state.scan); } catch (e) { }
+    stopScanner();
+    if (pushed) { try { history.back(); } catch (e) { } }
+  }
+
   function stopScanner() {
     scan.active = false;
     if (scan.onPop) { try { window.removeEventListener('popstate', scan.onPop); } catch (e) { } scan.onPop = null; }
@@ -1690,7 +1699,7 @@
     scan.video = scan.el.querySelector('.scanner-video');
     scan.canvas = document.createElement('canvas');
     scan.ctx = scan.canvas.getContext('2d', { willReadFrequently: true });
-    scan.el.querySelector('.scanner-close').addEventListener('click', function () { stopScanner(); });
+    scan.el.querySelector('.scanner-close').addEventListener('click', function () { closeScanner(); });
     /* The phone's own back gesture closes the camera too, instead of walking
        out of the app with the camera still on. */
     scan.onPop = function () { if (scan.active) { stopScanner(); if (history.state && history.state.scan) history.back(); } };
@@ -1993,7 +2002,7 @@
       '<main class="screen sheets settings connect">' +
         '<div class="topbar">' +
           '<a class="back" data-nav="' + back + '" href="#" aria-label="Back">' + ICON_BACK + '</a>' +
-          '<div class="head-text"><h1>Connection</h1><p>Web App link and App Key \u00b7 v30</p></div>' +
+          '<div class="head-text"><h1>Connection</h1><p>Web App link and App Key \u00b7 v31</p></div>' +
         '</div>' +
         keyErrorCard() +
         '<div class="cfield"><label for="cUrl">WEB APP URL</label>' +
