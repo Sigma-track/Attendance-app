@@ -1710,7 +1710,7 @@
   /* Wipes this device's records and nothing else: the Cloud sync link, the
      university and the doctor's name stay, and the sheet is never touched. */
   function clearLocalData() {
-    [LS_DB, LS_IMPORTS, LS_QUEUE, 'att.db.v1', 'att.imports.v1'].forEach(function (k) {
+    [LS_DB, LS_IMPORTS, LS_QUEUE, LS_DELSTU, 'att.db.v1', 'att.imports.v1'].forEach(function (k) {
       try { localStorage.removeItem(k); } catch (e) { }
     });
     db.sessions = [];
@@ -1956,7 +1956,7 @@
       '<main class="screen sheets settings connect">' +
         '<div class="topbar">' +
           '<a class="back" data-nav="' + back + '" href="#" aria-label="Back">' + ICON_BACK + '</a>' +
-          '<div class="head-text"><h1>Connection</h1><p>Web App link and App Key \u00b7 v25</p></div>' +
+          '<div class="head-text"><h1>Connection</h1><p>Web App link and App Key \u00b7 v26</p></div>' +
         '</div>' +
         keyErrorCard() +
         '<div class="cfield"><label for="cUrl">WEB APP URL</label>' +
