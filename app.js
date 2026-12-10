@@ -52,12 +52,13 @@
   }
 
   /* The university in the header: its logo, or its name as text when the
-     profile has no logo file. */
+     profile has no logo file. A logo usually carries the name, so the two
+     never show together. */
   function uniMarkup(cls) {
     if (PROFILE.logo) {
       return '<img class="' + cls + '" src="' + esc(PROFILE.logo) + '" alt="' + esc(PROFILE_NAME) + '">';
     }
-    return '<span class="' + cls + ' brand-text">' + esc(PROFILE_SHORT) + '</span>';
+    return '<span class="' + cls + ' uniname">' + esc(PROFILE_NAME) + '</span>';
   }
 
   /* The product mark, only when the config switches it on. */
@@ -246,8 +247,7 @@
         '<section class="hero">' +
           (PROFILE.cover ? '<img class="cover" src="' + esc(PROFILE.cover) + '" alt="">' : '') +
           '<div class="brandrow">' + productMarkup('prod') +
-            '<div class="unirow"><span class="uniname">' + esc(PROFILE_NAME) + '</span>' +
-            uniMarkup('brand') + '</div>' +
+            '<div class="unirow">' + uniMarkup('brand') + '</div>' +
           '</div>' +
           '<div class="hero-body">' +
             '<p class="eyebrow">' + fmtDateLong() + '</p>' +
