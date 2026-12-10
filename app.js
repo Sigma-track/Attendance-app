@@ -137,6 +137,7 @@
   var LS_IMPORTS = 'att.imports.v1.' + PROFILE_ID;
   var LS_DOCTOR = 'att.doctor.' + PROFILE_ID;
   var LS_ME = 'att.me.v1.' + PROFILE_ID;
+  var LS_SET = 'att.settings.v1.' + PROFILE_ID;
 
   /* A copy that ran before profiles existed keeps its records: the old
      unkeyed store becomes the default university's store, once. */
@@ -416,8 +417,35 @@
     cloud.retryTimer = setTimeout(function () { cloud.retryTimer = null; cloudFlush(); }, cloud.retryDelay);
   }
 
+  /* The sheet may have the switch the other way round from this device: an
+     identity typed by hand is valid again as soon as it says OFF. */
+  function syncSettingsRoute() {
+    if (route.name !== 'signin') return;
+    if (db.me && entryRoute().name === 'home') return go({ name: 'home' });
+    renderSignIn();
+  }
+
+  /* The tab can promote or demote a doctor after they signed in. This only
+     updates the name and the admin flag; it never signs anyone out mid-lecture. */
+  function cloudDoctorRefresh() {
+    if (!cloudOn() || !db.me || !db.me.id) return Promise.resolve();
+    return cloudAsk('doctor', 'id=' + encodeURIComponent(db.me.id)).then(function (j) {
+      if (!j || !j.ok || !j.doctor) return;
+      var admin = !!j.doctor.admin;
+      var anyAdmin = typeof j.anyAdmin === 'boolean' ? j.anyAdmin : admin;
+      var name = String(j.doctor.name || db.me.name || '').trim();
+      if (admin === !!db.me.admin && anyAdmin === db.me.anyAdmin && name === db.me.name) return;
+      var next = Object.assign({}, db.me, { name: name || db.me.name, admin: admin, anyAdmin: anyAdmin });
+      meSet(next);
+      if (route.name === 'sheets') go({ name: 'sheets' });
+      else if (route.name === 'home') go({ name: 'home' });
+      else if (route.name === 'settings' && !admin) go({ name: 'sheets' });
+    }).catch(function () { });
+  }
+
   function cloudInit() {
     window.addEventListener('online', function () {
+      cloudSettings().then(syncSettingsRoute);
       cloud.retryDelay = 0;
       cloudFlush();
       if (!cloudOn()) return;
@@ -426,6 +454,8 @@
       }).catch(function () { });
     });
     if (!cloudOn()) return;
+    cloudSettings().then(syncSettingsRoute);
+    cloudDoctorRefresh();
     cloudPullStudents().then(function (n) {
       if (n && route.name === 'home') go({ name: 'home' });
     }).catch(function (e) {
@@ -441,6 +471,40 @@
      or with no connection, the doctor can type a name instead and the app
      marks it as not verified. */
   var signin = { view: 'id', busy: false, error: '', note: '', id: '', name: '' };
+
+  /* The one switch that is not stored on the device: it lives in the sheet's
+     Settings tab, so every phone follows it. The device keeps the last value
+     it read, which is what it uses while it is offline. */
+  var appSet = { requireDoctorId: true };
+  function appSetLoad() {
+    var v = lsGet(LS_SET, null);
+    if (v && typeof v.requireDoctorId === 'boolean') appSet.requireDoctorId = v.requireDoctorId;
+  }
+  function appSetSave() { lsSet(LS_SET, { requireDoctorId: appSet.requireDoctorId, at: Date.now() }); }
+  function requireId() { return appSet.requireDoctorId !== false; }
+
+  function cloudSettings() {
+    if (!cloudOn()) return Promise.resolve(appSet.requireDoctorId);
+    return cloudGet('settings').then(function (j) {
+      var v = j && j.settings ? j.settings.requireDoctorId : undefined;
+      if (typeof v === 'boolean') { appSet.requireDoctorId = v; appSetSave(); }
+      return appSet.requireDoctorId;
+    }).catch(function () { return appSet.requireDoctorId; });
+  }
+
+  function cloudSetRequire(v) {
+    var u = cloudUrl();
+    if (!u) return Promise.reject(new Error('No link saved'));
+    var who = (db.me && db.me.id) || '';
+    var body = JSON.stringify({ action: 'settings', doctorId: who, settings: { requireDoctorId: !!v } });
+    var join = u.indexOf('?') < 0 ? '?' : '&';
+    return cloudFetch(u, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: body })
+      .then(cloudJson)
+      .catch(function () {
+        return cloudFetch(u + join + 'action=settings&id=' + encodeURIComponent(who) +
+          '&data=' + encodeURIComponent(body), { method: 'GET' }).then(cloudJson);
+      });
+  }
 
   function meGet() {
     var m = lsGet(LS_ME, null);
@@ -458,6 +522,8 @@
     db.doctor = '';
   }
   function meVerified() { return !!(db.me && db.me.verified && db.me.id); }
+  /* The Settings screen belongs to the doctor the sheet marks as admin. */
+  function isAdmin() { return !!(meVerified() && db.me.admin); }
   function settingsLine() {
     var who = db.me && db.me.name ? db.me.name : 'No doctor';
     return who + ' \u00b7 ' + (cloudOn() ? 'Sheets connected' : 'Sheets off');
@@ -485,7 +551,13 @@
       if (j && j.ok && j.doctor) {
         return { ok: true, doctor: {
           id: String(j.doctor.id == null ? id : j.doctor.id).trim() || String(id),
-          name: String(j.doctor.name || '').trim() || String(id)
+          name: String(j.doctor.name || '').trim() || String(id),
+          admin: !!j.doctor.admin,
+          /* undefined when the deployed script is older than the admin column:
+             the app then shows no Settings row and no warning either way. */
+          anyAdmin: typeof j.anyAdmin === 'boolean'
+            ? j.anyAdmin
+            : (typeof j.doctor.admin === 'boolean' ? !!j.doctor.admin : undefined)
         } };
       }
       var msg = (j && j.error) || 'Could not sign in';
@@ -714,8 +786,14 @@
       '<div class="txt"><h2>Merge sheets</h2><p>Import the files other doctors send you</p></div>' + ICON_CHEV + '</a></li>';
     cards += '<li><a class="rowcard" data-nav="identity" href="#"><span class="chip">' + ICON_DOC + '</span>' +
       '<div class="txt"><h2>University identity</h2><p>' + esc(PROFILE_NAME) + ' \u00b7 switch or add</p></div>' + ICON_CHEV + '</a></li>';
-    cards += '<li><a class="rowcard" data-nav="settings" href="#"><span class="chip">' + ICON_UP + '</span>' +
-      '<div class="txt"><h2>Settings</h2><p>' + esc(settingsLine()) + '</p></div>' + ICON_CHEV + '</a></li>';
+    if (isAdmin()) {
+      cards += '<li><a class="rowcard" data-nav="settings" href="#"><span class="chip">' + ICON_UP + '</span>' +
+        '<div class="txt"><h2>Settings</h2><p>' + esc(settingsLine()) + '</p></div>' + ICON_CHEV + '</a></li>';
+    } else if (db.me && db.me.anyAdmin === false) {
+      /* Nobody owns the Settings screen yet: say so instead of hiding it silently. */
+      cards += '<li class="nonote">No admin is set in the Doctors tab. Mark a doctor with ' +
+        '<b>Is Admin = TRUE</b> there to manage settings.</li>';
+    }
 
     app.innerHTML =
       '<main class="screen sheets">' +
@@ -1391,7 +1469,7 @@
     var verified = meVerified();
     var who = m.name ? String(m.name) : 'No doctor signed in';
     var line = verified
-      ? 'Doctor ID ' + String(m.id) + ' \u00b7 verified from the sheet'
+      ? 'Doctor ID ' + String(m.id) + ' \u00b7 verified from the sheet' + (m.admin ? ' \u00b7 admin' : '')
       : (m.name ? 'No Doctor ID \u00b7 not verified' : 'Sign in with your Doctor ID');
 
     if (!confirming) {
@@ -1495,7 +1573,29 @@
       '</section>';
   }
 
+  /* The switch that closes the manual door. It is read from the sheet and
+     written back to it, so a phone cannot quietly opt out. */
+  function requireCard() {
+    var on = requireId();
+    var canChange = cloudOn();
+    var note = canChange
+      ? 'Stored in the sheet, in the Settings tab, so every phone follows it.'
+      : 'Connect Google Sheets to change it: the switch lives in the sheet, not on this device.';
+    return '<section class="cloudcard setcard">' +
+      '<div class="setrow">' +
+        '<div class="settext"><p class="cstat">Require Doctor ID</p>' +
+        '<p class="cline">' + (on
+          ? 'A Doctor ID is the only way in, and every check-in carries it.'
+          : 'Manual name entry is allowed, and a check-in can go out without a Doctor ID.') + '</p></div>' +
+        '<button class="switch' + (on ? ' on' : '') + '" id="setReq" type="button" role="switch" ' +
+          'aria-checked="' + (on ? 'true' : 'false') + '"' + (canChange ? '' : ' disabled') + '><i></i></button>' +
+      '</div>' +
+      '<p class="cline">' + esc(note) + '</p>' +
+      '</section>';
+  }
+
   function renderSettings() {
+    if (!isAdmin()) return renderSheets();
     var on = cloudOn();
     var bad = !!(on && cloud.cfg.lastError);
     var q = queueCount();
@@ -1517,6 +1617,7 @@
           '<div class="head-text"><h1>Settings</h1><p>Doctor and Google Sheets</p></div>' +
         '</div>' +
         doctorCard(switchConfirm) +
+        requireCard() +
         '<section class="cloudcard"><p class="cstat ' + cls + '">' + esc(status) + '</p>' + lines + '</section>' +
         '<div class="cfield"><label for="cloudUrl">WEB APP URL</label>' +
           '<input id="cloudUrl" type="url" inputmode="url" autocomplete="off" spellcheck="false" ' +
@@ -1545,10 +1646,11 @@
       cloud.cfg.url = v;
       cloud.cfg.connected = true;
       cloudSave();
-      cloudGet('ping').then(function () { return cloudPullStudents(); }).then(function (n) {
+      cloudGet('ping').then(function () { return cloudSettings(); }).then(function () { return cloudPullStudents(); }).then(function (n) {
         if (!n) throw new Error('The sheet has no students yet. Add them to the Students sheet, then sync again.');
         toast('Connected \u00b7 ' + n + ' students', 'ok');
         cloudFlush();
+        if (db.me && entryRoute().name === 'home') { go({ name: 'home' }); return; }
         renderSettings();
       }).catch(function (e) {
         cloud.cfg.connected = false;
@@ -1594,6 +1696,29 @@
       toast('Disconnected. The app works on this device only.');
     });
 
+    var reqBtn = document.getElementById('setReq');
+    if (reqBtn) reqBtn.addEventListener('click', function () {
+      if (!cloudOn()) return toast('Connect Google Sheets to change this', 'err');
+      var next = !requireId();
+      reqBtn.disabled = true;
+      cloudSetRequire(next).then(function (j) {
+        var v = j && j.settings ? j.settings.requireDoctorId : next;
+        appSet.requireDoctorId = (typeof v === 'boolean') ? v : next;
+        appSetSave();
+        renderSettings();
+        toast(appSet.requireDoctorId ? 'Doctor ID is now required' : 'Manual entry is allowed', 'ok');
+        /* A name typed by hand is not a Doctor ID: with the switch on, that
+           device goes back to the door. */
+        if (appSet.requireDoctorId && db.me && !meVerified()) {
+          signin.note = 'A Doctor ID is now required on this sheet. Sign in with yours.';
+          go({ name: 'signin' });
+        }
+      }).catch(function (e) {
+        renderSettings();
+        toast('Could not change it: ' + ((e && e.message) || e), 'err');
+      });
+    });
+
     var swBtn = document.getElementById('switchDoctor');
     if (swBtn) swBtn.addEventListener('click', function () { switchConfirm = true; renderSettings(); });
     var swYes = document.getElementById('switchYes');
@@ -1626,10 +1751,12 @@
      older Web App falls through to a typed name that is marked as not
      verified, so the app is never locked out. */
   function renderSignIn() {
+    if (requireId()) signin.view = 'id';
     var idView = signin.view === 'id';
     var note = signin.note || (!cloudOn()
       ? 'Google Sheets is not connected on this device, so a Doctor ID cannot be checked here.'
       : '');
+    var required = requireId();
     var body = idView
       ? '<label for="dId">DOCTOR ID</label>' +
         '<div class="srow">' +
@@ -1639,7 +1766,7 @@
         (signin.error ? '<p class="serr">' + esc(signin.error) + '</p>' : '') +
         '<button class="sgo" id="dGo" type="button"' + (signin.busy ? ' disabled' : '') + '>' +
           (signin.busy ? 'Checking\u2026' : 'Sign in') + '</button>' +
-        '<button class="slink" id="dManual" type="button">Enter my name manually</button>'
+        (required ? '' : '<button class="slink" id="dManual" type="button">Enter my name manually</button>')
       : '<label for="dName">YOUR NAME</label>' +
         '<input id="dName" type="text" autocomplete="off" placeholder="e.g. Dr. Mona Hassan" value="' + esc(signin.name || '') + '">' +
         (signin.error ? '<p class="serr">' + esc(signin.error) + '</p>' : '') +
@@ -1698,11 +1825,24 @@
       doctorSignIn(id).then(function (r) {
         signin.busy = false;
         if (r.ok) {
-          meSet({ id: r.doctor.id, name: r.doctor.name, verified: true, at: Date.now() });
+          meSet({
+            id: r.doctor.id, name: r.doctor.name, verified: true,
+            admin: !!r.doctor.admin, anyAdmin: r.doctor.anyAdmin, at: Date.now()
+          });
           signin = { view: 'id', busy: false, error: '', note: '', id: '', name: '' };
           go({ name: 'home' });
           toast('Signed in as ' + r.doctor.name, 'ok');
           return;
+        }
+        if ((r.code === 'NO_DOCTORS' || r.code === 'UNSUPPORTED' || r.code === 'OFFLINE') && requireId()) {
+          signin.error = r.code === 'OFFLINE'
+            ? (cloudOn()
+              ? 'A Doctor ID is required. The sheet could not be reached; try again when you are online.'
+              : 'A Doctor ID is required. Connect Google Sheets first.')
+            : (r.code === 'NO_DOCTORS'
+              ? 'A Doctor ID is required, and the Doctors tab of the sheet is empty. Ask the admin to add your Doctor ID.'
+              : 'A Doctor ID is required, but this Web App has no Doctors tab yet. Deploy the new Code.gs.');
+          return renderSignIn();
         }
         if (r.code === 'NO_DOCTORS' || r.code === 'UNSUPPORTED' || r.code === 'OFFLINE') {
           signin.view = 'name';
@@ -1724,7 +1864,8 @@
 
     goBtn.addEventListener('click', submit);
     idEl.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); submit(); } });
-    document.getElementById('dManual').addEventListener('click', function () {
+    var manualBtn = document.getElementById('dManual');
+    if (manualBtn) manualBtn.addEventListener('click', function () {
       signin.view = 'name';
       signin.error = '';
       signin.name = '';
@@ -1792,7 +1933,13 @@
     if (r.name === 'sheets') return renderSheets();
     if (r.name === 'admin') return renderAdmin();
     if (r.name === 'identity') return renderIdentity();
-    if (r.name === 'settings') return renderSettings();
+    if (r.name === 'settings') {
+      if (!isAdmin()) {
+        toast('Settings is for the admin doctor only', 'err');
+        return renderSheets();
+      }
+      return renderSettings();
+    }
     if (r.name === 'signin') return renderSignIn();
     if (r.name === 'start') { renderHome(); return openStart(); }
     renderHome();
@@ -1843,6 +1990,13 @@
     }).catch(function () { });
   }
 
+  /* The door: a device is in only when it has a doctor, and, while the switch
+     is on, that doctor was checked against the sheet. */
+  function entryRoute() {
+    var inApp = db.me && (!requireId() || meVerified());
+    return inApp ? { name: 'home' } : { name: 'signin' };
+  }
+
   function boot() {
     fitWidth();
     window.addEventListener('resize', fitWidth);
@@ -1850,6 +2004,7 @@
     applyTheme();
     watchUpdates();
     migrateLegacy();
+    appSetLoad();
     try { db.doctor = localStorage.getItem(LS_DOCTOR) || ''; } catch (e) { }
     app.innerHTML = '<main class="screen home"><p style="padding:40px;font:16px system-ui;color:#6B7480">Loading…</p></main>';
     loadAll().then(function () {
@@ -1859,7 +2014,10 @@
       if (!db.me && String(db.doctor || '').trim()) {
         meSet({ id: '', name: String(db.doctor).trim(), verified: false, at: Date.now() });
       }
-      go(db.me ? { name: 'home' } : { name: 'signin' });
+      if (db.me && entryRoute().name === 'signin') {
+        signin.note = 'A Doctor ID is required on this sheet. Sign in with yours.';
+      }
+      go(entryRoute());
       cloudInit();
     }).catch(function (e) {
       app.innerHTML = '<main class="screen home"><div style="padding:32px;font:15px system-ui;color:#CE0B21">' +

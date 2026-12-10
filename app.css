@@ -1053,3 +1053,24 @@ body { display: block; background: #fff; }
 .sheetbox input.locked { background: #F7F8F9; color: var(--muted); }
 .sheetbox .hint { margin: calc(12 * var(--k)) 0 0; font-size: calc(25 * var(--k)); line-height: 1.4; color: var(--muted); }
 .sheetbox .hint[hidden] { display: none; }
+
+/* the Require Doctor ID switch on Settings */
+.screen.settings .setrow { display: flex; align-items: center; gap: calc(24 * var(--k)); }
+.screen.settings .setrow .settext { flex: 1 1 auto; min-width: 0; }
+.screen.settings .setrow .cstat { font-size: calc(36 * var(--k)); }
+.screen.settings .switch {
+  flex: 0 0 auto; width: calc(118 * var(--k)); height: calc(70 * var(--k)); border-radius: calc(35 * var(--k));
+  border: 0; padding: calc(6 * var(--k)); background: #D9DEE2; cursor: pointer;
+  display: flex; align-items: center;
+}
+.screen.settings .switch i {
+  display: block; width: calc(58 * var(--k)); height: calc(58 * var(--k)); border-radius: 50%;
+  background: #fff; box-shadow: 0 1px 3px rgba(15, 23, 32, .25); transition: transform .18s ease;
+}
+.screen.settings .switch.on { background: var(--green); }
+.screen.settings .switch.on i { transform: translateX(calc(48 * var(--k))); }
+.screen.settings .switch:disabled { opacity: .45; cursor: default; }
+
+/* the sheet has no admin yet: one quiet line where Settings would be */
+.sheets .nonote { list-style: none; margin: calc(22 * var(--k)) calc(6 * var(--k)) 0; font-size: calc(28 * var(--k)); line-height: 1.5; color: var(--muted); }
+.sheets .nonote b { color: var(--ink); font-weight: 600; }

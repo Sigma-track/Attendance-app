@@ -51,11 +51,24 @@ the lectures, online or not.
 - The camera button beside the field reads the QR code on the doctor's card and
   puts the number in the field.
 - An ID that is not in the tab answers "Doctor ID not found".
-- With no `Doctors` rows, no connection, or a Web App built from an older
-  `Code.gs`, the app offers "Enter my name manually" and marks that identity as
-  not verified in Settings.
+- With the `Require Doctor ID` switch on (the default), there is no other way
+  in: an empty `Doctors` tab, no connection or an older `Code.gs` all say what
+  is missing instead of letting the doctor type a name.
+- With the switch off, the app offers "Enter my name manually" and marks that
+  identity as not verified in Settings. That is the admin escape hatch.
 - Settings -> Switch doctor removes the ID and the name from the device and
   opens the sign-in screen again. The lectures and the students stay.
+
+## Who may open Settings
+The `Is Admin` cell in the `Doctors` tab decides. A doctor whose row says TRUE
+gets the Settings row and the screen; everyone else signs in, records
+attendance and sees no Settings row at all, and the route itself refuses to
+open. The script checks the same cell before it writes a setting, so a request
+that skips the app is refused too (`Only a doctor with Is Admin = TRUE ...`).
+
+With no admin row, the app still works and the Attendance sheets screen says
+that an admin has to be set. A change in the tab lands on the doctor's next
+open: the app re-reads the row and adds or removes the Settings row.
 
 ## Screens
 - Doctor sign-in: the Doctor ID, typed or scanned, once per device.
@@ -63,7 +76,8 @@ the lectures, online or not.
 - Live: start a lecture, check students in by typing the university ID or by
   scanning the QR code on the student card.
 - Sheets: every lecture recorded on this device, with its attendance sheet.
-- Settings: who is signed in (Switch doctor) and the Google Sheets link.
+- Settings: who is signed in (Switch doctor), the `Require Doctor ID` switch
+  and the Google Sheets link.
 - Merge sheets (admin): import the .xlsx or .csv files other doctors send,
   merge them, and export one .xlsx.
 - Sheets export as a real .xlsx file. The spreadsheet reader and writer is
@@ -92,7 +106,8 @@ With a link saved:
 The sheet's three tabs (the script creates them, headers included):
 
     Students    ID | Name | QR code
-    Doctors     Doctor ID | Name
+    Doctors     Doctor ID | Name | Is Admin
+    Settings    Setting | Value     (one row: Require Doctor ID | ON)
     Attendance  Timestamp | Lecture | Date | Doctor | Doctor ID | Student ID |
                 Name | Status | Time | Key
 
@@ -100,7 +115,15 @@ Setup, once:
 1. Create a Google Sheet. Extensions -> Apps Script, paste `Code.gs`, save.
 2. Deploy -> New deployment -> Web app. Execute as: Me. Who has access: Anyone.
 3. Copy the Web App URL (ends in `/exec`) and paste it in the app.
-4. Fill the `Doctors` tab: one row per doctor, Doctor ID and Name.
+4. Fill the `Doctors` tab: one row per doctor, Doctor ID, Name and Is Admin
+   (TRUE for the one doctor who manages the settings).
+5. Leave the `Settings` tab as it is: `Require Doctor ID | ON`.
+
+`Require Doctor ID` is the one setting that is not stored on the phone: it
+lives in the `Settings` tab and every device reads it there, so switching it
+off on one phone switches it off everywhere. It is ON unless the tab says
+otherwise, and while it is ON the script refuses any check-in that carries no
+Doctor ID, so the rule holds even for a caller that skips the app.
 
 A sheet made by an earlier version keeps its rows: the script adds the
 `Doctor ID` column to the right of `Doctor` the first time it writes, and
