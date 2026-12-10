@@ -26,6 +26,8 @@
   --green-soft: #EAF2EA;
   --link: #1F3A93;
   --red: #CE0B21;
+  --accent: #EA222C;
+  --sky: #04A6D5;
   --track: #E9ECF1;
 
   /* Extra height a phone gives us beyond the 9:16 mockup frame
@@ -115,13 +117,28 @@ body {
   display: block;
 }
 
-.bue {
+.brandrow {
   position: absolute;
-  left: calc(791 * var(--k));
-  top: calc(67 * var(--k));
-  width: calc(238 * var(--k));
-  height: calc(89 * var(--k));
-  display: block;
+  right: calc(51 * var(--k));
+  top: calc(64 * var(--k));
+  display: flex;
+  align-items: center;
+  gap: calc(30 * var(--k));
+  max-width: calc(790 * var(--k));
+}
+.brandrow .prod { height: calc(64 * var(--k)); width: auto; display: block; flex: 0 0 auto; }
+.brandrow .unirow { display: flex; align-items: center; gap: calc(18 * var(--k)); min-width: 0; }
+.brandrow .uniname {
+  font-size: calc(25 * var(--k)); line-height: 1.22; font-weight: 600;
+  color: var(--teal); text-align: right; max-width: calc(268 * var(--k));
+}
+.brand { height: calc(84 * var(--k)); width: auto; display: block; flex: 0 0 auto; }
+.brand-text {
+  font-size: calc(52 * var(--k));
+  font-weight: 700;
+  letter-spacing: -.012em;
+  color: var(--teal);
+  line-height: 1.1;
 }
 
 .hero-body {
@@ -707,7 +724,7 @@ body { display: block; background: #fff; }
 .home .lectures:empty { display: none; }
 
 .cover { top: 0; }
-.bue { top: calc(69 * var(--k)); }
+.brand { top: calc(69 * var(--k)); }
 .hero-body { top: calc(181 * var(--k)); }
 .counter { top: calc(599 * var(--k)); }
 .counter .bar { top: calc(640 * var(--k)); left: 0; right: 0; }
@@ -807,10 +824,13 @@ body { display: block; background: #fff; }
    home: fluid layout. The mockup's vertical rhythm is kept, but nothing
    is pinned to a fixed height, so the screen holds at any phone size.
    ===================================================================== */
-.screen.home { height: auto; min-height: 100dvh; overflow: visible; padding-bottom: calc(80 * var(--k)); }
+.screen.home { height: auto; min-height: 100dvh; overflow: visible; padding-bottom: calc(80 * var(--k)); display: flex; flex-direction: column; }
+.home .product-foot { margin-top: auto; padding-top: calc(40 * var(--k)); }
 .home .hero { position: relative; left: auto; top: 0; width: 100%; height: calc(875 * var(--k)); overflow: hidden; }
 .home .cover { left: 0; top: 0; width: calc(250 * var(--k)); height: calc(773 * var(--k)); }
-.home .bue { left: auto; right: calc(51 * var(--k)); top: calc(67 * var(--k)); width: calc(238 * var(--k)); height: calc(89 * var(--k)); }
+.home .brandrow { left: auto; right: calc(51 * var(--k)); top: calc(66 * var(--k)); max-width: calc(730 * var(--k)); }
+.home .brandrow .prod { height: calc(64 * var(--k)); }
+.home .brand { height: calc(80 * var(--k)); }
 .home .hero-body { left: calc(295 * var(--k)); top: calc(181 * var(--k)); width: calc(725 * var(--k)); }
 .home .counter { left: calc(295 * var(--k)); top: calc(599 * var(--k)); }
 .home .bar { left: calc(295 * var(--k)); top: calc(676 * var(--k)); width: calc(725 * var(--k)); }
@@ -861,3 +881,22 @@ body { display: block; background: #fff; }
 .scanner-manual { position: absolute; left: 50%; transform: translateX(-50%); bottom: calc(190 * var(--k));
   height: calc(104 * var(--k)); padding: 0 calc(44 * var(--k)); border: 0; border-radius: calc(52 * var(--k));
   background: #fff; color: var(--teal); font: inherit; font-size: calc(32 * var(--k)); font-weight: 600; }
+
+/* product signature under the home content */
+.product-foot {
+  display: flex; align-items: center; justify-content: center;
+  gap: calc(22 * var(--k)); margin: calc(56 * var(--k)) calc(60 * var(--k)) calc(18 * var(--k));
+}
+.product-foot .pow { font-size: calc(27 * var(--k)); color: var(--label); letter-spacing: .01em; }
+.product-foot .pow b { font-weight: 600; color: var(--muted); }
+
+/* ===== university identity ===== */
+.screen.identity .list { margin-top: calc(34 * var(--k)); }
+.screen.identity .rowcard { width: 100%; border: 0; text-align: left; font: inherit; color: inherit; cursor: pointer; }
+.screen.identity .rowcard h2 { white-space: normal; }
+.screen.identity .idlogo { flex: 0 0 auto; width: calc(150 * var(--k)); height: calc(96 * var(--k)); display: flex; align-items: center; }
+.screen.identity .idlogo img { max-width: 100%; max-height: 100%; display: block; }
+.screen.identity .tick { position: static; flex: 0 0 auto; width: calc(62 * var(--k)); height: calc(62 * var(--k)); border-radius: 50%; background: #EBF2EA; display: flex; align-items: center; justify-content: center; }
+.screen.identity .tick svg { width: calc(40 * var(--k)); height: calc(40 * var(--k)); }
+.screen.identity .idnote { margin: calc(22 * var(--k)) calc(60 * var(--k)) 0; font-size: calc(29 * var(--k)); line-height: 1.45; color: var(--muted); }
+.screen.identity .idnote b { font-weight: 600; color: var(--ink); }
