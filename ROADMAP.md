@@ -1,7 +1,7 @@
 # خطة التطوير — SigmaTrack
 
 ## ١. دومين خاص (مؤجل — مطلوب قبل البيع لأي جامعة)
-- الحالي: https://ali-sami9111.github.io/Attendance-app/
+- الحالي: https://sigma-track.github.io/Attendance-app/
 - المستهدف: https://sigmatrack.com (أو sigmatrack.app)
 
 الخطوات لما نقرر:
