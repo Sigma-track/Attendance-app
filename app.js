@@ -74,7 +74,7 @@
     return '<img class="' + cls + '" src="' + esc(PRODUCT.logo) + '" alt="' + esc(PRODUCT.name || '') + '">';
   }
 
-  var db = { sessions: [], students: [], attendance: [], doctor: '', ready: false };
+  var db = { sessions: [], students: [], attendance: [], doctor: '', me: null, ready: false };
   var route = { name: 'home' };
   var app = document.getElementById('app');
   var modal = document.getElementById('startModal');
@@ -136,6 +136,7 @@
   var LS_DB = 'att.db.v1.' + PROFILE_ID;
   var LS_IMPORTS = 'att.imports.v1.' + PROFILE_ID;
   var LS_DOCTOR = 'att.doctor.' + PROFILE_ID;
+  var LS_ME = 'att.me.v1.' + PROFILE_ID;
 
   /* A copy that ran before profiles existed keeps its records: the old
      unkeyed store becomes the default university's store, once. */
@@ -367,10 +368,21 @@
       /* The sheet answers in the order it was asked, and normalises the key,
          so an answer is matched by position first and by key second. */
       var done = {};
+      var refused = [];
       (j.results || []).forEach(function (r, i) {
-        if (!r || !(r.added || r.duplicate)) return;
-        if (batch[i]) done[batch[i].key] = 1;
-        if (r.key) done[r.key] = 1;
+        if (!r) return;
+        if (r.added || r.duplicate) {
+          if (batch[i]) done[batch[i].key] = 1;
+          if (r.key) done[r.key] = 1;
+          return;
+        }
+        /* The sheet answered and said no: retrying would say no again, so the
+           record leaves the queue and the doctor is told why. */
+        if (r.error) {
+          refused.push(r.error);
+          if (batch[i]) done[batch[i].key] = 1;
+          if (r.key) done[r.key] = 1;
+        }
       });
       var left = [];
       queueList().forEach(function (item) {
@@ -380,11 +392,14 @@
       });
       queueSet(left);
       cloud.cfg.lastSync = Date.now();
-      cloud.cfg.lastError = left.length ? 'Some check-ins are still waiting' : '';
+      cloud.cfg.lastError = refused.length
+        ? refused.length + ' check-in' + (refused.length === 1 ? '' : 's') + ' refused by the sheet: ' + refused[0]
+        : (left.length ? 'Some check-ins are still waiting' : '');
       cloudSave();
       cloud.sending = false;
       cloud.retryDelay = 0;
       cloudRefreshNote();
+      if (refused.length) toast(cloud.cfg.lastError, 'err');
       if (left.length) cloudScheduleRetry();
     }).catch(function (e) {
       cloud.sending = false;
@@ -417,6 +432,68 @@
       cloud.cfg.lastError = (e && e.message) || 'Could not reach the sheet';
       cloudSave();
     }).then(function () { cloudFlush(); });
+  }
+
+  /* ---------------- doctor identity ----------------
+     A doctor signs in once with the Doctor ID from the Doctors tab of the
+     connected sheet. The device keeps the name and the ID, so the app opens
+     straight on the lectures after that, online or not. With no Doctors tab,
+     or with no connection, the doctor can type a name instead and the app
+     marks it as not verified. */
+  var signin = { view: 'id', busy: false, error: '', note: '', id: '', name: '' };
+
+  function meGet() {
+    var m = lsGet(LS_ME, null);
+    return (m && String(m.name || '').trim()) ? m : null;
+  }
+  function meSet(m) {
+    lsSet(LS_ME, m);
+    db.me = m;
+    db.doctor = m.name || '';
+    try { localStorage.setItem(LS_DOCTOR, db.doctor); } catch (e) { }
+  }
+  function meClear() {
+    try { localStorage.removeItem(LS_ME); localStorage.removeItem(LS_DOCTOR); } catch (e) { }
+    db.me = null;
+    db.doctor = '';
+  }
+  function meVerified() { return !!(db.me && db.me.verified && db.me.id); }
+  function settingsLine() {
+    var who = db.me && db.me.name ? db.me.name : 'No doctor';
+    return who + ' \u00b7 ' + (cloudOn() ? 'Sheets connected' : 'Sheets off');
+  }
+
+  /* A GET that hands back the sheet's own answer even when it says no: the
+     sign-in screen needs the difference between a wrong ID and no connection. */
+  function cloudAsk(action, extra) {
+    var u = cloudUrl();
+    if (!u) return Promise.reject(new Error('No link saved'));
+    var join = u.indexOf('?') < 0 ? '?' : '&';
+    return cloudFetch(u + join + 'action=' + encodeURIComponent(action) + (extra ? '&' + extra : ''), { method: 'GET' })
+      .then(function (res) {
+        if (!res.ok) throw new Error('The sheet did not answer properly');
+        var t = String(res.text || '').replace(/^\)\]\}'\s*/, '').trim();
+        try { return JSON.parse(t); } catch (e) {
+          throw new Error('The link did not answer with sheet data. Check it is the Web App link and that access is set to anyone.');
+        }
+      });
+  }
+
+  function doctorSignIn(id) {
+    if (!cloudOn()) return Promise.resolve({ ok: false, code: 'OFFLINE', error: 'Google Sheets is not connected' });
+    return cloudAsk('doctor', 'id=' + encodeURIComponent(id)).then(function (j) {
+      if (j && j.ok && j.doctor) {
+        return { ok: true, doctor: {
+          id: String(j.doctor.id == null ? id : j.doctor.id).trim() || String(id),
+          name: String(j.doctor.name || '').trim() || String(id)
+        } };
+      }
+      var msg = (j && j.error) || 'Could not sign in';
+      var code = (j && j.code) || (/unknown action/i.test(msg) ? 'UNSUPPORTED' : 'ERROR');
+      return { ok: false, code: code, error: msg };
+    }, function (e) {
+      return { ok: false, code: 'OFFLINE', error: (e && e.message) || 'No connection to the sheet' };
+    });
   }
 
   /* ---------------- icons ---------------- */
@@ -593,6 +670,7 @@
         lecture: s.field_1 || '',
         date: s.field_2 || '',
         doctor: s.DoctorName || db.doctor || '',
+        doctorId: s.DoctorId || (db.me && db.me.id) || '',
         studentId: id,
         name: student.Title || '',
         status: 'Present',
@@ -637,7 +715,7 @@
     cards += '<li><a class="rowcard" data-nav="identity" href="#"><span class="chip">' + ICON_DOC + '</span>' +
       '<div class="txt"><h2>University identity</h2><p>' + esc(PROFILE_NAME) + ' \u00b7 switch or add</p></div>' + ICON_CHEV + '</a></li>';
     cards += '<li><a class="rowcard" data-nav="settings" href="#"><span class="chip">' + ICON_UP + '</span>' +
-      '<div class="txt"><h2>Cloud sync</h2><p>' + cloudStatusLine() + '</p></div>' + ICON_CHEV + '</a></li>';
+      '<div class="txt"><h2>Settings</h2><p>' + esc(settingsLine()) + '</p></div>' + ICON_CHEV + '</a></li>';
 
     app.innerHTML =
       '<main class="screen sheets">' +
@@ -773,9 +851,24 @@
 
   /* ---------------- start lecture ---------------- */
   function openStart() {
+    var nameEl = document.getElementById('fDoctor');
+    var hintEl = document.getElementById('fDoctorHint');
     document.getElementById('startDate').textContent = fmtDateLong() + ' · ' + db.students.length + ' students on the list';
     document.getElementById('fLecture').value = '';
-    document.getElementById('fDoctor').value = db.doctor || '';
+    nameEl.value = db.doctor || '';
+    if (db.me) {
+      /* The name comes from the Doctor ID: it is not typed again per lecture. */
+      nameEl.readOnly = true;
+      nameEl.classList.add('locked');
+      hintEl.hidden = false;
+      hintEl.textContent = meVerified()
+        ? 'Doctor ID ' + db.me.id + ' · switch doctor in Settings'
+        : 'No Doctor ID on this device · not verified';
+    } else {
+      nameEl.readOnly = false;
+      nameEl.classList.remove('locked');
+      hintEl.hidden = true;
+    }
     modal.hidden = false;
     setTimeout(function () { document.getElementById('fLecture').focus(); }, 60);
   }
@@ -802,12 +895,14 @@
       'field_2': todayISO(),
       'field_3': nowHM(),
       'field_4': '',
-      'DoctorName': doctor
+      'DoctorName': doctor,
+      'DoctorId': (db.me && db.me.id) || ''
     };
     flow('create', { list: 'Sessions', fields: body }).then(function (created) {
       db.doctor = doctor;
       try { localStorage.setItem(LS_DOCTOR, doctor); } catch (err) { }
-      var s = { Id: created.Id, Title: body.Title, field_1: lecture, field_2: body.field_2, field_3: body.field_3, field_4: '', DoctorName: doctor };
+      var s = { Id: created.Id, Title: body.Title, field_1: lecture, field_2: body.field_2, field_3: body.field_3, field_4: '',
+        DoctorName: doctor, DoctorId: body.DoctorId };
       db.sessions.unshift(s);
       modal.hidden = true;
       btn.disabled = false;
@@ -1021,7 +1116,8 @@
      be added by naming it in SCAN_FORMATS (jsQR itself is QR only). */
   var SCAN_FORMATS = ['qr_code'];
   var SCAN_EVERY_MS = 140;
-  var scan = { el: null, video: null, canvas: null, ctx: null, stream: null, raf: 0, active: false, detector: null, last: 0, warned: false, session: null };
+  var scan = { el: null, video: null, canvas: null, ctx: null, stream: null, raf: 0, active: false, detector: null, last: 0, warned: false, session: null,
+    onCode: null, pick: null, title: '', hint: '', manualLabel: '', manualTarget: '', unknownMsg: '' };
 
   function makeDetector() {
     if (!('BarcodeDetector' in window) || !window.BarcodeDetector.getSupportedFormats) return Promise.resolve(null);
@@ -1052,6 +1148,25 @@
       }).catch(function () { scan.detector = null; return decodeWithJsQR(v); });
     }
     return Promise.resolve(decodeWithJsQR(v));
+  }
+
+  /* The doctor's own card: a single token is taken as it is (a Doctor ID can be
+     any length, and may carry letters), a named field is read when the payload
+     is a URL or JSON, and a bare number is the last resort. */
+  function doctorIdFromCode(text) {
+    var raw = String(text || '').trim();
+    if (!raw) return '';
+    if (/^[A-Za-z0-9][A-Za-z0-9._\/-]{1,31}$/.test(raw)) return raw;
+    var hay = searchableText(raw);
+    var m = /(?:doctor\s*id|doctorid|staff\s*id|staffid|employee\s*id|emp\s*id|id)["']?\s*[=:]\s*["']?([A-Za-z0-9._-]{2,32})/i.exec(hay);
+    if (m) return m[1];
+    var runs = hay.match(/\d{3,}/g) || [];
+    if (runs.length) {
+      var best = runs[0];
+      runs.forEach(function (r) { if (r.length > best.length) best = r; });
+      return best;
+    }
+    return '';
   }
 
   /* A student card carries one QR string that holds the student's name and
@@ -1140,11 +1255,12 @@
 
   function showScanError(e) {
     var name = (e && e.name) || '';
-    var msg = 'The camera did not start. Type the student ID instead.';
+    var instead = scan.manualLabel ? scan.manualLabel + '.' : 'Type the student ID instead.';
+    var msg = 'The camera did not start. ' + instead;
     if (name === 'NotAllowedError' || name === 'SecurityError') {
       msg = 'Camera access is blocked. Allow the camera for this site in your browser settings, then try again.';
     } else if (name === 'NotFoundError' || name === 'DevicesNotFoundError' || name === 'OverconstrainedError') {
-      msg = 'No camera was found on this device. Type the student ID instead.';
+      msg = 'No camera was found on this device. ' + instead;
     } else if (name === 'NotReadableError' || name === 'TrackStartError') {
       msg = 'The camera is busy in another app. Close that app and tap scan again.';
     }
@@ -1162,10 +1278,10 @@
     var b = document.createElement('button');
     b.type = 'button';
     b.className = 'scanner-manual';
-    b.textContent = 'Type the ID instead';
+    b.textContent = scan.manualLabel || 'Type the ID instead';
     b.addEventListener('click', function () {
       stopScanner();
-      var i = document.getElementById('cid');
+      var i = document.getElementById(scan.manualTarget || 'cid');
       if (i) i.focus();
     });
     stage.appendChild(b);
@@ -1179,19 +1295,19 @@
       decodeFromVideo().then(function (text) {
         if (!scan.active) return;
         if (text) {
-          var id = idFromCode(text);
+          var pick = scan.pick || idFromCode;
+          var id = pick(text);
           if (id) {
-            var s = scan.session;
+            var cb = scan.onCode;
             stopScanner();
-            checkIn(s, id).then(function (msg) { toast(msg, 'ok'); })
-              .catch(function (e) { toast((e && e.message) || 'Check-in failed', 'err'); });
+            if (cb) cb(id);
             return;
           }
           if (!scan.warned) {
             scan.warned = true;
-            setScanMsg(db.students.length
+            setScanMsg(scan.unknownMsg || (db.students.length
               ? 'Unknown ID. That code does not match a student on the list.'
-              : 'Import the students list first.');
+              : 'Import the students list first.'));
           }
         }
         scan.raf = requestAnimationFrame(scanLoop);
@@ -1201,17 +1317,32 @@
     scan.raf = requestAnimationFrame(scanLoop);
   }
 
-  function openScanner(s) {
+  /* The scanner serves two cards now: a student's, which checks the student
+     in, and the doctor's own, which only fills the Doctor ID field. `purpose`
+     carries what changes between them; without it the student flow is used. */
+  function openScanner(s, purpose) {
+    var p = purpose || {};
     if (scan.active) return;
+    var instead = p.manualLabel || 'Type the student ID instead';
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-      toast('This browser cannot open the camera. Type the student ID instead.', 'err');
+      toast('This browser cannot open the camera. ' + instead + '.', 'err');
       return;
     }
     if (!window.isSecureContext) {
-      toast('The camera needs an https address. Type the student ID instead.', 'err');
+      toast('The camera needs an https address. ' + instead + '.', 'err');
       return;
     }
-    scan.session = s;
+    scan.session = s || null;
+    scan.title = p.title || 'Scan student ID';
+    scan.hint = p.hint || 'Point the camera at the QR code on the card';
+    scan.manualLabel = instead;
+    scan.manualTarget = p.manualTarget || 'cid';
+    scan.unknownMsg = p.unknownMsg || '';
+    scan.pick = p.pick || idFromCode;
+    scan.onCode = p.onCode || function (id) {
+      checkIn(s, id).then(function (msg) { toast(msg, 'ok'); })
+        .catch(function (e) { toast((e && e.message) || 'Check-in failed', 'err'); });
+    };
     scan.active = true;
     scan.warned = false;
     scan.last = 0;
@@ -1220,7 +1351,7 @@
     scan.el.innerHTML =
       '<div class="scanner-head">' +
         '<button type="button" class="scanner-close" aria-label="Close">' + ICON_CLOSE + '</button>' +
-        '<div class="scanner-title"><h1>Scan student ID</h1><p>Point the camera at the QR code on the card</p></div>' +
+        '<div class="scanner-title"><h1>' + esc(scan.title) + '</h1><p>' + esc(scan.hint) + '</p></div>' +
       '</div>' +
       '<div class="scanner-stage">' +
         '<video class="scanner-video" playsinline muted autoplay></video>' +
@@ -1250,8 +1381,35 @@
   }
 
 
-  /* ---------------- cloud sync screen ---------------- */
+  /* ---------------- settings screen ---------------- */
   var dangerConfirm = false;
+  var switchConfirm = false;
+
+  /* Who this device is signed in as, and the one way out of it. */
+  function doctorCard(confirming) {
+    var m = db.me || {};
+    var verified = meVerified();
+    var who = m.name ? String(m.name) : 'No doctor signed in';
+    var line = verified
+      ? 'Doctor ID ' + String(m.id) + ' \u00b7 verified from the sheet'
+      : (m.name ? 'No Doctor ID \u00b7 not verified' : 'Sign in with your Doctor ID');
+
+    if (!confirming) {
+      return '<section class="cloudcard doccard">' +
+        '<p class="cstat' + (verified ? '' : ' off') + '">' + esc(who) + '</p>' +
+        '<p class="cline">' + esc(line) + '</p>' +
+        '<div class="dacts"><button class="cbtn ghost" id="switchDoctor" type="button">Switch doctor</button></div>' +
+        '</section>';
+    }
+    return '<section class="cloudcard doccard">' +
+      '<p class="cstat">Switch doctor?</p>' +
+      '<p class="cline">The Doctor ID and the name are removed from this device and the sign-in screen opens. ' +
+        'Your lectures and students stay on this device.</p>' +
+      '<div class="dacts">' +
+        '<button class="cbtn danger-fill" id="switchYes" type="button">Yes, switch doctor</button>' +
+        '<button class="cbtn ghost" id="switchNo" type="button">Cancel</button>' +
+      '</div></section>';
+  }
 
   /* Wipes this device's records and nothing else: the Cloud sync link, the
      university and the doctor's name stay, and the sheet is never touched. */
@@ -1355,9 +1513,10 @@
     app.innerHTML =
       '<main class="screen sheets settings">' +
         '<div class="topbar">' +
-          '<a class="back" data-nav="sheets" href="#" aria-label="Back">' + ICON_BACK + '</a>' +
-          '<div class="head-text"><h1>Cloud sync</h1><p>Google Sheets</p></div>' +
+          '<a class="back" data-nav="' + (db.me ? 'sheets' : 'signin') + '" href="#" aria-label="Back">' + ICON_BACK + '</a>' +
+          '<div class="head-text"><h1>Settings</h1><p>Doctor and Google Sheets</p></div>' +
         '</div>' +
+        doctorCard(switchConfirm) +
         '<section class="cloudcard"><p class="cstat ' + cls + '">' + esc(status) + '</p>' + lines + '</section>' +
         '<div class="cfield"><label for="cloudUrl">WEB APP URL</label>' +
           '<input id="cloudUrl" type="url" inputmode="url" autocomplete="off" spellcheck="false" ' +
@@ -1368,7 +1527,7 @@
           (q ? '<button class="cbtn ghost" id="cloudSend" type="button">Send ' + q + ' waiting check-in' + (q === 1 ? '' : 's') + '</button>' : '') +
           (on ? '<button class="cbtn ghost" id="cloudOff" type="button">Disconnect</button>' : '') +
         '</div>' +
-        '<p class="cnote">Each check-in writes one row to the sheet: <b>lecture, date, doctor, student ID, name, status</b> and the time. ' +
+        '<p class="cnote">Each check-in writes one row to the sheet: <b>lecture, date, doctor and Doctor ID, student ID, name, status</b> and the time. ' +
         'Without a connection the app keeps working on the device and sends what is waiting when the link answers again. ' +
         'The sheet keeps one row per student per lecture, so a retry never doubles a record.</p>' +
         semesterBlock(dangerConfirm) +
@@ -1435,6 +1594,17 @@
       toast('Disconnected. The app works on this device only.');
     });
 
+    var swBtn = document.getElementById('switchDoctor');
+    if (swBtn) swBtn.addEventListener('click', function () { switchConfirm = true; renderSettings(); });
+    var swYes = document.getElementById('switchYes');
+    if (swYes) swYes.addEventListener('click', function () {
+      meClear();
+      switchConfirm = false;
+      go({ name: 'signin' });
+    });
+    var swNo = document.getElementById('switchNo');
+    if (swNo) swNo.addEventListener('click', function () { switchConfirm = false; renderSettings(); });
+
     var dlBtn = document.getElementById('downloadAll');
     if (dlBtn) dlBtn.addEventListener('click', downloadEverything);
     var clearBtn = document.getElementById('clearAll');
@@ -1448,6 +1618,135 @@
       renderSettings();
       toast('Ready for a new semester', 'ok');
     });
+  }
+
+  /* ---------------- doctor sign-in screen ----------------
+     One field: the Doctor ID. The sheet answers with the name, and the device
+     keeps the pair. A wrong ID says so; no sheet, an empty Doctors tab or an
+     older Web App falls through to a typed name that is marked as not
+     verified, so the app is never locked out. */
+  function renderSignIn() {
+    var idView = signin.view === 'id';
+    var note = signin.note || (!cloudOn()
+      ? 'Google Sheets is not connected on this device, so a Doctor ID cannot be checked here.'
+      : '');
+    var body = idView
+      ? '<label for="dId">DOCTOR ID</label>' +
+        '<div class="srow">' +
+          '<input id="dId" type="text" autocomplete="off" spellcheck="false" placeholder="Your Doctor ID" value="' + esc(signin.id || '') + '">' +
+          '<button class="sscan" id="dScan" type="button" aria-label="Scan my ID">' + ICON_SCAN + '</button>' +
+        '</div>' +
+        (signin.error ? '<p class="serr">' + esc(signin.error) + '</p>' : '') +
+        '<button class="sgo" id="dGo" type="button"' + (signin.busy ? ' disabled' : '') + '>' +
+          (signin.busy ? 'Checking\u2026' : 'Sign in') + '</button>' +
+        '<button class="slink" id="dManual" type="button">Enter my name manually</button>'
+      : '<label for="dName">YOUR NAME</label>' +
+        '<input id="dName" type="text" autocomplete="off" placeholder="e.g. Dr. Mona Hassan" value="' + esc(signin.name || '') + '">' +
+        (signin.error ? '<p class="serr">' + esc(signin.error) + '</p>' : '') +
+        '<button class="sgo" id="dNameGo" type="button">Continue</button>' +
+        '<button class="slink" id="dBack" type="button">Back to Doctor ID</button>';
+
+    app.innerHTML =
+      '<main class="screen signin">' +
+        '<div class="sbrand">' + uniMarkup('slogo') + '</div>' +
+        '<div class="smain">' +
+          '<h1>' + (idView ? 'Doctor sign-in' : 'Your name') + '</h1>' +
+          '<p class="ssub">' + (idView
+            ? 'Type the Doctor ID from the Doctors tab of your sheet, or scan the code on your card.'
+            : 'No Doctor ID was used, so this device is marked as not verified.') + '</p>' +
+          '<div class="scard">' + body + '</div>' +
+          (note ? '<p class="snote">' + esc(note) + '</p>' : '') +
+          (cloudOn() ? '' : '<button class="sconnect" id="dConnect" type="button">Connect Google Sheets</button>') +
+        '</div>' +
+      '</main>';
+
+    var connectBtn = document.getElementById('dConnect');
+    if (connectBtn) connectBtn.addEventListener('click', function () { go({ name: 'settings' }); });
+
+    if (!idView) {
+      var nameEl = document.getElementById('dName');
+      var nameGo = document.getElementById('dNameGo');
+      nameGo.addEventListener('click', function () {
+        var name = String(nameEl.value || '').trim();
+        if (!name) { signin.error = 'Enter your name'; return renderSignIn(); }
+        meSet({ id: '', name: name, verified: false, at: Date.now() });
+        signin = { view: 'id', busy: false, error: '', note: '', id: '', name: '' };
+        go({ name: 'home' });
+      });
+      nameEl.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); nameGo.click(); } });
+      document.getElementById('dBack').addEventListener('click', function () {
+        signin.view = 'id';
+        signin.error = '';
+        renderSignIn();
+      });
+      setTimeout(function () { nameEl.focus(); }, 60);
+      return;
+    }
+
+    var idEl = document.getElementById('dId');
+    var goBtn = document.getElementById('dGo');
+
+    function submit() {
+      if (signin.busy) return;
+      var id = String(idEl.value || '').trim();
+      signin.id = id;
+      if (!id) { signin.error = 'Enter your Doctor ID'; return renderSignIn(); }
+      signin.busy = true;
+      signin.error = '';
+      signin.note = '';
+      renderSignIn();
+      doctorSignIn(id).then(function (r) {
+        signin.busy = false;
+        if (r.ok) {
+          meSet({ id: r.doctor.id, name: r.doctor.name, verified: true, at: Date.now() });
+          signin = { view: 'id', busy: false, error: '', note: '', id: '', name: '' };
+          go({ name: 'home' });
+          toast('Signed in as ' + r.doctor.name, 'ok');
+          return;
+        }
+        if (r.code === 'NO_DOCTORS' || r.code === 'UNSUPPORTED' || r.code === 'OFFLINE') {
+          signin.view = 'name';
+          signin.error = '';
+          signin.name = '';
+          signin.note = r.code === 'OFFLINE'
+            ? (cloudOn()
+              ? 'The sheet could not be reached, so a Doctor ID cannot be checked. Your name is saved as not verified.'
+              : 'Google Sheets is not connected, so a Doctor ID cannot be checked. Your name is saved as not verified.')
+            : (r.code === 'NO_DOCTORS'
+              ? 'The Doctors tab of the sheet is empty, so a Doctor ID cannot be checked. Your name is saved as not verified.'
+              : 'This Web App has no Doctors tab yet, so a Doctor ID cannot be checked. Your name is saved as not verified.');
+          return renderSignIn();
+        }
+        signin.error = r.code === 'NO_DOCTOR' ? 'Doctor ID not found' : (r.error || 'Could not sign in');
+        renderSignIn();
+      });
+    }
+
+    goBtn.addEventListener('click', submit);
+    idEl.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); submit(); } });
+    document.getElementById('dManual').addEventListener('click', function () {
+      signin.view = 'name';
+      signin.error = '';
+      signin.name = '';
+      renderSignIn();
+    });
+    document.getElementById('dScan').addEventListener('click', function () {
+      openScanner(null, {
+        title: 'Scan my ID',
+        hint: 'Point the camera at the QR code on your card',
+        manualLabel: 'Type the Doctor ID instead',
+        manualTarget: 'dId',
+        pick: doctorIdFromCode,
+        unknownMsg: 'That code does not hold a Doctor ID. Type it instead.',
+        onCode: function (id) {
+          var f = document.getElementById('dId');
+          signin.id = id;
+          if (f) { f.value = id; f.focus(); }
+          toast('Scanned ' + id, 'ok');
+        }
+      });
+    });
+    setTimeout(function () { if (!signin.busy) idEl.focus(); }, 60);
   }
 
   /* ---------------- router ---------------- */
@@ -1494,6 +1793,7 @@
     if (r.name === 'admin') return renderAdmin();
     if (r.name === 'identity') return renderIdentity();
     if (r.name === 'settings') return renderSettings();
+    if (r.name === 'signin') return renderSignIn();
     if (r.name === 'start') { renderHome(); return openStart(); }
     renderHome();
   }
@@ -1552,7 +1852,16 @@
     migrateLegacy();
     try { db.doctor = localStorage.getItem(LS_DOCTOR) || ''; } catch (e) { }
     app.innerHTML = '<main class="screen home"><p style="padding:40px;font:16px system-ui;color:#6B7480">Loading…</p></main>';
-    loadAll().then(function () { go({ name: 'home' }); cloudInit(); }).catch(function (e) {
+    loadAll().then(function () {
+      db.me = meGet();
+      /* A device that already carried a doctor's name keeps working: it becomes
+         a not-verified identity instead of being sent back to the door. */
+      if (!db.me && String(db.doctor || '').trim()) {
+        meSet({ id: '', name: String(db.doctor).trim(), verified: false, at: Date.now() });
+      }
+      go(db.me ? { name: 'home' } : { name: 'signin' });
+      cloudInit();
+    }).catch(function (e) {
       app.innerHTML = '<main class="screen home"><div style="padding:32px;font:15px system-ui;color:#CE0B21">' +
         'Could not read the attendance data.<br><br>' + esc(e.message) + '</div></main>';
     });

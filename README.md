@@ -26,7 +26,7 @@ Switch university: Attendance sheets -> University identity -> tap it. The
 choice is remembered on that device.
 
 Each profile keeps its own records (`att.db.v1.<id>`, `att.imports.v1.<id>`,
-`att.doctor.<id>`), so two universities on one device never see each other's
+`att.doctor.<id>`, `att.me.v1.<id>`), so two universities on one device never see each other's
 lectures, students or imported sheets. A copy that ran before profiles existed
 moves its records into the default profile the first time it loads.
 
@@ -40,18 +40,37 @@ connection. When a new version takes over, the app shows a small
 "New version - tap to update" bar; tapping it reloads. Bump `CACHE` in `sw.js`
 when you replace the files.
 
+## Doctor sign-in
+The first screen on a new device asks for a Doctor ID: the number the doctor
+has in their institution. The app asks the connected sheet's `Doctors` tab for
+that ID and keeps the name it answers with, so the next open goes straight to
+the lectures, online or not.
+
+- The ID is a single field of any length (3, 4, 6 digits, with letters or
+  dashes); it is compared with the `Doctor ID` column without case.
+- The camera button beside the field reads the QR code on the doctor's card and
+  puts the number in the field.
+- An ID that is not in the tab answers "Doctor ID not found".
+- With no `Doctors` rows, no connection, or a Web App built from an older
+  `Code.gs`, the app offers "Enter my name manually" and marks that identity as
+  not verified in Settings.
+- Settings -> Switch doctor removes the ID and the name from the device and
+  opens the sign-in screen again. The lectures and the students stay.
+
 ## Screens
+- Doctor sign-in: the Doctor ID, typed or scanned, once per device.
 - Home: today's lectures and the last sheets.
 - Live: start a lecture, check students in by typing the university ID or by
   scanning the QR code on the student card.
 - Sheets: every lecture recorded on this device, with its attendance sheet.
+- Settings: who is signed in (Switch doctor) and the Google Sheets link.
 - Merge sheets (admin): import the .xlsx or .csv files other doctors send,
   merge them, and export one .xlsx.
 - Sheets export as a real .xlsx file. The spreadsheet reader and writer is
   `xlsx.mini.min.js`, bundled in the folder, so it works offline.
 
 ## Cloud sync (Google Sheets, optional)
-Sheets -> Cloud sync. Paste the Web App URL of the Apps Script in `Code.gs`
+Sheets -> Settings. Paste the Web App URL of the Apps Script in `Code.gs`
 and tap Connect. With no link saved the app behaves exactly as before: local
 only, nothing sent.
 
@@ -60,7 +79,9 @@ With a link saved:
   replaces the students on this device. An empty answer never wipes them, and
   with no connection the stored list keeps working.
 - Every check-in is posted to the sheet straight away: lecture, date, doctor,
-  student ID, name, status and time.
+  Doctor ID, student ID, name, status and time. While the `Doctors` tab has
+  rows, the sheet refuses a check-in whose Doctor ID is not in it, and the app
+  says so instead of retrying it forever.
 - If the sheet cannot be reached, the check-in stays in a queue on the device
   and is retried by itself (on the next open, when the phone comes back
   online, and every 15 s to 5 min until it lands). The Live screen shows how
@@ -68,13 +89,25 @@ With a link saved:
 - The sheet keeps one row per student per lecture, so a retry never doubles a
   record.
 
+The sheet's three tabs (the script creates them, headers included):
+
+    Students    ID | Name | QR code
+    Doctors     Doctor ID | Name
+    Attendance  Timestamp | Lecture | Date | Doctor | Doctor ID | Student ID |
+                Name | Status | Time | Key
+
 Setup, once:
 1. Create a Google Sheet. Extensions -> Apps Script, paste `Code.gs`, save.
 2. Deploy -> New deployment -> Web app. Execute as: Me. Who has access: Anyone.
 3. Copy the Web App URL (ends in `/exec`) and paste it in the app.
+4. Fill the `Doctors` tab: one row per doctor, Doctor ID and Name.
+
+A sheet made by an earlier version keeps its rows: the script adds the
+`Doctor ID` column to the right of `Doctor` the first time it writes, and
+leaves everything already in the sheet where it is.
 
 ## Start a new semester
-Sheets -> Cloud sync -> Start a new semester. It shows what is on the device,
+Sheets -> Settings -> Start a new semester. It shows what is on the device,
 offers "Download everything first" (one .xlsx with three sheets: Lectures,
 Attendance and Students), then asks once more before deleting the lectures, the
 check-ins, the students list and any waiting check-ins on this device. The

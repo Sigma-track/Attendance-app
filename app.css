@@ -999,3 +999,57 @@ body { display: block; background: #fff; }
 /* Any long list must scroll, not squash: these rows are flex items and shrink
    to a few pixels when a sheet has more students than fit on the screen. */
 .sheet .list > li, .sheets .list > li, .admin .list > li, .attendees > li { flex: 0 0 auto; }
+
+
+/* ===== doctor sign-in ===== */
+.screen.signin {
+  height: 100dvh; min-height: 100dvh; background: #fff;
+  display: flex; flex-direction: column; overflow-y: auto;
+  padding: calc(30 * var(--k)) calc(60 * var(--k)) calc(34 * var(--k));
+}
+.screen.signin .sbrand { flex: 0 0 auto; display: flex; justify-content: center; padding-top: calc(20 * var(--k)); }
+.screen.signin .smain { flex: 1 1 auto; display: flex; flex-direction: column; justify-content: center; padding-bottom: calc(40 * var(--k)); }
+.screen.signin .slogo { height: calc(96 * var(--k)); width: auto; display: block; }
+.screen.signin .uniname { font-size: calc(34 * var(--k)); font-weight: 700; color: var(--teal); }
+.screen.signin h1 { margin: 0; font-size: calc(56 * var(--k)); font-weight: 700; letter-spacing: -.01em; color: var(--teal); }
+.screen.signin .ssub { margin: calc(16 * var(--k)) 0 0; font-size: calc(29 * var(--k)); line-height: 1.45; color: var(--muted); }
+.screen.signin .scard { margin-top: calc(40 * var(--k)); display: flex; flex-direction: column; }
+.screen.signin label { display: block; font-size: calc(27 * var(--k)); font-weight: 600; color: var(--label); letter-spacing: calc(1.2 * var(--k)); margin-bottom: calc(12 * var(--k)); }
+.screen.signin input {
+  width: 100%; box-sizing: border-box; height: calc(122 * var(--k)); padding: 0 calc(28 * var(--k));
+  border: calc(3 * var(--k)) solid #E3E8EB; border-radius: calc(30 * var(--k)); background: #fff;
+  font: inherit; font-size: calc(34 * var(--k)); color: var(--ink);
+}
+.screen.signin input:focus { outline: none; border-color: var(--teal); }
+.screen.signin .srow { display: flex; align-items: center; gap: calc(16 * var(--k)); }
+.screen.signin .srow input { flex: 1 1 auto; min-width: 0; }
+.screen.signin .sscan {
+  flex: 0 0 auto; width: calc(122 * var(--k)); height: calc(122 * var(--k)); padding: 0;
+  border: calc(3 * var(--k)) solid #E3E8EB; border-radius: calc(30 * var(--k)); background: #fff;
+  display: flex; align-items: center; justify-content: center; cursor: pointer;
+}
+.screen.signin .sscan svg { width: calc(64 * var(--k)); height: calc(64 * var(--k)); display: block; }
+.screen.signin .serr { margin: calc(20 * var(--k)) 0 0; font-size: calc(29 * var(--k)); font-weight: 600; color: var(--red); }
+.screen.signin .sgo {
+  margin-top: calc(32 * var(--k)); height: calc(130 * var(--k)); border: 0; border-radius: calc(38 * var(--k));
+  background: var(--teal); color: #fff; font: inherit; font-size: calc(38 * var(--k)); font-weight: 600; cursor: pointer;
+}
+.screen.signin .sgo:disabled { opacity: .55; }
+.screen.signin .slink {
+  margin-top: calc(20 * var(--k)); height: calc(108 * var(--k)); border: 0; border-radius: calc(34 * var(--k));
+  background: #F1F3F5; color: var(--ink); font: inherit; font-size: calc(32 * var(--k)); font-weight: 600; cursor: pointer;
+}
+.screen.signin .snote { margin: calc(26 * var(--k)) 0 0; font-size: calc(28 * var(--k)); line-height: 1.5; color: var(--muted); }
+.screen.signin .sconnect {
+  margin-top: calc(24 * var(--k)); padding: 0; border: 0; background: none; cursor: pointer;
+  font: inherit; font-size: calc(29 * var(--k)); font-weight: 600; color: var(--link); text-align: left;
+}
+
+/* the doctor card at the top of Settings */
+.screen.settings .doccard .dacts { display: flex; flex-direction: column; gap: calc(16 * var(--k)); margin-top: calc(26 * var(--k)); }
+.screen.settings .doccard .cbtn { width: 100%; font-size: calc(33 * var(--k)); }
+
+/* the doctor's name on the start form is fixed by the Doctor ID */
+.sheetbox input.locked { background: #F7F8F9; color: var(--muted); }
+.sheetbox .hint { margin: calc(12 * var(--k)) 0 0; font-size: calc(25 * var(--k)); line-height: 1.4; color: var(--muted); }
+.sheetbox .hint[hidden] { display: none; }
