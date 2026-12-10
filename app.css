@@ -960,3 +960,23 @@ body { display: block; background: #fff; }
   border: 0; border-radius: calc(30 * var(--k)); background: #FFF3E0; color: #7A4A00;
   font: inherit; font-size: calc(28 * var(--k)); line-height: 1.4;
 }
+
+/* live list: the students who have not checked in yet */
+.live .attendees .att-div {
+  display: flex; align-items: center; justify-content: space-between; gap: calc(16 * var(--k));
+  margin: calc(30 * var(--k)) calc(8 * var(--k)) calc(-10 * var(--k));
+  padding: 0 calc(20 * var(--k)) 0 0;
+  font-size: calc(26 * var(--k)); font-weight: 600; letter-spacing: calc(1.4 * var(--k)); color: var(--label);
+}
+.live .attendees .att-div .n { color: var(--muted); letter-spacing: 0; font-size: calc(28 * var(--k)); }
+.attendee.quiet { background: #fff; box-shadow: 0 calc(5 * var(--k)) calc(14 * var(--k)) rgba(29,53,87,.05); }
+.attendee.quiet .avatar { background: #EEF1F3; color: #8A939D; }
+.attendee.quiet .tick { background: #F1F3F5; }
+
+/* A long list must scroll, not squash: without this the rows are flex items
+   that shrink to a few pixels when there are more students than fit. */
+.live .attendees > li { flex: 0 0 auto; }
+
+/* The live list now carries every student, so the row rhythm is tighter than
+   the mockup's short attendee list. */
+.live .attendees { gap: calc(20 * var(--k)); }

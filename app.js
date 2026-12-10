@@ -500,6 +500,21 @@
         '<span class="tick">' + ICON_TICK + '</span></li>';
     }).join('') || '<li style="list-style:none;color:#6B7480;font-size:calc(32 * var(--k));padding:calc(10 * var(--k)) 0">No one checked in yet.</li>';
 
+    /* Everyone on the list, not only the ones who already checked in: the
+       doctor sees the name and the ID of the students still missing too. */
+    var seen = {};
+    rows.forEach(function (a) { seen[String(a.field_1).trim()] = 1; });
+    var pending = db.students.filter(function (st) { return !seen[String(st.field_1).trim()]; });
+    var pendingHtml = pending.length
+      ? '<li class="att-div"><span>NOT CHECKED IN YET</span><span class="n">' + pending.length + '</span></li>' +
+        pending.map(function (st) {
+          return '<li class="attendee quiet">' +
+            '<span class="avatar">' + esc(initials(st.Title)) + '</span>' +
+            '<div class="who"><h2>' + esc(st.Title) + '</h2><p>ID ' + esc(st.field_1) + '</p></div>' +
+            '<span class="tick">' + ICON_DASH + '</span></li>';
+        }).join('')
+      : '';
+
     app.innerHTML =
       '<main class="screen live">' +
         '<div class="topbar">' +
@@ -515,7 +530,7 @@
           '<p class="started">' + ICON_CLOCK + ' ' + esc(fmtDateShort(s.field_2)) + ' &middot; ' + esc(fmtHM(s.field_3)) + ' &middot; ' + esc(s.field_1 || '') + '</p>' +
         '</section>' +
         '<div class="att-head"><span class="label">ATTENDEES</span><span class="sort">Newest first</span></div>' +
-        '<ul class="attendees">' + list + '</ul>' +
+        '<ul class="attendees">' + list + pendingHtml + '</ul>' +
         cloudNote() +
         '<div class="checkin">' +
           '<input id="cid" inputmode="numeric" autocomplete="off" placeholder="Student ID">' +
