@@ -126,14 +126,10 @@ body {
   gap: calc(30 * var(--k));
   max-width: calc(790 * var(--k));
 }
-.brandrow .prod { height: calc(90 * var(--k)); width: auto; display: block; flex: 0 0 auto; }
-
-/* the university sits above the date, on the same left edge as the title */
-.hero-body .unibrand { display: flex; align-items: center; margin: 0 0 calc(26 * var(--k)); }
-.unilogo { height: calc(120 * var(--k)); width: auto; display: block; }
+.brand { height: calc(96 * var(--k)); width: auto; display: block; flex: 0 0 auto; }
 .uniname {
-  font-size: calc(34 * var(--k)); line-height: 1.2; font-weight: 600;
-  color: var(--teal); letter-spacing: -.01em;
+  font-size: calc(36 * var(--k)); line-height: 1.2; font-weight: 600;
+  color: var(--teal); letter-spacing: -.01em; text-align: right; max-width: calc(560 * var(--k));
 }
 .brand-text {
   font-size: calc(52 * var(--k));
@@ -831,7 +827,7 @@ body { display: block; background: #fff; }
 .home .hero { position: relative; left: auto; top: 0; width: 100%; height: calc(875 * var(--k)); overflow: hidden; }
 .home .cover { left: 0; top: 0; width: calc(250 * var(--k)); height: calc(773 * var(--k)); }
 .home .brandrow { left: auto; right: calc(51 * var(--k)); top: calc(67 * var(--k)); max-width: calc(730 * var(--k)); }
-.home .brandrow .prod { height: calc(90 * var(--k)); }
+.home .brand { height: calc(96 * var(--k)); }
 .home .hero-body { left: calc(295 * var(--k)); top: calc(181 * var(--k)); width: calc(725 * var(--k)); }
 .home .counter { left: calc(295 * var(--k)); top: calc(599 * var(--k)); }
 .home .bar { left: calc(295 * var(--k)); top: calc(676 * var(--k)); width: calc(725 * var(--k)); }
@@ -885,9 +881,10 @@ body { display: block; background: #fff; }
 
 /* product signature under the home content */
 .product-foot {
-  display: flex; align-items: center; justify-content: center;
-  gap: calc(22 * var(--k)); margin: calc(56 * var(--k)) calc(60 * var(--k)) calc(18 * var(--k));
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: calc(24 * var(--k)); margin: calc(56 * var(--k)) calc(60 * var(--k)) calc(18 * var(--k));
 }
+.product-foot .prod-foot { height: calc(104 * var(--k)); width: auto; display: block; }
 .product-foot .pow { font-size: calc(27 * var(--k)); color: var(--label); letter-spacing: .01em; }
 .product-foot .pow b { font-weight: 600; color: var(--muted); }
 
