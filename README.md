@@ -44,11 +44,13 @@ when you replace the files.
 - Live: start a lecture, check students in by typing the university ID or by
   scanning the QR code on the student card.
 - Sheets: every lecture recorded on this device, with its attendance sheet.
-- Merge sheets (admin): import the CSV files other doctors send, merge them,
-  and export one CSV.
+- Merge sheets (admin): import the .xlsx or .csv files other doctors send,
+  merge them, and export one .xlsx.
+- Sheets export as a real .xlsx file. The spreadsheet reader and writer is
+  `xlsx.mini.min.js`, bundled in the folder, so it works offline.
 
 ## Student list
-The students CSV the admin screen imports has three columns:
+The students file the admin screen imports (.xlsx or .csv) has three columns:
 
     ID,Name,QR code
     20210105,Hana Mostafa Kamal,ST-9F3A-2021

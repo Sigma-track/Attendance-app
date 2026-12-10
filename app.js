@@ -666,9 +666,9 @@
         '</section>' +
         '<ul class="list">' +
           '<li><button class="rowcard" id="impStudents" type="button"><span class="chip">' + ICON_UP + '</span>' +
-            '<div class="txt"><h2>Students list</h2><p>' + students.length + ' students &middot; CSV: ID, Name, QR code</p></div></button></li>' +
+            '<div class="txt"><h2>Students list</h2><p>' + students.length + ' students &middot; .xlsx or .csv: ID, Name, QR code</p></div></button></li>' +
           '<li><button class="rowcard" id="impSheets" type="button"><span class="chip">' + ICON_UP + '</span>' +
-            '<div class="txt"><h2>Doctor sheets</h2><p>Import the CSV files they send you</p></div></button></li>' +
+            '<div class="txt"><h2>Doctor sheets</h2><p>Import the .xlsx or .csv files they send you</p></div></button></li>' +
           cards +
         '</ul>' +
         '<button class="export" id="expMerged" type="button">Export merged (xlsx)</button>' +
