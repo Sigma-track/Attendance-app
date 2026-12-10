@@ -1,9 +1,36 @@
-# Attendance Sheet (offline)
+# SigmaTrack (offline)
 
 A web app for lecture attendance. Everything stays on the device:
 the doctor's name, the lectures, the student list, the check-ins and the
 imported doctor sheets are stored in the browser (localStorage). Nothing is
 sent anywhere and there is no network code in these files.
+
+## Identity
+`brand.config.js` is the one file that says who the app is.
+
+- `profiles`: one entry per university.
+  - `name` and `short` (the short one goes in the browser tab title).
+  - `logo`: a picture in this folder, shown in the home header. Leave `''` to
+    show the short name as text instead.
+  - `cover`: the shape down the left edge of the home screen. Leave `''` for
+    none.
+- `active`: the profile the app opens with. `bue` is the default.
+- `product`: the product identity in one place: `name`, `logo` (the
+  transparent artwork, for the light header) and `show`. `show: false` takes
+  the name and the logo out of the app.
+- `colors`: `ink` (buttons, bars, the home shape), `blue` (headings and
+  links), `sky`, `highlight`, `ok`, `danger`.
+
+Switch university: Attendance sheets -> University identity -> tap it. The
+choice is remembered on that device.
+
+Each profile keeps its own records (`att.db.v1.<id>`, `att.imports.v1.<id>`,
+`att.doctor.<id>`), so two universities on one device never see each other's
+lectures, students or imported sheets. A copy that ran before profiles existed
+moves its records into the default profile the first time it loads.
+
+`manifest.json` also carries the app name and theme colour for the installed
+app.
 
 ## Screens
 - Home: today's lectures and the last sheets.
@@ -17,15 +44,17 @@ sent anywhere and there is no network code in these files.
 The students CSV the admin screen imports has three columns:
 
     ID,Name,QR code
-    20210105,Hana Mostafa Kamal,BUE-9F3A-2021
+    20210105,Hana Mostafa Kamal,ST-9F3A-2021
 
 The QR column is optional. When a card's QR holds the university ID, the scan
 matches on that. When it holds some other code, the code goes in this column
 and the scan matches on it instead.
 
 ## Files
-`index.html`, `app.css`, `app.js`, `jsQR.js` (the QR decoder, bundled locally),
-`manifest.json`, `sw.js`, icons, font, logo.
+`index.html`, `app.css`, `app.js`, `brand.config.js`, `jsQR.js` (the QR
+decoder, bundled locally), `manifest.json`, `sw.js`, icons, font,
+`bue-logo.png` and `mark.svg` (the BUE profile), `sigmatrack-logo.png` (the
+product logo).
 All paths are relative, so the folder can be served from any subpath.
 
 ## Publish (GitHub Pages)
