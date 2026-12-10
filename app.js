@@ -5,6 +5,67 @@
 (function () {
   'use strict';
 
+  /* ---------------- identity ----------------
+     brand.config.js holds one profile per university (name + logo) plus the
+     product identity. The active profile decides what the header shows AND
+     which records the app reads, so two universities on one device never mix
+     their lectures, students or imported sheets. */
+  var BRAND = window.BRAND || {};
+  var C = {
+    ink: '#1F4E5F', blue: '#1F3A93', sky: '#04A6D5', highlight: '#EA222C',
+    ok: '#2E7D32', danger: '#CE0B21', text: '#1B1B1B', muted: '#6B7480', label: '#9AA3AE'
+  };
+  (function () {
+    var c = BRAND.colors || {};
+    for (var k in c) if (Object.prototype.hasOwnProperty.call(c, k) && c[k]) C[k] = c[k];
+  })();
+
+  var PROFILES = BRAND.profiles || {};
+  var PROFILE_ORDER = Object.keys(PROFILES);
+  var PRODUCT = BRAND.product || {};
+  var FALLBACK_PROFILE = {
+    name: 'The British University in Egypt', short: 'BUE', logo: 'bue-logo.png', cover: 'mark.svg'
+  };
+  var DEFAULT_PROFILE = (BRAND.active && PROFILES[BRAND.active])
+    ? BRAND.active : (PROFILE_ORDER[0] || 'default');
+
+  function savedProfileId() {
+    try { return localStorage.getItem('att.profile') || ''; } catch (e) { return ''; }
+  }
+  var PROFILE_ID = savedProfileId();
+  if (!PROFILES[PROFILE_ID]) PROFILE_ID = DEFAULT_PROFILE;
+  var PROFILE = PROFILES[PROFILE_ID] || FALLBACK_PROFILE;
+  var PROFILE_NAME = PROFILE.name || 'Attendance';
+  var PROFILE_SHORT = PROFILE.short || PROFILE_NAME;
+
+  function applyTheme() {
+    var r = document.documentElement.style;
+    r.setProperty('--teal', C.ink);
+    r.setProperty('--link', C.blue);
+    r.setProperty('--red', C.danger);
+    r.setProperty('--sky', C.sky);
+    r.setProperty('--green', C.ok);
+    r.setProperty('--ink', C.text);
+    r.setProperty('--muted', C.muted);
+    r.setProperty('--label', C.label);
+    document.title = 'Attendance Sheet' + (PROFILE.short ? ' \u00b7 ' + PROFILE.short : '');
+  }
+
+  /* The university in the header: its logo, or its name as text when the
+     profile has no logo file. */
+  function uniMarkup(cls) {
+    if (PROFILE.logo) {
+      return '<img class="' + cls + '" src="' + esc(PROFILE.logo) + '" alt="' + esc(PROFILE_NAME) + '">';
+    }
+    return '<span class="' + cls + ' brand-text">' + esc(PROFILE_SHORT) + '</span>';
+  }
+
+  /* The product mark, only when the config switches it on. */
+  function productMarkup(cls) {
+    if (!PRODUCT.show || !PRODUCT.logo) return '';
+    return '<img class="' + cls + '" src="' + esc(PRODUCT.logo) + '" alt="' + esc(PRODUCT.name || '') + '">';
+  }
+
   var db = { sessions: [], students: [], attendance: [], doctor: '', ready: false };
   var route = { name: 'home' };
   var app = document.getElementById('app');
@@ -64,8 +125,21 @@
      Everything lives on this device. The app answers one internal contract,
      flow('read' | 'create' | 'update', payload), so another store could be
      dropped in later; this build has no other store and no network code. */
-  var LS_DB = 'att.db.v1';
-  var LS_IMPORTS = 'att.imports.v1';
+  var LS_DB = 'att.db.v1.' + PROFILE_ID;
+  var LS_IMPORTS = 'att.imports.v1.' + PROFILE_ID;
+  var LS_DOCTOR = 'att.doctor.' + PROFILE_ID;
+
+  /* A copy that ran before profiles existed keeps its records: the old
+     unkeyed store becomes the default university's store, once. */
+  function migrateLegacy() {
+    if (PROFILE_ID !== DEFAULT_PROFILE) return;
+    [['att.db.v1', LS_DB], ['att.imports.v1', LS_IMPORTS], ['att.doctor', LS_DOCTOR]].forEach(function (p) {
+      try {
+        var old = localStorage.getItem(p[0]);
+        if (old !== null && localStorage.getItem(p[1]) === null) localStorage.setItem(p[1], old);
+      } catch (e) { }
+    });
+  }
 
   function lsGet(key, def) {
     try { var raw = localStorage.getItem(key); return raw ? JSON.parse(raw) : def; } catch (e) { return def; }
@@ -128,14 +202,14 @@
   function isEnded(s) { return !!(s.field_4 && String(s.field_4).trim()); }
 
   /* ---------------- icons ---------------- */
-  var ICON_DOC = '<svg viewBox="0 0 30 38" aria-hidden="true"><rect x="1.4" y="1.4" width="27.2" height="35.2" rx="4.6" fill="none" stroke="#1F4E5F" stroke-width="2.8"/><path d="M8 12.5h14M8 19h14M8 25.5h9" stroke="#1F4E5F" stroke-width="2.8" stroke-linecap="round"/></svg>';
-  var ICON_BACK = '<svg viewBox="0 0 34 34" aria-hidden="true"><path d="M23 1.5 6.5 17 23 32.5" fill="none" stroke="#1B1B1B" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
-  var ICON_CHEV = '<svg class="chev" viewBox="0 0 34 34" aria-hidden="true"><path d="M11 3 24 17 11 31" fill="none" stroke="#9AA3AE" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/></svg>';
-  var ICON_TICK = '<svg viewBox="0 0 45 45" aria-hidden="true"><path d="M11 23.5 19 31.5 34 15" fill="none" stroke="#2E7D32" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
-  var ICON_DASH = '<svg viewBox="0 0 45 45" aria-hidden="true"><path d="M14 22.5h17" fill="none" stroke="#9AA3AE" stroke-width="3.4" stroke-linecap="round"/></svg>';
+  var ICON_DOC = '<svg viewBox="0 0 30 38" aria-hidden="true"><rect x="1.4" y="1.4" width="27.2" height="35.2" rx="4.6" fill="none" stroke="' + C.ink + '" stroke-width="2.8"/><path d="M8 12.5h14M8 19h14M8 25.5h9" stroke="' + C.ink + '" stroke-width="2.8" stroke-linecap="round"/></svg>';
+  var ICON_BACK = '<svg viewBox="0 0 34 34" aria-hidden="true"><path d="M23 1.5 6.5 17 23 32.5" fill="none" stroke="' + C.text + '" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  var ICON_CHEV = '<svg class="chev" viewBox="0 0 34 34" aria-hidden="true"><path d="M11 3 24 17 11 31" fill="none" stroke="' + C.label + '" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  var ICON_TICK = '<svg viewBox="0 0 45 45" aria-hidden="true"><path d="M11 23.5 19 31.5 34 15" fill="none" stroke="' + C.ok + '" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  var ICON_DASH = '<svg viewBox="0 0 45 45" aria-hidden="true"><path d="M14 22.5h17" fill="none" stroke="' + C.label + '" stroke-width="3.4" stroke-linecap="round"/></svg>';
   var ICON_CLOSE = '<svg viewBox="0 0 40 40" aria-hidden="true"><path d="M11 11l18 18M29 11L11 29" fill="none" stroke="#fff" stroke-width="3.6" stroke-linecap="round"/></svg>';
-  var ICON_CLOCK = '<svg viewBox="0 0 26 26" aria-hidden="true"><circle cx="13" cy="13" r="11.2" fill="none" stroke="#9AA3AE" stroke-width="2.1"/><path d="M13 6.6v6.9l4.3 2.6" fill="none" stroke="#9AA3AE" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/></svg>';
-  var ICON_SCAN = '<svg viewBox="0 0 46 46" aria-hidden="true"><g fill="none" stroke="#1F4E5F" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 15V9.5A6 6 0 0 1 9.5 3.5H15"/><path d="M31 3.5h5.5a6 6 0 0 1 6 6V15"/><path d="M42.5 31v5.5a6 6 0 0 1-6 6H31"/><path d="M15 42.5H9.5a6 6 0 0 1-6-6V31"/></g><rect x="16.5" y="16.5" width="13" height="13" rx="3.4" fill="#1F4E5F"/></svg>';
+  var ICON_CLOCK = '<svg viewBox="0 0 26 26" aria-hidden="true"><circle cx="13" cy="13" r="11.2" fill="none" stroke="' + C.label + '" stroke-width="2.1"/><path d="M13 6.6v6.9l4.3 2.6" fill="none" stroke="' + C.label + '" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  var ICON_SCAN = '<svg viewBox="0 0 46 46" aria-hidden="true"><g fill="none" stroke="' + C.ink + '" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 15V9.5A6 6 0 0 1 9.5 3.5H15"/><path d="M31 3.5h5.5a6 6 0 0 1 6 6V15"/><path d="M42.5 31v5.5a6 6 0 0 1-6 6H31"/><path d="M15 42.5H9.5a6 6 0 0 1-6-6V31"/></g><rect x="16.5" y="16.5" width="13" height="13" rx="3.4" fill="' + C.ink + '"/></svg>';
 
   /* ---------------- views ---------------- */
   function renderHome() {
@@ -170,8 +244,11 @@
     app.innerHTML =
       '<main class="screen home">' +
         '<section class="hero">' +
-          '<img class="cover" src="mark.svg" alt="">' +
-          '<img class="bue" src="bue-logo.png" alt="The British University in Egypt">' +
+          (PROFILE.cover ? '<img class="cover" src="' + esc(PROFILE.cover) + '" alt="">' : '') +
+          '<div class="brandrow">' + productMarkup('prod') +
+            '<div class="unirow"><span class="uniname">' + esc(PROFILE_NAME) + '</span>' +
+            uniMarkup('brand') + '</div>' +
+          '</div>' +
           '<div class="hero-body">' +
             '<p class="eyebrow">' + fmtDateLong() + '</p>' +
             '<h1 class="title">Attendance</h1>' +
@@ -188,6 +265,8 @@
         '<div class="section-head"><span class="accent"></span><span class="label">TODAY&rsquo;S LECTURES</span>' +
           '<a class="viewall" data-nav="sheets" href="#">View all</a></div>' +
         '<ul class="lectures">' + cards + empty + '</ul>' +
+        (PRODUCT.show ? '<div class="product-foot"><span class="pow">Powered by <b>' +
+          esc(PRODUCT.name || '') + '</b></span></div>' : '') +
       '</main>';
   }
 
@@ -225,7 +304,7 @@
           '<button type="button" class="scan" id="cscan" aria-label="Scan ID card">' + ICON_SCAN + '</button>' +
         '</div>' +
         '<button class="end" id="endBtn" type="button">' +
-          '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l14 14M19 5L5 19" fill="none" stroke="#CE0B21" stroke-width="3" stroke-linecap="round"/></svg>' +
+          '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l14 14M19 5L5 19" fill="none" stroke="' + C.danger + '" stroke-width="3" stroke-linecap="round"/></svg>' +
           'End Lecture</button>' +
       '</main>';
 
@@ -306,6 +385,8 @@
     }).join('') || '<li style="list-style:none;color:#6B7480;font-size:calc(32 * var(--k))">No lectures recorded yet.</li>';
     cards += '<li><a class="rowcard" data-nav="admin" href="#"><span class="chip">' + ICON_UP + '</span>' +
       '<div class="txt"><h2>Merge sheets</h2><p>Import the files other doctors send you</p></div>' + ICON_CHEV + '</a></li>';
+    cards += '<li><a class="rowcard" data-nav="identity" href="#"><span class="chip">' + ICON_DOC + '</span>' +
+      '<div class="txt"><h2>University identity</h2><p>' + esc(PROFILE_NAME) + ' \u00b7 switch or add</p></div>' + ICON_CHEV + '</a></li>';
 
     app.innerHTML =
       '<main class="screen sheets">' +
@@ -409,7 +490,7 @@
     };
     flow('create', { list: 'Sessions', fields: body }).then(function (created) {
       db.doctor = doctor;
-      try { localStorage.setItem('att.doctor', doctor); } catch (err) { }
+      try { localStorage.setItem(LS_DOCTOR, doctor); } catch (err) { }
       var s = { Id: created.Id, Title: body.Title, field_1: lecture, field_2: body.field_2, field_3: body.field_3, field_4: '', DoctorName: doctor };
       db.sessions.unshift(s);
       modal.hidden = true;
@@ -422,7 +503,7 @@
   });
 
   /* ---------------- admin: import and merge ---------------- */
-  var ICON_UP = '<svg viewBox="0 0 30 38" aria-hidden="true"><path d="M15 27V8M15 8l-7 7M15 8l7 7" fill="none" stroke="#1F4E5F" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/><path d="M4 25v7h22v-7" fill="none" stroke="#1F4E5F" stroke-width="2.8" stroke-linecap="round"/></svg>';
+  var ICON_UP = '<svg viewBox="0 0 30 38" aria-hidden="true"><path d="M15 27V8M15 8l-7 7M15 8l7 7" fill="none" stroke="' + C.ink + '" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/><path d="M4 25v7h22v-7" fill="none" stroke="' + C.ink + '" stroke-width="2.8" stroke-linecap="round"/></svg>';
 
   function parseCsv(text) {
     var rows = [], row = [], cur = '', q = false;
@@ -820,12 +901,48 @@
   }
 
   /* ---------------- router ---------------- */
+  /* One profile per university: which one this device is showing. */
+  function renderIdentity() {
+    var rows = PROFILE_ORDER.map(function (id) {
+      var p = PROFILES[id] || {};
+      var on = id === PROFILE_ID;
+      var lead = p.logo
+        ? '<span class="idlogo"><img src="' + esc(p.logo) + '" alt=""></span>'
+        : '<span class="chip">' + esc((p.short || p.name || '?').slice(0, 2).toUpperCase()) + '</span>';
+      return '<li><button class="rowcard" data-pick="' + esc(id) + '" type="button">' + lead +
+        '<div class="txt"><h2>' + esc(p.name || id) + '</h2>' +
+        '<p>' + (on ? 'Showing now' : 'Tap to switch') + '</p></div>' +
+        (on ? '<span class="tick">' + ICON_TICK + '</span>' : ICON_CHEV) + '</button></li>';
+    }).join('');
+
+    app.innerHTML =
+      '<main class="screen sheets identity">' +
+        '<div class="topbar">' +
+          '<a class="back" data-nav="sheets" href="#" aria-label="Back">' + ICON_BACK + '</a>' +
+          '<div class="head-text"><h1>University identity</h1><p>Name and logo per university</p></div>' +
+        '</div>' +
+        '<ul class="list">' + rows + '</ul>' +
+        '<p class="idnote">Each university keeps its own lectures, students and imported sheets on this device. Switching shows that university\u2019s records only.</p>' +
+        '<p class="idnote">To add a university, add a profile with its name and logo file in <b>brand.config.js</b>.</p>' +
+      '</main>';
+
+    [].forEach.call(app.querySelectorAll('[data-pick]'), function (b) {
+      b.addEventListener('click', function () {
+        var id = b.getAttribute('data-pick');
+        if (id === PROFILE_ID) { go({ name: 'sheets' }); return; }
+        try { localStorage.setItem('att.profile', id); } catch (e) { }
+        window.location.reload();
+      });
+    });
+  }
+
   function go(r) {
     route = r;
     if (r.name === 'live') { var s = sessionById(r.id); if (s) return renderLive(s); }
     if (r.name === 'sheet') { var s2 = sessionById(r.id); if (s2) return renderSheet(s2); }
     if (r.name === 'sheets') return renderSheets();
     if (r.name === 'admin') return renderAdmin();
+    if (r.name === 'identity') return renderIdentity();
     if (r.name === 'start') { renderHome(); return openStart(); }
     renderHome();
   }
@@ -840,7 +957,9 @@
   });
 
   function boot() {
-    try { db.doctor = localStorage.getItem('att.doctor') || ''; } catch (e) { }
+    applyTheme();
+    migrateLegacy();
+    try { db.doctor = localStorage.getItem(LS_DOCTOR) || ''; } catch (e) { }
     app.innerHTML = '<main class="screen home"><p style="padding:40px;font:16px system-ui;color:#6B7480">Loading…</p></main>';
     loadAll().then(function () { go({ name: 'home' }); }).catch(function (e) {
       app.innerHTML = '<main class="screen home"><div style="padding:32px;font:15px system-ui;color:#CE0B21">' +
