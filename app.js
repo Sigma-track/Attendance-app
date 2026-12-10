@@ -38,6 +38,13 @@
   var PROFILE_NAME = PROFILE.name || 'Attendance';
   var PROFILE_SHORT = PROFILE.short || PROFILE_NAME;
 
+  /* The layout is sized from the real client width, not 100vw, so a visible
+     scrollbar can never make the app wider than the screen. */
+  function fitWidth() {
+    var w = Math.min(document.documentElement.clientWidth || window.innerWidth || 390, 430);
+    document.documentElement.style.setProperty('--w', w + 'px');
+  }
+
   function applyTheme() {
     var r = document.documentElement.style;
     r.setProperty('--teal', C.ink);
@@ -426,30 +433,78 @@
           '<p class="started">' + ICON_CLOCK + ' ' + esc(s.DoctorName || 'Attendance Sheet') + ' &middot; ' + esc(fmtDateShort(s.field_2)) + '</p>' +
         '</section>' +
         '<ul class="list">' + rows + '</ul>' +
-        '<button class="export" id="exportBtn" type="button">Export sheet (CSV)</button>' +
+        '<button class="export" id="exportBtn" type="button">Export sheet (xlsx)</button>' +
       '</main>';
 
-    document.getElementById('exportBtn').addEventListener('click', function () { exportCsv(s); });
+    document.getElementById('exportBtn').addEventListener('click', function () { exportSheet(s); });
   }
 
-  function exportCsv(s) {
+  /* ---------------- xlsx ----------------
+     SheetJS (xlsx.mini.min.js) is bundled in this folder, so writing and
+     reading spreadsheets works with no network at all. */
+  function xlsxReady() { return typeof XLSX !== 'undefined' && XLSX && XLSX.utils; }
+
+  function sheetNameFor(v) {
+    return String(v || 'Sheet1').replace(/[\\\/\?\*\[\]:]/g, ' ').slice(0, 31) || 'Sheet1';
+  }
+
+  function downloadXlsx(rows, name, fileName) {
+    var wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(rows), sheetNameFor(name));
+    var out = XLSX.write(wb, { bookType: 'xlsx', type: 'array' });
+    var blob = new Blob([out], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = fileName;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function () { URL.revokeObjectURL(a.href); }, 2000);
+  }
+
+  /* One reader for both formats: an .xlsx is turned into CSV text so the two
+     parsers below keep working on one shape. */
+  function readSpreadsheet(file, cb) {
+    var name = String(file.name || '').toLowerCase();
+    var isXlsx = /\.(xlsx|xlsm)$/.test(name);
+    var isCsv = /\.(csv|txt)$/.test(name);
+    if (!isXlsx && !isCsv) { cb('type'); return; }
+    if (isXlsx && !xlsxReady()) { cb('nolib'); return; }
+    var reader = new FileReader();
+    reader.onerror = function () { cb('read'); };
+    reader.onload = function () {
+      if (!isXlsx) { cb(null, String(reader.result || '')); return; }
+      try {
+        var wb = XLSX.read(new Uint8Array(reader.result), { type: 'array' });
+        var ws = wb.Sheets[wb.SheetNames[0]];
+        var rows = XLSX.utils.sheet_to_json(ws, { header: 1, raw: false, defval: '' });
+        cb(null, rows.map(function (r) {
+          return r.map(function (c) { return csvCell(c); }).join(',');
+        }).join('\r\n'));
+      } catch (e) { cb('parse'); }
+    };
+    if (isXlsx) reader.readAsArrayBuffer(file); else reader.readAsText(file);
+  }
+
+  var IMPORT_ERRORS = {
+    type: 'That file is not a spreadsheet. Use .xlsx or .csv.',
+    nolib: 'The spreadsheet reader is missing from this copy. Use .csv instead.',
+    parse: 'That file could not be read. Try saving it again as .xlsx or .csv.',
+    read: 'That file could not be opened.'
+  };
+
+  function exportSheet(s) {
     var att = attendanceFor(s.Id);
     var byId = {};
     att.forEach(function (a) { byId[String(a.field_1).trim()] = a; });
-    var meta = '#meta lecture=' + String(s.field_1 || '').replace(/;/g, ',') +
-      ';date=' + (s.field_2 || '') + ';doctor=' + String(s.DoctorName || '').replace(/;/g, ',') +
-      ';session=' + (s.Title || '');
-    var lines = [meta, 'ID,Name,Time,Status'];
+    var rows = [['Lecture', 'Date', 'Doctor', 'Session', 'ID', 'Name', 'Status', 'Time']];
     db.students.forEach(function (st) {
       var a = byId[String(st.field_1).trim()];
-      lines.push([st.field_1, '"' + String(st.Title).replace(/"/g, '""') + '"', a ? a.field_3 : '', a ? 'Present' : 'Absent'].join(','));
+      rows.push([
+        String(s.field_1 || ''), String(s.field_2 || ''), String(s.DoctorName || ''), String(s.Title || ''),
+        String(st.field_1), String(st.Title), a ? 'Present' : 'Absent', a ? String(a.field_3 || '') : ''
+      ]);
     });
-    var blob = new Blob([lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
-    var a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
-    a.download = String(s.field_1 || 'sheet').replace(/[^a-z0-9]+/gi, '-') + '_' + (s.field_2 || '') + '_' + (s.Title || '') + '.csv';
-    document.body.appendChild(a); a.click(); a.remove();
-    setTimeout(function () { URL.revokeObjectURL(a.href); }, 2000);
+    var file = String(s.field_1 || 'sheet').replace(/[^a-z0-9]+/gi, '-') + '_' + (s.field_2 || '') + '_' + (s.Title || '') + '.xlsx';
+    downloadXlsx(rows, s.field_1 || 'Attendance', file);
     toast('Sheet exported', 'ok');
   }
 
@@ -532,13 +587,38 @@
       });
       rows = rows.slice(1);
     }
-    if (rows.length && /^id$/i.test(String(rows[0][0] || '').trim())) rows = rows.slice(1);
+    /* Column order is read from the header when there is one, so a file
+       exported from this app (Lecture, Date, Doctor, Session, ID, Name,
+       Status, Time) and a doctor's simple ID, Name, Time, Status both work. */
+    var col = { id: 0, name: 1, time: 2, status: 3 };
+    var head = rows.length ? rows[0].map(function (c) { return String(c).trim().toLowerCase(); }) : [];
+    var idx = {};
+    head.forEach(function (h, i) {
+      if (h === 'id' || h === 'university id') idx.id = i;
+      else if (h === 'name' || h === 'student' || h === 'student name') idx.name = i;
+      else if (h === 'status') idx.status = i;
+      else if (h === 'time') idx.time = i;
+      else if (h === 'lecture') idx.lecture = i;
+      else if (h === 'date') idx.date = i;
+      else if (h === 'doctor') idx.doctor = i;
+      else if (h === 'session') idx.session = i;
+    });
+    if (idx.id != null) {
+      col = { id: idx.id, name: idx.name, time: idx.time, status: idx.status };
+      rows = rows.slice(1);
+      var first = rows[0] || [];
+      if (idx.lecture != null && String(first[idx.lecture] || '').trim()) meta.lecture = String(first[idx.lecture]).trim();
+      if (idx.date != null && String(first[idx.date] || '').trim()) meta.date = String(first[idx.date]).trim();
+      if (idx.doctor != null && String(first[idx.doctor] || '').trim()) meta.doctor = String(first[idx.doctor]).trim();
+      if (idx.session != null && String(first[idx.session] || '').trim()) meta.session = String(first[idx.session]).trim();
+    }
+    function cell(r, i) { return i == null ? '' : String(r[i] == null ? '' : r[i]).trim(); }
     var items = rows.map(function (r) {
       return {
-        id: String(r[0] || '').trim(),
-        name: String(r[1] || '').trim(),
-        time: String(r[2] || '').trim(),
-        status: String(r[3] || '').trim() || 'Present'
+        id: cell(r, col.id),
+        name: cell(r, col.name),
+        time: cell(r, col.time),
+        status: cell(r, col.status) || 'Present'
       };
     }).filter(function (r) { return r.id; });
     return { lecture: meta.lecture, date: meta.date, doctor: meta.doctor, session: meta.session, items: items };
@@ -591,9 +671,9 @@
             '<div class="txt"><h2>Doctor sheets</h2><p>Import the CSV files they send you</p></div></button></li>' +
           cards +
         '</ul>' +
-        '<button class="export" id="expMerged" type="button">Export merged CSV</button>' +
-        '<input id="fileStudents" type="file" accept=".csv,text/csv" hidden>' +
-        '<input id="fileSheets" type="file" accept=".csv,text/csv" multiple hidden>' +
+        '<button class="export" id="expMerged" type="button">Export merged (xlsx)</button>' +
+        '<input id="fileStudents" type="file" accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden>' +
+        '<input id="fileSheets" type="file" accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" multiple hidden>' +
       '</main>';
 
     document.getElementById('impStudents').addEventListener('click', function () { document.getElementById('fileStudents').click(); });
@@ -602,51 +682,57 @@
     document.getElementById('fileStudents').addEventListener('change', function (e) {
       var f = e.target.files && e.target.files[0];
       if (!f) return;
-      var reader = new FileReader();
-      reader.onload = function () {
-        var list = importStudentsText(String(reader.result || ''));
+      readSpreadsheet(f, function (err, text) {
+        if (err) { e.target.value = ''; return toast(IMPORT_ERRORS[err] || IMPORT_ERRORS.parse, 'err'); }
+        var list = importStudentsText(text);
+        if (!list.length) { e.target.value = ''; return toast('No students found in that file', 'err'); }
         var d = lsGet(LS_DB, { sessions: [], students: [], attendance: [] });
         d.students = list;
         lsSet(LS_DB, d);
         loadAll().then(function () { renderAdmin(); toast(list.length + ' students imported', 'ok'); });
-      };
-      reader.readAsText(f);
+        e.target.value = '';
+      });
     });
 
     document.getElementById('fileSheets').addEventListener('change', function (e) {
       var files = [].slice.call(e.target.files || []);
       if (!files.length) return;
-      var done = 0, added = 0;
+      var done = 0, added = 0, failed = 0;
       var store = lsGet(LS_IMPORTS, []);
       files.forEach(function (f) {
-        var reader = new FileReader();
-        reader.onload = function () {
-          var rec = importSheetText(String(reader.result || ''), f.name.replace(/\.csv$/i, ''));
-          var dup = store.some(function (s) {
-            return s.lecture === rec.lecture && s.date === rec.date && s.doctor === rec.doctor && s.session === rec.session;
-          });
-          if (!dup && rec.items.length) { store.push(rec); added++; }
+        readSpreadsheet(f, function (err, text) {
+          if (!err) {
+            var rec = importSheetText(text, f.name.replace(/\.(csv|xlsx|xlsm|txt)$/i, ''));
+            var dup = store.some(function (s) {
+              return s.lecture === rec.lecture && s.date === rec.date && s.doctor === rec.doctor && s.session === rec.session;
+            });
+            if (!dup && rec.items.length) { store.push(rec); added++; } else if (!rec.items.length) { failed++; }
+          } else { failed++; }
           done++;
           if (done === files.length) {
             lsSet(LS_IMPORTS, store);
             renderAdmin();
-            toast(added + ' sheet' + (added === 1 ? '' : 's') + ' imported', 'ok');
+            e.target.value = '';
+            if (added) toast(added + ' sheet' + (added === 1 ? '' : 's') + ' imported', 'ok');
+            else if (failed) toast(IMPORT_ERRORS[err] || 'Nothing imported: check the file columns', 'err');
+            else toast('Those sheets are already imported', 'err');
           }
-        };
-        reader.readAsText(f);
+        });
       });
     });
 
     document.getElementById('expMerged').addEventListener('click', function () {
       var store = lsGet(LS_IMPORTS, []);
       if (!store.length) return toast('Import a sheet first', 'err');
-      var lines = ['Lecture,Date,Doctor,Session,ID,Name,Status,Time'];
+      var rows = [['Lecture', 'Date', 'Doctor', 'Session', 'ID', 'Name', 'Status', 'Time']];
       store.forEach(function (s) {
         s.items.forEach(function (i) {
-          lines.push([csvCell(s.lecture), csvCell(s.date), csvCell(s.doctor), csvCell(s.session), csvCell(i.id), csvCell(i.name), csvCell(i.status), csvCell(i.time)].join(','));
+          rows.push([String(s.lecture || ''), String(s.date || ''), String(s.doctor || ''), String(s.session || ''),
+            String(i.id || ''), String(i.name || ''), String(i.status || ''), String(i.time || '')]);
         });
       });
-      downloadCsv(lines, 'attendance-merged.csv');
+      downloadXlsx(rows, 'Merged attendance', 'attendance-merged.xlsx');
+      toast('Merged file exported', 'ok');
     });
   }
 
@@ -991,6 +1077,9 @@
   }
 
   function boot() {
+    fitWidth();
+    window.addEventListener('resize', fitWidth);
+    window.addEventListener('orientationchange', fitWidth);
     applyTheme();
     watchUpdates();
     migrateLegacy();
