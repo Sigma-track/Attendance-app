@@ -559,6 +559,7 @@ body {
 /* attendees */
 
 .att-head {
+  gap: calc(24 * var(--k));
   position: absolute;
   left: calc(61 * var(--k));
   top: calc(701.9 * var(--k) + 0.26 * var(--fill));
@@ -570,6 +571,7 @@ body {
 }
 
 .att-head .label {
+  min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   font-size: calc(30.5 * var(--k));
   font-weight: 600;
   letter-spacing: 0.075em;
@@ -577,6 +579,7 @@ body {
 }
 
 .att-head .sort {
+  flex: 0 0 auto; white-space: nowrap;
   position: relative;
   top: calc(-2 * var(--k));
   font-size: calc(30.6 * var(--k));
@@ -699,7 +702,7 @@ body {
   --fill: max(0px, calc(100dvh - var(--design-h)));
 }
 
-html, body { height: 100%; }
+html, body { height: 100%; max-width: 100%; overflow-x: hidden; }
 body { display: block; background: #fff; }
 #app { min-height: 100dvh; }
 
@@ -846,6 +849,16 @@ body { display: block; background: #fff; }
 .sheets .topbar .head-text h1, .sheets .topbar .head-text p,
 .sheet .topbar .head-text h1, .sheet .topbar .head-text p { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .live .att-head { width: auto; }
+
+/* The app screens put these blocks back in the flow. Their mockup rules were
+   absolute with a left offset and a fixed width, and a relative box keeps both:
+   left shifts it right and the fixed width pushes it past the right margin. */
+.live .topbar, .live .summary, .live .att-head, .live .attendees, .live .end, .live .checkin,
+.sheets .topbar, .sheets .list, .sheet .topbar, .sheet .summary, .sheet .list, .sheet .export,
+.admin .topbar, .admin .summary, .admin .list, .admin .export,
+.identity .topbar, .identity .list {
+  left: auto; right: auto; width: auto;
+}
 .attendee .who { right: calc(140 * var(--k)); overflow: hidden; }
 .attendee .who h2, .attendee .who p { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .rowcard .pill { position: static; flex: 0 0 auto; margin-right: 0 !important; }
