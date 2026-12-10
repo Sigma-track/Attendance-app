@@ -956,8 +956,45 @@
     go(p.length > 1 ? { name: p[0], id: p[1] } : { name: p[0] });
   });
 
+  /* A newer build landed: offer one tap to reload instead of leaving the old
+     screen up. The fetch handler is network-first, so the files themselves are
+     already fresh; this only replaces the screen that is showing. */
+  function showUpdateBar() {
+    if (document.getElementById('updateBar')) return;
+    var bar = document.createElement('button');
+    bar.id = 'updateBar';
+    bar.type = 'button';
+    bar.className = 'update-bar';
+    bar.textContent = 'New version \u00b7 tap to update';
+    bar.addEventListener('click', function () { window.location.reload(); });
+    document.body.appendChild(bar);
+  }
+
+  function watchUpdates() {
+    if (!('serviceWorker' in navigator)) return;
+    var hadController = !!navigator.serviceWorker.controller;
+    navigator.serviceWorker.addEventListener('message', function (e) {
+      if (e.data && e.data.type === 'NEW_VERSION' && hadController) showUpdateBar();
+    });
+    navigator.serviceWorker.addEventListener('controllerchange', function () {
+      if (hadController) showUpdateBar();
+    });
+    navigator.serviceWorker.getRegistration().then(function (reg) {
+      if (!reg) return;
+      if (reg.waiting && hadController) showUpdateBar();
+      reg.addEventListener('updatefound', function () {
+        var w = reg.installing;
+        if (!w) return;
+        w.addEventListener('statechange', function () {
+          if (w.state === 'installed' && hadController) showUpdateBar();
+        });
+      });
+    }).catch(function () { });
+  }
+
   function boot() {
     applyTheme();
+    watchUpdates();
     migrateLegacy();
     try { db.doctor = localStorage.getItem(LS_DOCTOR) || ''; } catch (e) { }
     app.innerHTML = '<main class="screen home"><p style="padding:40px;font:16px system-ui;color:#6B7480">Loading…</p></main>';
