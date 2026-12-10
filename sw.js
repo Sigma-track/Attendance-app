@@ -3,8 +3,8 @@
    and falls back to the cached copy when there is no connection, so an update
    lands on the next reload and the app still opens offline.
    Data never leaves the device. */
-var CACHE = 'attendance-shell-v9';
-var SHELL = ['./index.html', './app.css', './app.js', './brand.config.js', './jsQR.js', './bue-logo.png', './sigmatrack-logo.png', './mark.svg', './inter-var.woff2', './icon-192.png', './icon-512.png', './manifest.json'];
+var CACHE = 'attendance-shell-v10';
+var SHELL = ['./index.html', './app.css', './app.js', './brand.config.js', './jsQR.js', './xlsx.mini.min.js', './bue-logo.png', './sigmatrack-logo.png', './mark.svg', './inter-var.woff2', './icon-192.png', './icon-512.png', './manifest.json'];
 var BUDGET = 3500;
 
 self.addEventListener('install', function (e) {
