@@ -874,10 +874,15 @@ body { display: block; background: #fff; }
 
 /* camera scanner */
 .scanner { position: fixed; inset: 0; z-index: 70; background: #0B1116; display: flex; flex-direction: column; }
-.scanner-head { display: flex; align-items: flex-start; gap: calc(22 * var(--k)); padding: calc(30 * var(--k)) calc(40 * var(--k)) calc(16 * var(--k)); }
-.scanner-close { flex: 0 0 auto; width: calc(84 * var(--k)); height: calc(84 * var(--k)); border-radius: 50%; border: 0; padding: 0;
-  background: rgba(255,255,255,.14); display: flex; align-items: center; justify-content: center; }
-.scanner-close svg { width: calc(38 * var(--k)); height: calc(38 * var(--k)); display: block; }
+.scanner { padding-top: env(safe-area-inset-top, 0px); }
+.scanner-head { display: flex; align-items: center; gap: calc(22 * var(--k)); padding: calc(30 * var(--k)) calc(40 * var(--k)) calc(16 * var(--k)); }
+/* A camera screen with no visible way out traps the doctor, so the way out is
+   a labelled pill at the top left, clear of the notch. */
+.scanner-close { flex: 0 0 auto; height: calc(92 * var(--k)); border-radius: calc(46 * var(--k)); border: calc(3 * var(--k)) solid rgba(255,255,255,.35);
+  padding: 0 calc(26 * var(--k)) 0 calc(18 * var(--k));
+  background: rgba(255,255,255,.18); display: flex; align-items: center; gap: calc(10 * var(--k)); }
+.scanner-close svg { width: calc(34 * var(--k)); height: calc(34 * var(--k)); display: block; }
+.scanner-closetext { color: #fff; font: inherit; font-size: calc(30 * var(--k)); font-weight: 600; }
 .scanner-title h1 { margin: 0; color: #fff; font-size: calc(46 * var(--k)); font-weight: 700; letter-spacing: -.01em; line-height: 1.15; }
 .scanner-title p { margin: calc(8 * var(--k)) 0 0; color: rgba(255,255,255,.66); font-size: calc(29 * var(--k)); line-height: 1.35; }
 .scanner-stage { position: relative; flex: 1 1 auto; overflow: hidden; border-radius: calc(44 * var(--k)) calc(44 * var(--k)) 0 0; background: #000; }

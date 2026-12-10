@@ -1569,6 +1569,7 @@
 
   function stopScanner() {
     scan.active = false;
+    if (scan.onPop) { try { window.removeEventListener('popstate', scan.onPop); } catch (e) { } scan.onPop = null; }
     if (scan.raf) { cancelAnimationFrame(scan.raf); scan.raf = 0; }
     stopStream();
     if (scan.el && scan.el.parentNode) scan.el.parentNode.removeChild(scan.el);
@@ -1676,7 +1677,8 @@
     scan.el.className = 'scanner';
     scan.el.innerHTML =
       '<div class="scanner-head">' +
-        '<button type="button" class="scanner-close" aria-label="Close">' + ICON_CLOSE + '</button>' +
+        '<button type="button" class="scanner-close" aria-label="Close the camera">' + ICON_CLOSE +
+          '<span class="scanner-closetext">Close</span></button>' +
         '<div class="scanner-title"><h1>' + esc(scan.title) + '</h1><p>' + esc(scan.hint) + '</p></div>' +
       '</div>' +
       '<div class="scanner-stage">' +
@@ -1689,6 +1691,10 @@
     scan.canvas = document.createElement('canvas');
     scan.ctx = scan.canvas.getContext('2d', { willReadFrequently: true });
     scan.el.querySelector('.scanner-close').addEventListener('click', function () { stopScanner(); });
+    /* The phone's own back gesture closes the camera too, instead of walking
+       out of the app with the camera still on. */
+    scan.onPop = function () { if (scan.active) { stopScanner(); if (history.state && history.state.scan) history.back(); } };
+    try { history.pushState({ scan: 1 }, ''); window.addEventListener('popstate', scan.onPop); } catch (e) { }
 
     makeDetector().then(function (d) {
       scan.detector = d;
@@ -1987,7 +1993,7 @@
       '<main class="screen sheets settings connect">' +
         '<div class="topbar">' +
           '<a class="back" data-nav="' + back + '" href="#" aria-label="Back">' + ICON_BACK + '</a>' +
-          '<div class="head-text"><h1>Connection</h1><p>Web App link and App Key \u00b7 v29</p></div>' +
+          '<div class="head-text"><h1>Connection</h1><p>Web App link and App Key \u00b7 v30</p></div>' +
         '</div>' +
         keyErrorCard() +
         '<div class="cfield"><label for="cUrl">WEB APP URL</label>' +
