@@ -995,3 +995,7 @@ body { display: block; background: #fff; }
 .screen.settings .cbtn.danger-fill { background: var(--red); color: #fff; }
 .screen.settings .cdanger .dacts { display: flex; flex-direction: column; gap: calc(16 * var(--k)); }
 .screen.settings .cdanger .cbtn { width: 100%; font-size: calc(33 * var(--k)); }
+
+/* Any long list must scroll, not squash: these rows are flex items and shrink
+   to a few pixels when a sheet has more students than fit on the screen. */
+.sheet .list > li, .sheets .list > li, .admin .list > li, .attendees > li { flex: 0 0 auto; }
