@@ -1151,11 +1151,17 @@ body { display: block; background: #fff; }
 /* ===== delete actions: a lecture, or a student (admin only) ===== */
 .sheet .export.dellect { border-color: #CE0B21; color: #CE0B21; }
 .screen.studentslist .searchbox {
-  display: block; width: calc(100% - 120 * var(--k)); margin: calc(6 * var(--k)) calc(60 * var(--k)) calc(10 * var(--k));
-  height: calc(120 * var(--k)); border-radius: calc(36 * var(--k)); border: calc(3 * var(--k)) solid #E3E8EC;
-  background: #fff; padding: 0 calc(34 * var(--k)); font: inherit; font-size: calc(34 * var(--k)); color: var(--ink);
+  display: block; width: calc(100% - 120 * var(--k)); margin: calc(6 * var(--k)) calc(60 * var(--k)) calc(18 * var(--k));
+  height: calc(130 * var(--k)); border-radius: calc(40 * var(--k)); border: calc(3 * var(--k)) solid #B9C6D0;
+  background-color: #fff; font: inherit; font-size: calc(35 * var(--k)); color: var(--ink);
+  padding: 0 calc(34 * var(--k)) 0 calc(112 * var(--k));
+  box-shadow: 0 calc(4 * var(--k)) calc(12 * var(--k)) rgba(29, 53, 87, 0.06);
+  background-image: url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%231F4E5F' stroke-width='2.6' stroke-linecap='round'%3E%3Ccircle cx='10.5' cy='10.5' r='6.5'/%3E%3Cpath d='M15.6 15.6 21 21'/%3E%3C/svg%3E");
+  background-repeat: no-repeat; background-position: calc(34 * var(--k)) center;
+  background-size: calc(46 * var(--k)) calc(46 * var(--k));
 }
-.screen.studentslist .searchbox:focus { outline: none; border-color: var(--teal); }
+.screen.studentslist .searchbox::placeholder { color: #6B7480; }
+.screen.studentslist .searchbox:focus { outline: none; border-color: var(--teal); box-shadow: 0 calc(0 * var(--k)) calc(0 * var(--k)) rgba(0,0,0,0), 0 0 0 calc(4 * var(--k)) rgba(4,166,213,.18); }
 .screen.studentslist .attendee .delrow {
   flex: 0 0 auto; width: calc(84 * var(--k)); height: calc(84 * var(--k)); border-radius: 50%;
   border: calc(3 * var(--k)) solid #F3D6D8; background: #fff; padding: calc(18 * var(--k));
