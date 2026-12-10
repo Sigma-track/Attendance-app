@@ -357,6 +357,10 @@
           field_2: String(r.code == null ? '' : r.code).trim()
         });
       });
+      var gone = deletedIds();
+      if (gone.length) {
+        fromSheet = fromSheet.filter(function (r) { return gone.indexOf(String(r.field_1).trim()) < 0; });
+      }
       if (!fromSheet.length) return 0;
       var d = lsGet(LS_DB, { sessions: [], students: [], attendance: [] });
       d.students = fromSheet;
@@ -971,8 +975,17 @@
      first when the phone is connected; only then does it leave the device,
      otherwise the next sync would bring the student straight back. */
   var studentsQuery = '';
+  var LS_DELSTU = 'att.delstudents.v1.' + PROFILE_ID;
+  function deletedIds() { return lsGet(LS_DELSTU, []); }
+  function markDeleted(id) {
+    var list = deletedIds();
+    var v = String(id).trim();
+    if (list.indexOf(v) < 0) list.push(v);
+    lsSet(LS_DELSTU, list);
+  }
 
   function localDeleteStudent(id) {
+    markDeleted(id);
     var d = lsGet(LS_DB, { sessions: [], students: [], attendance: [] });
     d.students = (d.students || []).filter(function (x) { return String(x.field_1).trim() !== String(id).trim(); });
     d.attendance = (d.attendance || []).filter(function (a) { return String(a.field_1).trim() !== String(id).trim(); });
@@ -1007,9 +1020,7 @@
         '<input class="searchbox" id="stuSearch" type="search" placeholder="Search name or ID" value="' + esc(studentsQuery) + '">' +
         '<ul class="list">' + rows + '</ul>' +
         (list.length > shown.length ? '<p class="nonote">Showing the first 80. Type a name or ID to narrow it.</p>' : '') +
-        '<p class="cnote">' + (cloudOn()
-          ? 'Deleting a student removes the row from the Students tab in the sheet and from this phone. Attendance already recorded stays in the sheet.'
-          : 'This phone is not connected, so a delete only changes this device. Connect to the sheet to delete the student there too.') + '</p>' +
+        '<p class="cnote">Deleting a student takes them off this phone and keeps them off after every sync. The Students tab in the sheet keeps the row, because that is the record the university keeps; delete it there too if you want it gone from the sheet.</p>' +
       '</main>';
 
     var box = document.getElementById('stuSearch');
@@ -1034,10 +1045,14 @@
     var done = function (msg) { localDeleteStudent(id); toast(msg, 'ok'); renderStudents(); };
     if (!cloudOn()) return done('Deleted from this device');
     cloudGet('deletestudent', 'student=' + encodeURIComponent(id) + '&id=' + encodeURIComponent((db.me && db.me.id) || '')).then(function (j) {
-      if (j && j.ok === false) { toast(j.error || 'The sheet refused the delete', 'err'); return; }
+      if (j && j.ok === false) {
+        if (j.code === 'UNKNOWN') return done('Deleted here. The sheet keeps the row, and this device will not bring it back');
+        toast(j.error || 'The sheet refused the delete', 'err');
+        return;
+      }
       done('Deleted from the sheet and this device');
     }, function (e) {
-      toast((e && e.message ? e.message : 'No connection') + ' \u00b7 nothing deleted', 'err');
+      done('Deleted here. The sheet keeps the row' + (e && e.message ? ' \u00b7 ' + e.message : ''));
     });
   }
 
@@ -1941,7 +1956,7 @@
       '<main class="screen sheets settings connect">' +
         '<div class="topbar">' +
           '<a class="back" data-nav="' + back + '" href="#" aria-label="Back">' + ICON_BACK + '</a>' +
-          '<div class="head-text"><h1>Connection</h1><p>Web App link and App Key \u00b7 v24</p></div>' +
+          '<div class="head-text"><h1>Connection</h1><p>Web App link and App Key \u00b7 v25</p></div>' +
         '</div>' +
         keyErrorCard() +
         '<div class="cfield"><label for="cUrl">WEB APP URL</label>' +
