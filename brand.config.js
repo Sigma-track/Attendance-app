@@ -30,7 +30,15 @@ window.BRAND = {
   product: {
     name: 'SigmaTrack',
     show: true,
-    logo: 'sigmatrack-logo.png'
+    logo: 'sigmatrack-logo.png',
+    /* The version shown inside the app, next to the product name. */
+    version: 'V.01'
+  },
+  /* The Google Sheets Web App the app talks to by default. A device can still
+     point at another deployment from Attendance sheets -> Google Sheets; this
+     is only the address a fresh install starts with. */
+  cloud: {
+    exec: 'https://script.google.com/macros/s/AKfycbxWE6Uc6umnFtK_dWYGZsj8_sg41IXgeCG4cHNpuEFCMyqP-IyUy9qnFQTNnXzgiLs/exec'
   },
   colors: {
     ink: '#1F4E5F',
