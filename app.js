@@ -79,18 +79,21 @@
     document.title = 'Attendance Sheet' + (PROFILE.short ? ' \u00b7 ' + PROFILE.short : '');
   }
 
-  /* The university in the header: its logo, or its name as text when the
-     profile has no logo file. A logo usually carries the name, so the two
-     never show together. */
-  function uniMarkup(cls) {
-    if (PROFILE.logo) {
-      if (PROFILE.logoDark) {
-        return '<img class="' + cls + ' plight" src="' + esc(PROFILE.logo) + '" alt="' + esc(PROFILE_NAME) + '">' +
-          '<img class="' + cls + ' pdark" src="' + esc(PROFILE.logoDark) + '" alt="' + esc(PROFILE_NAME) + '">';
-      }
-      return '<img class="' + cls + '" src="' + esc(PROFILE.logo) + '" alt="' + esc(PROFILE_NAME) + '">';
+  /* The same artwork rules serve profile cards, sign-in and the footer.
+     Logo dimensions are set by the destination slot, not by the theme. */
+  function themedLogo(identity, cls, alt) {
+    var className = cls ? cls + ' ' : '';
+    var attr = ' alt="' + esc(alt) + '">';
+    if (identity.logoDark) {
+      return '<img class="' + className + 'plight" src="' + esc(identity.logo) + '"' + attr +
+        '<img class="' + className + 'pdark" src="' + esc(identity.logoDark) + '"' + attr;
     }
-    return '<span class="uniname">' + esc(PROFILE_NAME) + '</span>';
+    return '<img' + (cls ? ' class="' + cls + '"' : '') + ' src="' + esc(identity.logo) + '"' + attr;
+  }
+
+  function uniMarkup(cls) {
+    return PROFILE.logo ? themedLogo(PROFILE, cls, PROFILE_NAME)
+      : '<span class="uniname">' + esc(PROFILE_NAME) + '</span>';
   }
 
   /* The institution in the header: a small square mark, then its name. A
@@ -105,14 +108,8 @@
       '<span class="iname" data-noi18n>' + esc(PROFILE_NAME) + '</span></header>';
   }
 
-  /* The product mark, only when the config switches it on. */
   function productMarkup(cls) {
-    if (!PRODUCT.show || !PRODUCT.logo) return '';
-    if (PRODUCT.logoDark) {
-      return '<img class="' + cls + ' plight" src="' + esc(PRODUCT.logo) + '" alt="' + esc(PRODUCT.name || '') + '">' +
-        '<img class="' + cls + ' pdark" src="' + esc(PRODUCT.logoDark) + '" alt="' + esc(PRODUCT.name || '') + '">';
-    }
-    return '<img class="' + cls + '" src="' + esc(PRODUCT.logo) + '" alt="' + esc(PRODUCT.name || '') + '">';
+    return PRODUCT.show && PRODUCT.logo ? themedLogo(PRODUCT, cls, PRODUCT.name || '') : '';
   }
 
   var db = { sessions: [], students: [], attendance: [], rosters: [], groups: {}, doctor: '', me: null, ready: false };
@@ -310,10 +307,23 @@
     lsSet(LS_CANCEL, m);
   }
   function expectedIds(s) {
-    if (s && s.expected && s.expected.length) return s.expected.slice();
-    return (db.students || []).map(function (st) { return String(st.field_1 || '').trim(); }).filter(Boolean);
+    var ids;
+    if (s && s.rosterId) {
+      var roster = rosterById(s.rosterId);
+      ids = Array.isArray(s.expected) ? s.expected : (roster && roster.ids) || [];
+    } else {
+      ids = (db.students || []).map(function (st) { return st.field_1; });
+    }
+    return Array.from(new Set(ids.map(function (id) { return String(id == null ? '' : id).trim(); }).filter(Boolean)));
   }
-  function expectedCount(s) { return expectedIds(s).length; }
+  function presentCount(rows, expected) {
+    var roster = new Set(expected), checked = new Set();
+    rows.forEach(function (a) {
+      var id = String(a.field_1 || '').trim();
+      if (roster.has(id)) checked.add(id);
+    });
+    return checked.size;
+  }
   function studentById(id) {
     var want = String(id || '').trim();
     for (var i = 0; i < db.students.length; i++) if (String(db.students[i].field_1).trim() === want) return db.students[i];
@@ -947,141 +957,68 @@
      Two reference screens a doctor can read on the phone, offline: what to
      check before a lecture, and the fix for each message the app can show. */
   var HELP_BEFORE = [
-    { t: 'Set up on your phone', items: [
-      'Open the link the admin sends you.',
-      'Enter your Doctor ID. When prompted, choose your own 4-digit PIN. Use it to sign in again.',
-      'On the Connection screen, paste the App Key the admin sends you, then tap Connect.',
-      'Add it to your home screen. Android: Chrome, the menu, then Add to Home screen. iPhone: Safari, Share, then Add to Home Screen.',
-      'Never open it in Incognito or a private window: the app keeps the lectures on the phone, and a private window deletes them when you close it.'
+    { t: "Set up on your phone", items: [
+      "Open the link from your admin in Chrome or Safari, not a private tab.",
+      "For a connected sheet, open Settings or Connection and use the Web App link and App Key from your admin.",
+      "Sign in with your Doctor ID. If asked, set or enter your four-digit PIN. If manual sign-in is available, you can work locally under your name.",
+      "To add the app to Home, use Chrome’s install menu or Safari’s Share menu. The name of the option can vary."
     ] },
-    { t: 'The browser and the link', items: [
-      'Open the app from the icon on your home screen, or from its link in a normal browser.',
-      'The address starts with https and shows a small padlock.',
-      'Do not open it from a link inside WhatsApp or Facebook. Open the browser and paste the link there.',
-      'If the last lecture ended badly, close the old tab and open the app again.'
+    { t: "Check the list", items: [
+      "Open Settings to see whether Google Sheets is connected. For a connected sheet, use Sync students now to refresh the device list.",
+      "Without a connection, attendance stays on this device. Check the roster and its expected count in Start Lecture."
     ] },
-    { t: 'Camera permission', items: [
-      'The first time, the browser asks. Tap Allow.',
-      'Refused it before? Browser settings, site permissions, Camera, Allow.',
-      'Close any other app that is using the camera.',
-      'The phone is not on silent, and the volume is up.'
+    { t: "Get ready to scan", items: [
+      "Allow camera access when asked. If the camera does not open, check this site’s permissions or type the student ID.",
+      "Charge the phone and check its screen lock time. If it locks, reopen Scan."
     ] },
-    { t: 'The sheet and the student list', items: [
-      'Attendance sheets, then Connection: the status says Connected.',
-      'New or removed students? Open the app again, or ask the admin for Sync students now.',
-      'Check that students expected on Home is the right number.',
-      'Not connected? The app still works on the phone, and sends what is waiting later.'
-    ] },
-    { t: 'The phone before you start', items: [
-      'Battery above half, or on the charger: scanning drains it.',
-      'Screen lock time set to the longest. The app does not keep the screen awake.',
-      'Free space on the phone, because the lectures are stored on the device.',
-      'Network on, wi-fi or mobile data.',
-      'Scan one test card before the students come in.'
-    ] },
-    { t: 'The first minute of the lecture', items: [
-      'Tap Start Lecture, name it and choose its roster. Attendance is counted against that roster.',
-      'A lecture from before rosters counts everyone on this device.',
-      'Check the lecture is open and shows LIVE.',
-      'Scan the first card: you must hear the tone and see the name and the counter go up.',
-      '"already checked in" means that student is already in this lecture.'
+    { t: "Start and check in", items: [
+      "Tap Start Lecture, name it and choose its roster. All students on this device is a separate option.",
+      "In the LIVE screen, scan the card or enter the student ID. Check the name and the count; the sound can be off.",
+      "Already checked in means the student is recorded for this lecture. Do not scan again to add another record."
     ] }
   ];
 
   var HELP_ISSUES = [
-    { p: 'Cannot check in or end a lecture', msg: 'The lecture is marked Ended or Cancelled.', fix: [
-      'An ended or cancelled lecture has no check-in, scan or End button.',
-      'If it ended, open Attendance sheets to view or export the saved record.',
-      'If it was cancelled by mistake, tap Restore lecture before recording attendance.'
+    { t: "Cannot check in or end a lecture", items: [
+      "Ended lectures are read-only. Open Attendance sheets to view or export the record.",
+      "Cancelled by mistake? Open the lecture and tap Restore lecture."
     ] },
-    { p: 'The count does not match the whole class', fix: [
-      'Check the roster for this lecture. Older lectures without a roster count everyone on the device.'
+    { t: "The count looks wrong", items: [
+      "Each lecture uses its saved roster. Without a roster, it uses the student list on this device.",
+      "Home counts each person once today. The summary’s attendance rate counts expected places across lectures, so one person can count in two lectures. Cancelled lectures are left out of the rate.",
+      "The strip is hidden if there are no lectures today. If a lecture is missing, tap View all and check the phone date. Lectures from another phone do not appear here."
     ] },
-    { p: 'Camera access is blocked', msg: 'the camera does not open', fix: [
-      'Tap Scan again.',
-      'Browser settings, site permissions, Camera, Allow.',
-      'Close the tab and open the app again.',
-      'Close any other app using the camera.',
-      'Still stuck? Type the student ID by hand. The check-in is recorded the same way.'
+    { t: "Camera or QR trouble", items: [
+      "Check the site’s camera permission and close other apps using the camera. If the phone locked, open Scan again.",
+      "Keep the full code inside the frame and steady, with enough light. You can type the student ID instead.",
+      "Unknown ID? Check that the correct student is on the device. If the student is not on this lecture’s roster, check that you picked the right roster.",
+      "No sound? Check the name and count. A check-in can succeed without a beep."
     ] },
-    { p: 'Unknown ID, no tone', msg: 'the QR code is not read', fix: [
-      'Hold the phone 15 to 20 cm away and keep the code inside the frame.',
-      'Hold steady and flatten the card.',
-      'Change the light, and wipe the lens.',
-      'Unknown ID on the screen? Type the number by hand.',
-      'Try another card. If that one reads, the problem is the card.'
+    { t: "Missing students", items: [
+      "First check the lecture’s roster. If Google Sheets is connected, try Settings, then Sync students now.",
+      "A non-empty list from the sheet replaces the device list. An empty reply does not erase the list already on the phone.",
+      "Without a sheet, an admin can import a student list on the device."
     ] },
-    { p: 'Blank screen', msg: 'the app shows a white page', fix: [
-      'Pull the page down to refresh.',
-      'Tap the New version, tap to update bar if it shows.',
-      'Close the app from the app list and open it again.',
-      'Open the app link in a new tab.',
-      'Before clearing anything: send what is waiting and download the sheets.',
-      'Then clear site data and open the app. This deletes the lectures kept on the phone.'
+    { t: "Check-ins waiting or refused", items: [
+      "While connected, the app queues new check-ins if the sheet does not answer. Tap the waiting strip to retry, or use the send button in Settings.",
+      "If the sheet rejects check-ins, read the error and ask the admin. A refused entry may leave the queue, but remains in the local lecture.",
+      "Wrong App Key? Ask the admin for the current key and update it in Connection settings. Never share it in a group."
     ] },
-    { p: 'No lectures yet today', msg: 'the lecture is not on Home', fix: [
-      'Tap View all under Today\u2019s lectures. Attendance sheets has every lecture.',
-      'Check the date and time on the phone.',
-      'A lecture made on another phone stays on that phone.',
-      'Cleared site data? The lectures on this phone went with it.'
+    { t: "Language, theme and the logo", items: [
+      "On Home, tap EN or ع to switch the app’s language. Names and lecture titles do not change.",
+      "Tap the moon or sun to switch themes. In Settings, you can also choose Follow the phone.",
+      "The SigmaTrack logo at the bottom changes with the theme. The university name at the top stays the same."
     ] },
-    { p: '0 students expected', msg: 'the student list is empty', fix: [
-      'Attendance sheets, then Connection: the status says Connected.',
-      'Ask the admin for Sync students now, or open the app again.',
-      'The sheet has no students means the Students tab is empty or has no ID column.',
-      'A message about the key? See the App Key row.',
-      'Admin: Merge sheets, Students list, and import the file.'
-    ] },
-    { p: 'The App Key is wrong', msg: 'syncing stopped', fix: [
-      'Ask the admin for the new key.',
-      'Connection: paste the link and the key, then Connect.',
-      'You must see Connected and the student count.',
-      'No connection to the sheet? Try another network.',
-      'What is waiting is sent on its own when the network returns. Nothing is lost.'
-    ] },
-    { p: 'No beep, no vibration', msg: 'the scan is silent', fix: [
-      'Take the phone off silent and raise the volume.',
-      'Check that no headphones are connected.',
-      'Tap the screen once before scanning.',
-      'On an iPhone, watch the tone and the counter.',
-      'The check-in is recorded even when there is no sound.'
-    ] },
-    { p: 'The camera stops', msg: 'the screen locked', fix: [
-      'Phone settings, Display, screen lock time: the longest.',
-      'Charge before a long lecture.',
-      'When you come back, tap Scan again.',
-      'What was recorded before the lock is safe.'
-    ] },
-    { p: 'The icon opens blank', msg: 'nothing opens from the home screen', fix: [
-      'Open the app link in a normal browser first.',
-      'iPhone: Safari, Share, Add to Home Screen.',
-      'Android: Chrome, menu, Install app.',
-      'Delete the old icon and add it again.',
-      'Do not add it from a private window: installing does not work there.'
-    ] },
-    { p: 'Check-ins waiting to sync', msg: 'N check-ins waiting to sync', fix: [
-      'Keep scanning. The app stores on the phone and uploads when the network is back.',
-      'Home shows the count.',
-      'When the network returns it sends on its own, or tap the strip.',
-      'Weak network? Move closer to the router, or use mobile data.',
-      'Let it send before you close the app.'
-    ] },
-    { p: 'Fewer students than the class', msg: 'the sheet is missing students', fix: [
-      'Look at students expected on Home.',
-      'Settings, then Sync students now (admin).',
-      'Still short? Check the Students tab in the sheet: every student needs an ID.',
-      'A student deleted in the sheet stays on the phone until the next sync.',
-      'Searching? Clear the search box.'
+    { t: "Blank screen or Home icon", items: [
+      "Open the app link in a normal browser. If you see the new-version bar, tap it to reload.",
+      "If only the Home icon fails, add it again from the browser’s install or Share menu.",
+      "Do not clear site data as a first step. It deletes local lectures and check-ins. Export what you can first."
     ] }
   ];
 
   var HELP_AFTER = [
-    'Tap End Lecture at the bottom of the lecture screen.',
-    'An ended lecture keeps its records. If you reopen it from Home, you can view it but cannot check in or end it again.',
-    'Open Attendance sheets, then tap that lecture.',
-    'Tap Export sheet (xlsx).',
-    'Keep the file, and send it to yourself or to the admin.',
-    'Do this after every lecture, before you close the app.'
+    "Tap End Lecture when attendance is finished. The lecture stays available to view or export.",
+    "Open Attendance sheets, choose the lecture and tap Export sheet (xlsx). Keep this copy even if Google Sheets is connected."
   ];
 
   function renderHelp(which) {
@@ -1097,19 +1034,17 @@
       ? '<section class="hcard">' +
           '<p class="hstep"><span class="hnum">&#10003;</span>After the lecture</p>' +
           '<ol class="hlist">' + HELP_AFTER.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ol>' +
-          '<p class="hnote">The Google Sheet is the record. The exported file is your own copy of it, so keep it even when the sheet is connected.</p>' +
-        '</section>' +
-        ''
+        '</section>'
       : '<section class="hcard">' +
           '<p class="hstep"><span class="hnum">?</span>If the fix does not work</p>' +
           '<ol class="hlist">' +
             '<li>The lecture name, the date and the time.</li>' +
             '<li>When the problem happened, to the minute.</li>' +
             '<li>The message on the screen, exactly as it shows.</li>' +
-            '<li>A photo of the screen.</li>' +
+            '<li>A screenshot with student details hidden.</li>' +
             '<li>The phone and the browser: Safari or Chrome.</li>' +
             '<li>Is the sheet connected, and how many check-ins are waiting?</li>' +
-            '<li>The student count on Home, and what you tried already.</li>' +
+            '<li>The lecture’s roster count and what you already tried.</li>' +
           '</ol>' +
           '<p class="hwarn">Send this to the admin in a private message. Do not post student names, IDs or photos of the sheet in a group.</p>' +
         '</section>';
@@ -1147,18 +1082,7 @@
     return Array.isArray(list) ? list : [];
   }
 
-  /* The students the ratio is counted over: the doctor's own groups when the
-     sheet gives them any, everyone otherwise. */
-  function scopedStudents() {
-    var groups = myGroups();
-    if (!groups.length) return db.students || [];
-    return (db.students || []).filter(function (st) {
-      return groups.indexOf(String(st.group || '').trim()) >= 0;
-    });
-  }
-
-  function homeDaySummary(today) {
-    if (!today.length) return ''; // The lecture list already explains the empty day.
+  function homeDayTotals(today) {
 
     var cancelled = cancelledMap();
     var lectures = new Map();
@@ -1166,10 +1090,7 @@
     var expected = 0, present = 0;
     today.forEach(function (s) {
       if (cancelled[String(s.Id)]) return;
-      // A frozen empty roster is still a roster. Only legacy lectures fall
-      // back to the device's student list, as in expectedIds().
-      var ids = s.rosterId && Array.isArray(s.expected) ? s.expected : expectedIds(s);
-      var want = new Set(ids.map(function (id) { return String(id).trim(); }).filter(Boolean));
+      var want = new Set(expectedIds(s));
       lectures.set(String(s.Id), { expected: want, present: new Set() });
       expected += want.size;
     });
@@ -1186,38 +1107,26 @@
 
     // Count each person once for the day, but each expected attendance once
     // per lecture for the ratio. One person's two lectures are two places.
+    return { people: people.size, present: present, expected: expected };
+  }
+
+  function homeDaySummary(today, counts) {
+    if (!today.length) return ''; // The lecture list already explains the empty day.
+    var expected = counts.expected, present = counts.present;
     var ratio = expected ? present + '/' + expected + ' (' + Math.round(present * 100 / expected) + '%)' : ui('N/A', 'غير متاح');
-    var compact = Math.max(expected, people.size) >= 1000;
+    var compact = Math.max(expected, counts.people) >= 1000;
     var ratioDetail = expected ? ui('Present out of expected across today’s lectures', 'الحضور من المتوقع في محاضرات النهاردة')
       : ui('No expected attendees', 'مفيش حضور متوقع');
     return '<dl class="day-strip' + (compact ? ' day-strip-compact' : '') + '" data-noi18n aria-label="' + ui('Today on this device', 'النهاردة على الجهاز') + '">' +
       '<div><dt>' + ui('Lectures', 'المحاضرات') + '</dt><dd><bdi>' + today.length + '</bdi></dd></div>' +
-      '<div><dt title="' + ui('Unique people checked in today', 'عدد الأشخاص اللي سجّلوا النهاردة بدون تكرار') + '">' + ui(compact ? 'People' : 'Checked in', 'سجّلوا') + '</dt><dd><bdi>' + people.size + '</bdi></dd></div>' +
+      '<div><dt title="' + ui('Unique people checked in today', 'عدد الأشخاص اللي سجّلوا النهاردة بدون تكرار') + '">' + ui(compact ? 'People' : 'Checked in', 'سجّلوا') + '</dt><dd><bdi>' + counts.people + '</bdi></dd></div>' +
       '<div><dt title="' + ratioDetail + '">' + ui(compact ? 'Rate' : 'Present', 'الحضور') + '</dt><dd><bdi dir="' + (expected ? 'ltr' : 'auto') + '">' + ratio + '</bdi></dd></div>' +
       '</dl>';
   }
 
   function renderHome() {
     var today = todaySessions();
-    var ids = today.map(function (s) { return String(s.Id); });
-    var seenToday = {}, checked = 0;
-    db.attendance.forEach(function (a) {
-      if (ids.indexOf(sessionOfKey(a.SessionStudentKey)) < 0) return;
-      var sid = String(a.field_1 || '').trim();
-      if (!sid || seenToday[sid]) return;
-      seenToday[sid] = 1;
-      checked++;
-    });
-    /* The day's denominator is the union of what today's lectures expect, so a
-       lecture tied to a roster is never measured against the whole device. */
-    var expToday = {};
-    today.forEach(function (s) {
-      if (isCancelled(s)) return;
-      expectedIds(s).forEach(function (id) { expToday[String(id)] = 1; });
-    });
-    var total = Object.keys(expToday).length;
-    checked = Object.keys(seenToday).filter(function (sid) { return expToday[sid]; }).length;
-    var pct = total ? Math.min(100, (checked / total) * 100) : 0;
+    var dayCounts = homeDayTotals(today);
     var scopeLine = (myGroups().length
       ? ' &middot; ' + esc(myGroups().join(', '))
       : '');
@@ -1225,8 +1134,9 @@
     if (cloudOn()) msgPullThrottled();
 
     var cards = today.map(function (s) {
-      var n = attendanceFor(s.Id).length;
-      var tot = expectedCount(s);
+      var expected = expectedIds(s);
+      var n = presentCount(attendanceFor(s.Id), expected);
+      var tot = expected.length;
       var pill = isCancelled(s)
         ? '<span class="pill upcoming">Cancelled</span>'
         : (isEnded(s)
@@ -1239,7 +1149,7 @@
       return '<li><a class="lecture" data-nav="live:' + s.Id + '" href="#">' +
         '<span class="chip">' + ICON_DOC + '</span>' +
         '<div class="ltext"><h2>' + codeHtml(s.field_1 || I18N.t('Lecture')) + '</h2>' +
-        '<p><span>' + esc(fmtDateShort(s.field_2)) + ' &middot; ' + clockLabel(s.field_3) + '</span> &middot; <span>' + n + ' of ' + tot + ' present</span>' + legacy + '</p></div>' +
+        '<p><span class="lecture-when">' + esc(fmtDateShort(s.field_2)) + ' &middot; ' + clockLabel(s.field_3) + '</span><span class="lecture-divider" aria-hidden="true"> &middot; </span><span class="lecture-count">' + n + ' of ' + tot + ' present</span>' + legacy + '</p></div>' +
         pill + '</a></li>';
     }).join('');
 
@@ -1261,7 +1171,7 @@
              per-lecture figure and lives on the lecture cards, so the two are
              never mixed into one ratio. */
           '<div class="statcard">' +
-            '<p class="counter"><span class="num">' + checked + '</span>' +
+            '<p class="counter"><span class="num">' + dayCounts.people + '</span>' +
               '<span class="rest">checked in today on this device</span></p>' +
             '<p class="devnote">Class attendance counts against each lecture\u2019s roster.</p>' +
           '</div>' +
@@ -1274,7 +1184,7 @@
         '<div class="section-head"><span class="accent"></span><span class="label">TODAY&rsquo;S LECTURES</span>' +
           '<a class="viewall" data-nav="sheets" href="#">View all</a></div>' +
         '<ul class="lectures">' + cards + empty + '</ul>' +
-        homeDaySummary(today) +
+        homeDaySummary(today, dayCounts) +
         cloudNote() +
         '<div class="helprow three">' +
           '<a class="helptile" data-nav="help:before" href="#">' +
@@ -1307,7 +1217,8 @@
     var expected = expectedIds(s);
     var rows = attendanceFor(s.Id).slice().sort(function (a, b) { return b.Id - a.Id; });
     var total = expected.length;
-    var pct = total ? Math.min(100, (rows.length / total) * 100) : 0;
+    var present = presentCount(rows, expected);
+    var pct = total ? (present / total) * 100 : 0;
 
     var list = rows.map(function (a) {
       return '<li class="attendee">' +
@@ -1320,9 +1231,8 @@
        doctor sees the name and the ID of the students still missing too. */
     var seen = {};
     rows.forEach(function (a) { seen[String(a.field_1).trim()] = 1; });
-    var pending = db.students.filter(function (st) {
-      var sid = String(st.field_1).trim();
-      return expected.indexOf(sid) > -1 && !seen[sid];
+    var pending = expected.filter(function (id) { return !seen[id]; }).map(function (id) {
+      return studentById(id) || { field_1: id, Title: id };
     });
     var pendingHtml = pending.length
       ? '<li class="att-div"><span>NOT CHECKED IN YET</span><span class="n">' + pending.length + '</span></li>' +
@@ -1347,7 +1257,7 @@
               : '<span class="live-pill"><i class="dot"></i>LIVE</span>')) +
         '</div>' +
         '<section class="summary">' +
-          '<p class="count"><span class="big">' + rows.length + '</span><span class="of">/ ' + total + ' students</span></p>' +
+          '<p class="count"><span class="big">' + present + '</span><span class="of">/ ' + total + ' students</span></p>' +
           '<p class="cap">Checked in so far</p>' +
           '<div class="bar"><i style="width:' + pct.toFixed(1) + '%"></i></div>' +
           '<p class="started">' + ICON_CLOCK + '<span>' + esc(fmtDateShort(s.field_2)) + ' &middot; ' + clockLabel(s.field_3) + ' &middot; ' + datum(s.field_1 || '') + '</span>' + '</p>' +
@@ -1602,11 +1512,12 @@
       var recorded = 0, missing = 0, cancelled = 0, zero = 0, expected = 0, actual = 0;
       lec.forEach(function (s) {
         if (isCancelled(s)) { cancelled += 1; return; }
-        var got = attendanceFor(s.Id).length;
-        if (got === 0 && !isEnded(s)) { missing += 1; return; }
+        var rows = attendanceFor(s.Id), ids = expectedIds(s);
+        if (!rows.length && !isEnded(s)) { missing += 1; return; }
+        var got = presentCount(rows, ids);
         recorded += 1;
         if (got === 0) zero += 1;
-        expected += expectedCount(s);
+        expected += ids.length;
         actual += got;
       });
       return {
@@ -1673,19 +1584,21 @@
   }
 
   function renderSheets() {
-    var total = db.students.length;
     var items = db.sessions.slice().sort(function (a, b) {
       if (a.field_2 !== b.field_2) return String(b.field_2 || '').localeCompare(String(a.field_2 || ''));
       return b.Id - a.Id;
     });
     var cards = items.map(function (s) {
-      var n = attendanceFor(s.Id).length;
+      var ids = expectedIds(s);
+      var n = presentCount(attendanceFor(s.Id), ids);
+      var total = ids.length;
       return '<li class="lecrow"><a class="rowcard leccard" data-nav="sheet:' + s.Id + '" href="#">' +
         '<span class="chip">' + ICON_DOC + '</span>' +
         '<div class="txt"><h2>' + codeHtml(s.field_1 || I18N.t('Lecture')) + '</h2>' +
         '<p>' + esc(fmtDateShort(s.field_2)) + ' &middot; ' + esc(fmtHM(s.field_3)) + '</p>' +
         '<p class="sub2">' + n + ' of ' + total + ' present</p></div>' +
-        (isEnded(s) ? '' : '<span class="pill open" style="margin-right:calc(10 * var(--k))"><i class="dot"></i>LIVE</span>') +
+        (isCancelled(s) ? '<span class="pill upcoming">Cancelled</span>' :
+          (isEnded(s) ? '<span class="pill upcoming">Ended</span>' : '<span class="pill open"><i class="dot"></i>LIVE</span>')) +
         ICON_CHEV + '</a>' +
         (isAdmin() ? '<button class="delrow listdel" data-delsession="' + s.Id + '" type="button" aria-label="Delete lecture">' + ICON_TRASH + '</button>' : '') +
         '</li>';
@@ -1735,13 +1648,14 @@
     var expected = expectedIds(s);
     var total = expected.length;
     var att = attendanceFor(s.Id);
-    var byId = {};
+    var byId = Object.create(null);
     att.forEach(function (a) { byId[String(a.field_1).trim()] = a; });
-    var present = att.length;
-    var pct = total ? Math.min(100, (present / total) * 100) : 0;
+    var present = presentCount(att, expected);
+    var pct = total ? (present / total) * 100 : 0;
 
-    var rows = db.students.filter(function (st) { return expected.indexOf(String(st.field_1 || '').trim()) > -1; }).map(function (st) {
-      var a = byId[String(st.field_1).trim()];
+    var rows = expected.map(function (id) {
+      var a = byId[id];
+      var st = studentById(id) || { field_1: id, Title: (a && a.field_2) || id };
       return '<li class="attendee ' + (a ? '' : 'absent') + '">' +
         '<span class="avatar">' + esc(initials(st.Title)) + '</span>' +
         '<div class="who"><h2>' + datum(st.Title) + '</h2><p>ID ' + esc(st.field_1) + (a ? ' &middot; ' + esc(fmtHM(a.field_3)) : ' &middot; absent') + '</p></div>' +
@@ -2047,12 +1961,13 @@
 
   function exportSheet(s) {
     var att = attendanceFor(s.Id);
-    var byId = {};
+    var byId = Object.create(null);
     att.forEach(function (a) { byId[String(a.field_1).trim()] = a; });
     var expected = expectedIds(s);
     var rows = [['Lecture', 'Date', 'Doctor', 'Session', 'ID', 'Name', 'Status', 'Time']];
-    db.students.filter(function (st) { return expected.indexOf(String(st.field_1 || '').trim()) > -1; }).forEach(function (st) {
-      var a = byId[String(st.field_1).trim()];
+    expected.forEach(function (id) {
+      var a = byId[id];
+      var st = studentById(id) || { field_1: id, Title: (a && a.field_2) || id };
       rows.push([
         String(s.field_1 || ''), String(s.field_2 || ''), String(s.DoctorName || ''), String(s.Title || ''),
         String(st.field_1), String(st.Title), a ? 'Present' : 'Absent', a ? String(a.field_3 || '') : ''
@@ -2067,12 +1982,11 @@
   function openStart() {
     var nameEl = document.getElementById('fDoctor');
     var hintEl = document.getElementById('fDoctorHint');
-    startCount();
     document.getElementById('fLecture').value = '';
     var rsel = document.getElementById('fRoster');
     if (rsel) {
       var mine = rostersMine();
-      rsel.innerHTML = '<option value="">' + esc('All students on this device (' + db.students.length + ')') + '</option>' +
+      rsel.innerHTML = '<option value="">' + esc('All students on this device (' + expectedIds(null).length + ')') + '</option>' +
         mine.map(function (r) {
           return '<option value="' + esc(r.id) + '">' + esc(rosterLabel(r)) + ' \u00b7 ' + (r.ids || []).length + '</option>';
         }).join('');
@@ -2080,6 +1994,7 @@
       try { lastRoster = localStorage.getItem(LS_LASTROSTER) || ''; } catch (e) { }
       if (lastRoster && rosterById(lastRoster)) rsel.value = lastRoster;
     }
+    startCount();
     nameEl.value = db.doctor || '';
     if (db.me) {
       /* The name comes from the Doctor ID: it is not typed again per lecture. */
@@ -2105,7 +2020,7 @@
     if (!el) return;
     var rsel = document.getElementById('fRoster');
     var ro = rsel && rsel.value ? rosterById(rsel.value) : null;
-    var n = ro ? (ro.ids || []).length : db.students.length;
+    var n = expectedIds(ro ? { rosterId: ro.id, expected: ro.ids || [] } : null).length;
     el.textContent = fmtDateLong() + ' \u00b7 ' + n + ui(' students on the list',' طالب في القايمة');
   }
   function closeStart() { modal.hidden = true; if (route.name === 'start') go({ name: 'home' }); }
@@ -2868,8 +2783,9 @@
       if (a.field_2 !== b.field_2) return String(b.field_2 || '').localeCompare(String(a.field_2 || ''));
       return b.Id - a.Id;
     }).forEach(function (s) {
+      var ids = expectedIds(s);
       lec.push([String(s.field_1 || ''), String(s.field_2 || ''), String(s.DoctorName || ''),
-        String(s.field_3 || ''), String(s.field_4 || ''), attendanceFor(s.Id).length, db.students.length]);
+        String(s.field_3 || ''), String(s.field_4 || ''), presentCount(attendanceFor(s.Id), ids), ids.length]);
     });
 
     var att = [['Lecture', 'Date', 'Doctor', 'Session', 'ID', 'Name', 'Status', 'Time']];
@@ -2921,7 +2837,7 @@
           ? 'A Doctor ID is the only way in, and every check-in carries it.'
           : 'Manual name entry is allowed, and a check-in can go out without a Doctor ID.') + '</p></div>' +
         '<button class="switch' + (on ? ' on' : '') + '" id="setReq" type="button" role="switch" ' +
-          'aria-checked="' + (on ? 'true' : 'false') + '"' + (canChange ? '' : ' disabled') + '><i></i></button>' +
+          'aria-label="Require Doctor ID" aria-checked="' + (on ? 'true' : 'false') + '"' + (canChange ? '' : ' disabled') + '><i></i></button>' +
       '</div>' +
       '<p class="cline">' + esc(note) + '</p>' +
       '</section>';
@@ -3039,8 +2955,7 @@
           '<a class="back" data-nav="settings" href="#" aria-label="Back">' + ICON_BACK + '</a>' +
           '<div class="head-text"><h1>Groups</h1><p>Which groups each doctor teaches</p></div>' +
         '</div>' +
-        '<p class="cnote">Write the groups separated by a comma, the same names as the Group column in the Students tab. ' +
-          'An empty box means every group, and the ratio on Home counts the whole list again.</p>' +
+        '<p class="cnote">' + I18N.t("Use comma-separated names from the Students tab. An empty field means every group.") + '</p>' +
         '<ul class="glist">' + (rows || '<li class="grow"><p class="cnote">No doctors yet.</p></li>') + '</ul>' +
       '</main>';
 
@@ -3740,7 +3655,7 @@
         (cloud.cfg.lastSync ? '<p class="cline">Last sync ' + esc(fmtWhen(cloud.cfg.lastSync)) + '</p>' : '') +
         (bad ? '<p class="cline">' + esc(cloud.cfg.lastError) + '</p>' : '');
     } else {
-      lines = '<p class="cline">The app is working on this device only. Paste the Web App link to send attendance to the sheet.</p>';
+      lines = '<p class="cline">Attendance stays on this device. To sync new check-ins, use the Web App link and App Key from your admin.</p>';
     }
 
     app.innerHTML =
@@ -3751,13 +3666,13 @@
         '</div>' +
         doctorCard(switchConfirm) +
         '<section class="cloudcard"><p class="cstat">Language</p>' +
-          '<p class="cline">Arabic or English for the app itself. Names, lectures and everything from the sheet stay as they are.</p>' +
+          '<p class="cline">Switch here or use EN / ع on Home. Names and lecture titles stay the same.</p>' +
           '<div class="cactions">' +
             '<button class="cbtn ' + (I18N.lang() === 'ar' ? 'primary' : 'ghost') + '" id="langAr" type="button" lang="ar" aria-pressed="' + (I18N.lang() === 'ar') + '">\u0627\u0644\u0639\u0631\u0628\u064a\u0629</button>' +
             '<button class="cbtn ' + (I18N.lang() === 'en' ? 'primary' : 'ghost') + '" id="langEn" type="button" lang="en" aria-pressed="' + (I18N.lang() === 'en') + '">English</button>' +
           '</div></section>' +
         '<section class="cloudcard"><p class="cstat">Dark mode</p>' +
-          '<p class="cline">Use the moon on Home or choose Light, Dark or Follow the phone here. The choice stays on this device.</p>' +
+          '<p class="cline">Use the moon or sun on Home, or follow the phone here. The choice stays on this device.</p>' +
           '<div class="cactions">' +
             '<button class="cbtn ' + (I18N.theme() === 'auto' ? 'primary' : 'ghost') + '" id="themeAuto" type="button">Follow the phone</button>' +
             '<button class="cbtn ' + (I18N.theme() === 'light' ? 'primary' : 'ghost') + '" id="themeLight" type="button">Light</button>' +
@@ -3766,7 +3681,7 @@
         (isAdmin() ? requireCard() : '') +
         (isAdmin() ? teamCard() : '') +
         '<section class="cloudcard"><p class="cstat ' + cls + '">' + esc(status) + '</p>' + lines +
-          (on ? '<p class="cline">' + esc(hostOf(cloudUrl())) + '</p><p class="cline">Disconnect here asks you to confirm. Reconnecting to a protected sheet needs its App Key. Your lectures stay on this device.</p>' : '') +
+          (on ? '<p class="cline">' + esc(hostOf(cloudUrl())) + '</p><p class="cline">Disconnecting keeps lectures on this device. To reconnect to a protected sheet, use its App Key.</p>' : '') +
           '<div class="cactions">' +
             '<button class="cbtn primary" id="cloudGo" type="button">' + (on ? 'Connection settings' : 'Connect Google Sheets') + '</button>' +
             (on ? '<button class="cbtn ghost" id="cloudSync" type="button">Sync students now</button>' : '') +
@@ -3786,7 +3701,7 @@
           (db.students.length ? '<button class="cbtn danger" id="stuDelAll" type="button">Delete all students</button>' : '') +
           '</div></section>' : '') +
         (isAdmin() ? '<section class="cloudcard"><p class="cstat">Groups</p>' +
-          '<p class="cline">Which groups each doctor teaches. Home then counts the ratio on that doctor\u2019s own groups.</p>' +
+          '<p class="cline">Set a doctor’s groups. Attendance counts use the lecture’s roster, not this setting.</p>' +
           '<div class="cactions"><button class="cbtn ghost" id="groupsGo" type="button">Set the groups</button></div></section>' : '') +
         '<p class="cnote">Attendance sheets show each lecture. Open one to see who attended or to export a copy.</p>' +
         '<p class="cnote">Each check-in writes one row to the sheet: <b>lecture, date, doctor and Doctor ID, student ID, name, status</b> and the time. ' +
@@ -3797,11 +3712,11 @@
             '<div class="txt"><h2>Merge sheets</h2><p>Import the files other doctors send you</p></div>' + ICON_CHEV + '</a></li></ul>' : '') +
         '<ul class="setlist">' +
           '<li><a class="rowcard" data-nav="rosters" href="#"><span class="chip">' + ICON_DOC + '</span>' +
-            '<div class="txt"><h2>Rosters</h2><p>Each lecture counts against its own roster. A lecture from before rosters counts everyone on this device.</p></div>' + ICON_CHEV + '</a></li>' +
+            '<div class="txt"><h2>Rosters</h2><p>A lecture uses its saved roster. With no roster, it uses the student list on this device.</p></div>' + ICON_CHEV + '</a></li>' +
           '<li><a class="rowcard" data-nav="report" href="#"><span class="chip">' + ICON_DOC + '</span>' +
-            '<div class="txt"><h2>Term report</h2><p>Term report compares recorded attendance with the expected count for each roster. It lists unrecorded and cancelled lectures separately.</p></div>' + ICON_CHEV + '</a></li>' +
+            '<div class="txt"><h2>Term report</h2><p>Compare recorded attendance by roster on this device. Cancelled and unrecorded lectures are listed separately. There is no date filter.</p></div>' + ICON_CHEV + '</a></li>' +
           '<li><a class="rowcard" data-nav="identity" href="#"><span class="chip">' + ICON_DOC + '</span>' +
-            '<div class="txt"><h2>University identity</h2><p>' + datum(PROFILE_NAME) + ui(' · switch or add',' · تبديل أو إضافة') + '</p></div>' + ICON_CHEV + '</a></li></ul>' +
+            '<div class="txt"><h2>University identity</h2><p>' + datum(PROFILE_NAME) + ui(' · view profiles',' · عرض الجهات') + '</p></div>' + ICON_CHEV + '</a></li></ul>' +
         downloadCard() +
         '<p class="cnote">' + esc(PRODUCT.name || 'SigmaTrack') +
           (PRODUCT.version ? ' ' + esc(PRODUCT.version) : '') + '</p>' +
@@ -4289,7 +4204,7 @@
       var p = PROFILES[id] || {};
       var on = id === PROFILE_ID;
       var lead = p.logo
-        ? '<span class="idlogo"><img src="' + esc(p.logo) + '" alt=""></span>'
+        ? '<span class="idlogo">' + themedLogo(p, '', '') + '</span>'
         : '<span class="chip">' + esc((p.short || p.name || '?').slice(0, 2).toUpperCase()) + '</span>';
       return '<li><button class="rowcard" data-pick="' + esc(id) + '" type="button">' + lead +
         '<div class="txt"><h2>' + esc(p.name || id) + '</h2>' +
@@ -4305,7 +4220,7 @@
         '</div>' +
         '<ul class="list">' + rows + '</ul>' +
         '<p class="idnote">Each institution keeps its own lectures, students and imported sheets on this device. Switching shows that institution\u2019s records only.</p>' +
-        '<p class="idnote">Another university, college or school is added for you by whoever set the app up: it appears here, ready to switch to.</p>' +
+        '<p class="idnote">Only institutions set up for this app appear here. Switching does not move records between institutions.</p>' +
       '</main>';
 
     [].forEach.call(app.querySelectorAll('[data-pick]'), function (b) {

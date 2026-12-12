@@ -15,7 +15,8 @@
      short  the letter(s) in the mark when there is no image
      mark   optional square image for the mark (a crest or a monogram);
             leave it '' to show `short` as a letter
-     logo   optional wide logo, used on the University identity screen only
+     logo   optional wide logo for identity and sign-in
+     logoDark optional dark artwork for those same places
 
    `colors` is the app's current palette. Change it only if an institution
    wants different colours.
@@ -30,7 +31,8 @@ window.BRAND = {
       mark: '',
       /* The wordmark on the auth screens: the real logo, never the name set
          as text. Sized by .screen.signin .slogo, so it never stretches. */
-      logo: 'sigmatrack-logo.png'
+      logo: 'sigmatrack-logo.png',
+      logoDark: 'assets/sigmatrack-full-dark.png'
     },
     /* One institution. A doctor who signs in under it sees this name and mark. */
     bue: {

@@ -1990,3 +1990,184 @@ html[data-theme="dark"] .screen.signin input:focus { border-color: #8AD6E9; }
 html[data-theme="dark"] .screen.signin .sscan { color: #8AD6E9; }
 
 .screen .back { color: var(--ink); }
+
+/* Dark UI surfaces. Keep native menus, keyboard focus and autofill in the
+   same palette as the app, including controls with more specific base rules. */
+html[data-theme="dark"] {
+  color-scheme: dark;
+  --night-text: #E7EDF0;
+  --night-field: #0E1418;
+  --night-raised: #232E36;
+  --night-edge: #657681;
+  --night-focus: #8AD6E9;
+}
+html[data-theme="dark"] :is(input, select, textarea) { caret-color: var(--night-focus); accent-color: var(--night-focus); }
+html[data-theme="dark"] :is(.sheetbox input, select:where(#fRoster), .screen.groups .grow input,
+  .screen.studentslist .searchbox, .screen.settings .cfield input, .screen.signin input,
+  .screen.compose .msgselect, .screen.compose .msginput, .live #cid, .screen .field) {
+  background-color: var(--night-field); color: var(--night-text); border-color: var(--night-edge);
+}
+html[data-theme="dark"] .modal .sheetbox input.locked,
+html[data-theme="dark"] :is(input, textarea)[readonly] {
+  background-color: #22303A; color: var(--secondary-readable); border-color: var(--night-edge);
+}
+html[data-theme="dark"] :is(select, textarea, input)::placeholder { opacity: 1; color: var(--secondary-readable); }
+html[data-theme="dark"] option { color: var(--night-text); background-color: var(--night-field); }
+html[data-theme="dark"] :is(input, textarea):autofill {
+  box-shadow: 0 0 0 1000px var(--night-field) inset; -webkit-text-fill-color: var(--night-text);
+}
+html[data-theme="dark"] :is(input, select, textarea, button):disabled { opacity: 1; cursor: not-allowed; }
+html[data-theme="dark"] :is(input, select, textarea, button):disabled:not([hidden]) {
+  background: var(--night-raised); color: var(--secondary-readable); border-color: var(--night-edge);
+}
+html[data-theme="dark"] :is(a[href], button, input, select, textarea):focus-visible {
+  outline: 2px solid var(--night-focus); outline-offset: 2px;
+}
+html[data-theme="dark"] :is(input, select, textarea):focus { outline-offset: -2px; }
+html[data-theme="dark"] :is(button:not(:disabled), a[href]):active { filter: brightness(1.14); }
+
+/* Start and degree sheets, plus secondary/destructive controls. */
+html[data-theme="dark"] :is(.modal, .sheetbg) { background: rgba(9, 14, 18, .65); }
+html[data-theme="dark"] :is(.sheetbox .actions .ghost, .sheetopt, .screen .export, .screen :where(#cancelBtn),
+  .screen.settings .tchip.r-doctor, .screen.settings .tdegree, .screen.settings .trole:not(.on), .screen.settings .tcancel) {
+  background: var(--night-raised); border-color: var(--night-edge); color: var(--night-text);
+}
+html[data-theme="dark"] .sheetbox .actions .ghost { box-shadow: inset 0 0 0 1px var(--night-edge); }
+html[data-theme="dark"] :is(.sheetwrap .sheetopt.on, .screen.settings .tdegree.on) {
+  background: #223B45; color: var(--night-focus); border-color: var(--night-focus);
+}
+html[data-theme="dark"] :is(.sheetbox .sheetsub, .sheetcancel, .screen.settings .teamrow .tinfo p) { color: var(--secondary-readable); }
+html[data-theme="dark"] :is(.screen .export.dellect, .screen .end) {
+  background: #2A1B1E; color: #FF9AA3; border-color: #A75964; box-shadow: none;
+}
+html[data-theme="dark"] :is(.screen .delrow svg, .screen .end svg) [stroke]:not([stroke="none"]) { stroke: #FF9AA3; }
+html[data-theme="dark"] :is(.lecture, .rowcard) .chip svg [stroke]:not([stroke="none"]) { stroke: #8AD6E9; }
+html[data-theme="dark"] .attendee.quiet .tick { background: #22303A; }
+html[data-theme="dark"] :is(.attendee, .screen.identity) .tick svg [stroke]:not([stroke="none"]) { stroke: #8ADEA5; }
+html[data-theme="dark"] .screen.settings .teamrow .tinfo h2 { color: var(--night-text); }
+html[data-theme="dark"] .screen.settings .teamlist li + li { border-color: #2A343B; }
+html[data-theme="dark"] .screen .hnum { background: #22303A; color: var(--night-focus); }
+html[data-theme="dark"] .screen.sheets .offbanner,
+html[data-theme="dark"] .screen .syncnote { background: #32281D; color: #FFD595; border-color: #674B2B; }
+html[data-theme="dark"] .screen.sheets .offtitle { color: #FFD595; }
+html[data-theme="dark"] .frozenbar { background: #2A1B1E; border-color: #5A2A30; }
+html[data-theme="dark"] .frozenbar :is(.fhead, .ftext, .fnote) { color: #FFB5BC; }
+html[data-theme="dark"] .screen.signin :is(.slink, .sconnect) { color: var(--night-focus); }
+html[data-theme="dark"] .screen.signin .serr { color: #FF9AA3; }
+
+/* A measured 44px touch box. Use the same layout in both themes. */
+:root { --tap-size: 44px; }
+:is(.screen button, .modal button, .screen a.back, .home a.start,
+  .screen a.viewall, .sheetwrap button, .scanner button, .update-bar) {
+  min-height: var(--tap-size); min-width: var(--tap-size);
+}
+:is(.screen, .modal) :is(input:not([type="hidden"]):not([type="file"]), select, textarea) {
+  min-height: var(--tap-size); min-width: 0;
+}
+:is(.screen .back, .screen.signin .sscan) { flex-shrink: 0; }
+.screen .back { display: flex; align-items: center; justify-content: center; }
+.screen.signin .srow input { flex: 1 1 0; }
+#startForm { padding-inline: calc(60 * var(--k)); }
+#startForm :is(input, select) {
+  font-family: inherit; font-size: max(13px, calc(36 * var(--k))); line-height: 1.3;
+}
+select#fRoster { padding: 0 calc(28 * var(--k)); border-radius: calc(30 * var(--k)); }
+/* Keep the compact switch track inside its 44px button. The older extra
+   tap pads are no longer needed and must not overlap neighbouring chips. */
+.screen.settings #setReq {
+  min-height: 44px; min-width: 44px; background: transparent; isolation: isolate;
+}
+.screen.settings #setReq::after {
+  z-index: -1; inset: 50% 0 auto; height: calc(70 * var(--k));
+  transform: translateY(-50%); border-radius: 99px; background: #D9DEE2;
+}
+.screen.settings #setReq.on::after { background: var(--green); }
+.screen.settings :is(.tdegree, .tstat)::after { content: none; }
+
+html[data-theme="dark"] .screen.sheets .offtext { color: #EED4AF; }
+html[data-theme="dark"] .screen.studentslist .searchbox::placeholder { color: var(--secondary-readable); }
+html[data-theme="dark"] .screen.signin .slink { background: var(--night-raised); color: var(--night-text); }
+html[data-theme="dark"] :is(.lecture, .rowcard) .chip svg g[fill="none"] { fill: none; }
+html[data-theme="dark"] .screen.identity .tick { background: #16301F; }
+html[data-theme="dark"] .screen.settings #setReq:not(.on)::after { background: #52616B; }
+html[data-theme="dark"] .screen.settings :is(.tstat, .teamcard .tlive):not(.on) {
+  background: var(--night-raised); color: var(--night-text); border-color: var(--night-edge);
+}
+html[data-theme="dark"] .screen.settings :is(.tstat.on, .teamcard .tlive.on) {
+  background: #16301F; color: #8ADEA5; border-color: #4D855C;
+}
+html[data-theme="dark"] .screen.settings .tchip.r-frozen { background: #2A1B1E; color: #FF9AA3; border-color: #A75964; }
+html[data-theme="dark"] .screen.sheets .cstat.bad { color: #FF9AA3 !important; }
+html[data-theme="dark"] .screen.settings .cbtn.danger {
+  color: #FF9AA3; background: #2A1B1E; border-color: #A75964;
+}
+html[data-theme="dark"] .screen.settings .cbtn.danger-fill { color: #FFD5D8; background: #5A2A30; }
+html[data-theme="dark"] .screen.settings :is(.sheetopt, .cbtn.ghost):disabled,
+html[data-theme="dark"] .screen.signin .sgo:disabled,
+html[data-theme="dark"] .sheetbox .actions button:disabled {
+  background: var(--night-raised) !important; color: var(--secondary-readable) !important;
+  border-color: var(--night-edge) !important; opacity: 1;
+}
+html[data-theme="dark"] :is(.sheetbox input, .screen.settings .cfield input, .screen.signin input,
+  .screen.groups .grow input, .screen.studentslist .searchbox):focus-visible {
+  outline: 2px solid var(--night-focus); outline-offset: -2px;
+}
+
+
+/* Keep a presence count together; break before it on narrow cards. */
+.home .lecture-when, .home .lecture-count { white-space: nowrap; }
+.home .lecture .ltext p { white-space: normal; }
+.live .checkin #cid { min-width: 0; padding-inline: 8px; border-radius: calc(24 * var(--k)); }
+html[data-theme="dark"] .live .checkin #cid { box-shadow: inset 0 0 0 1px var(--night-edge); }
+html[data-theme="dark"] .summary .bar i { background: #7FC4D6; }
+.live .attendee {
+  height: auto; min-height: calc(130 * var(--k)); display: flex; align-items: center;
+  gap: calc(20 * var(--k)); padding: calc(14 * var(--k)) calc(36 * var(--k));
+}
+.live .attendee :is(.avatar, .who, .tick) { position: static; }
+.live .attendee .who { flex: 1 1 auto; min-width: 0; }
+.live .attendee :is(.avatar, .tick) { flex: 0 0 auto; }
+
+.sheetwrap .sheetbox { padding-inline: calc(60 * var(--k)); }
+.sheetopt { text-align: start; }
+.screen.sheets .offbanner { margin-inline: calc(60 * var(--k)); }
+html[data-theme="dark"] .screen.sheets .lecrow { background: transparent; }
+
+/* Reserve explicit text/control columns. The knob moves logically in RTL
+   and stays entirely within the visual track in either language. */
+.screen.settings .setrow {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center; column-gap: max(12px, calc(30 * var(--k)));
+}
+.screen.settings .settext { overflow-wrap: anywhere; }
+.screen.settings #setReq { --switch-knob: calc(58 * var(--k)); }
+.screen.settings #setReq::after { inset-inline: 0; }
+.screen.settings #setReq.on::after { background: var(--teal); }
+html[data-theme="dark"] .screen.settings #setReq.on::after { background: #34697B; }
+.screen.settings #setReq i {
+  position: absolute; inset-block-start: 50%; inset-inline-start: calc(6 * var(--k));
+  inset-inline-end: auto; width: var(--switch-knob); height: var(--switch-knob);
+  transform: translateY(-50%); transition: inset-inline-start .18s ease;
+}
+.screen.settings #setReq.on i {
+  inset-inline-start: calc(100% - var(--switch-knob) - 6 * var(--k));
+  transform: translateY(-50%);
+}
+.screen.settings .teamcard .teamhead {
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center;
+  text-align: start;
+}
+.screen.settings .teamcard .teamsum {
+  text-align: end; white-space: normal; overflow: visible; overflow-wrap: anywhere;
+}
+.screen.settings .cloudcard .cactions { margin-inline: 0; }
+.screen.settings .cloudcard .cbtn {
+  height: auto; padding-block: 8px; line-height: 1.3; overflow-wrap: anywhere;
+}
+.screen .rowcard { min-width: 0; text-align: start; }
+.screen .rowcard .txt { overflow-wrap: anywhere; }
+.screen .rowcard .txt h2 { white-space: normal; overflow: visible; line-height: 1.25; }
+.sheets .lecrow .rowcard.leccard { align-items: center; }
+.sheets .lecrow .rowcard.leccard .chip { margin-top: 0; }
+.sheets .lecrow .rowcard.leccard .pill { align-self: center; margin-top: 0 !important; }
+.screen.identity .rowcard .tick { flex: 0 0 auto; }
