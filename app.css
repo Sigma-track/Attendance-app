@@ -1019,7 +1019,10 @@ body { display: block; background: #fff; }
    margins fall to zero and the screen scrolls from the top instead of clipping. */
 .screen.signin .sbrand { flex: 0 0 auto; display: flex; justify-content: center; margin-top: auto; }
 .screen.signin .smain { flex: 0 0 auto; display: flex; flex-direction: column; justify-content: flex-start; margin-bottom: auto; padding-top: calc(36 * var(--k)); }
-.screen.signin .slogo { height: calc(96 * var(--k)); width: auto; display: block; }
+.screen.signin .slogo {
+  height: calc(124 * var(--k)); width: auto; max-width: calc(620 * var(--k));
+  display: block; object-fit: contain;
+}
 .screen.signin .uniname { font-size: calc(34 * var(--k)); font-weight: 700; color: var(--teal); }
 .screen.signin h1 { margin: 0; font-size: calc(56 * var(--k)); font-weight: 700; letter-spacing: -.01em; color: var(--teal); }
 .screen.signin .ssub { margin: calc(16 * var(--k)) 0 0; font-size: calc(29 * var(--k)); line-height: 1.45; color: var(--muted); }
@@ -1093,9 +1096,14 @@ body { display: block; background: #fff; }
 .screen.settings .teamcard .teamchev.open { transform: rotate(-90deg); }
 .screen.settings .teamcard .teamchev svg { width: 100%; height: 100%; }
 .screen.settings .teamcard .teamlist { list-style: none; margin: calc(22 * var(--k)) 0 0; padding: 0; display: flex; flex-direction: column; gap: calc(14 * var(--k)); }
-.screen.settings .teamrow { display: flex; align-items: center; gap: calc(18 * var(--k)); flex-wrap: wrap; }
-.screen.settings .teamrow .tinfo { flex: 1 1 auto; min-width: 0; }
-.screen.settings .teamrow .tinfo h2 { margin: 0; font-size: calc(32 * var(--k)); font-weight: 600; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* One doctor = one block: the name gets the full width on its own line, the ID
+   sits under it, and the role and Live-now badges sit on a third line. Side by
+   side, the badges squeezed the name into a narrow column and Arabic names
+   broke against the ID line. */
+.screen.settings .teamrow { display: flex; flex-direction: column; align-items: stretch; gap: calc(8 * var(--k)); flex-wrap: nowrap; padding-top: calc(18 * var(--k)); }
+.screen.settings .teamlist li + li { border-top: calc(2 * var(--k)) solid #EEF2F3; }
+.screen.settings .teamrow .tinfo { flex: 0 0 auto; min-width: 0; width: 100%; }
+.screen.settings .teamrow .tinfo h2 { margin: 0; font-size: calc(32 * var(--k)); font-weight: 600; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 1.6; padding-block: calc(2 * var(--k)); }
 .screen.settings .teamrow .tinfo p { margin: calc(4 * var(--k)) 0 0; font-size: calc(26 * var(--k)); color: var(--muted); }
 .screen.settings .teamrow .you { font-size: calc(22 * var(--k)); font-weight: 600; color: var(--label); letter-spacing: calc(1 * var(--k)); text-transform: uppercase; }
 .screen.settings .tchip.static { cursor: default; }
@@ -1237,3 +1245,309 @@ body { display: block; background: #fff; }
   font-size: calc(30 * var(--k)); font-weight: 700; padding: 0 calc(14 * var(--k));
 }
 .scan-banner .scan-name { flex: 1 1 auto; font-size: calc(32 * var(--k)); font-weight: 600; line-height: 1.25; }
+
+/* ===== Live now: the card on Home and the Now screen ===== */
+.home .nowcard {
+  position: relative; left: auto; top: auto; width: auto;
+  margin: calc(env(safe-area-inset-top, 0px) + 20 * var(--k)) calc(60 * var(--k)) 0;
+  display: flex; align-items: center; gap: calc(18 * var(--k));
+  padding: calc(24 * var(--k)) calc(30 * var(--k));
+  border-radius: calc(30 * var(--k)); text-decoration: none;
+  background: #EEF4F5; border: calc(2 * var(--k)) solid #DCE7E9;
+}
+.home .nowcard.on { background: #EAF3EC; border-color: #CFE3D3; }
+.home .nowcard .nowdot { flex: 0 0 auto; width: calc(20 * var(--k)); height: calc(20 * var(--k)); border-radius: 50%; background: #C3CDD2; }
+.home .nowcard.on .nowdot { background: var(--ok, #2E7D32); box-shadow: 0 0 calc(14 * var(--k)) rgba(46,125,50,.45); }
+.home .nowcard .nowtext { flex: 1 1 auto; min-width: 0; display: flex; align-items: baseline; gap: calc(14 * var(--k)); }
+.home .nowcard .nowtext b { font-size: calc(31 * var(--k)); font-weight: 600; color: var(--ink); letter-spacing: -.01em; }
+.home .nowcard .nowwarn { font-size: calc(25 * var(--k)); font-weight: 600; color: var(--red); }
+.home .nowcard .chev { flex: 0 0 auto; width: calc(26 * var(--k)); height: calc(26 * var(--k)); color: var(--label); }
+.home .nowcard .chev svg { width: 100%; height: 100%; }
+
+.screen.now .section-head { position: relative; left: auto; top: auto; width: auto; height: auto; margin: calc(42 * var(--k)) calc(60 * var(--k)) 0; }
+.screen.now .list { position: relative; left: auto; top: auto; width: auto; flex: 0 0 auto; overflow: visible; list-style: none; margin: calc(22 * var(--k)) calc(60 * var(--k)) 0; padding: 0; display: flex; flex-direction: column; gap: calc(16 * var(--k)); }
+.screen.now .nowrow { display: flex; align-items: center; gap: calc(18 * var(--k)); padding: calc(22 * var(--k)) calc(26 * var(--k));
+  border-radius: calc(30 * var(--k)); background: #fff; box-shadow: 0 calc(4 * var(--k)) calc(12 * var(--k)) rgba(29,53,87,.05); }
+.screen.now .nowrow.late { border-left: calc(8 * var(--k)) solid var(--red); }
+.screen.now .nowrow .avatar { flex: 0 0 auto; width: calc(84 * var(--k)); height: calc(84 * var(--k)); border-radius: 50%; background: #EDF1F2;
+  display: flex; align-items: center; justify-content: center; font-size: calc(30 * var(--k)); font-weight: 600; color: var(--teal); }
+.screen.now .nowrow .who { flex: 1 1 auto; min-width: 0; }
+.screen.now .nowrow .who h2 { margin: 0; font-size: calc(32 * var(--k)); font-weight: 600; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 1.6; padding-block: calc(2 * var(--k)); }
+.screen.now .nowrow .who p { margin: calc(8 * var(--k)) 0 0; font-size: calc(26 * var(--k)); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.screen.now .nowcount { flex: 0 0 auto; font-size: calc(27 * var(--k)); color: var(--muted); }
+.screen.now .nowcount b { font-size: calc(34 * var(--k)); color: var(--teal); }
+.screen.now .warnbox { border: calc(3 * var(--k)) solid var(--red); }
+.screen.now .nowwarnlist { list-style: none; margin: calc(14 * var(--k)) 0 0; padding: 0; display: flex; flex-direction: column; gap: calc(12 * var(--k)); }
+.screen.now .nowwarnlist li { font-size: calc(27 * var(--k)); line-height: 1.45; color: var(--ink); }
+
+/* The Live now permission toggle in the team row */
+.screen.settings .teamcard .tchips { display: flex; align-items: center; gap: calc(10 * var(--k)); flex: 0 0 auto; flex-wrap: wrap; justify-content: flex-start; width: 100%; margin-top: calc(6 * var(--k)); }
+.screen.settings .teamcard .tchip { height: calc(64 * var(--k)); padding: 0 calc(20 * var(--k)); font-size: calc(24 * var(--k)); border-radius: calc(32 * var(--k)); }
+.screen.settings .teamcard .tlive { font: inherit; font-size: calc(21 * var(--k)); font-weight: 600; letter-spacing: .01em;
+  padding: calc(7 * var(--k)) calc(15 * var(--k)); border-radius: calc(20 * var(--k));
+  border: calc(2 * var(--k)) solid #DCE7E9; background: #fff; color: var(--muted); cursor: pointer; white-space: nowrap; }
+.screen.settings .teamcard .tlive.on { border-color: #2E7D32; color: #2E7D32; background: #EAF3EC; }
+.screen.settings .teamcard .tlive.static { cursor: default; opacity: .85; }
+
+/* =====================================================================
+   home: the minimal profile layout.
+   A small institution mark and its name at the top, the date and the
+   title, the checked-in card, then Start Lecture carrying the screen.
+   An institution profile swaps the mark and the name; the layout is the
+   same for every one of them.
+   ===================================================================== */
+.screen.home { background: #fff; }
+.home .instbar {
+  display: flex; align-items: center; gap: calc(20 * var(--k));
+  margin: calc(env(safe-area-inset-top, 0px) + 34 * var(--k)) calc(60 * var(--k)) 0;
+}
+.home .imark {
+  flex: 0 0 auto; width: calc(66 * var(--k)); height: calc(66 * var(--k));
+  border-radius: calc(20 * var(--k)); background: var(--teal); color: #fff;
+  display: flex; align-items: center; justify-content: center; overflow: hidden;
+  font-size: calc(34 * var(--k)); font-weight: 700; letter-spacing: -.01em;
+}
+.home .imark img { width: 100%; height: 100%; object-fit: contain; display: block; }
+.home .iname {
+  min-width: 0; font-size: calc(37 * var(--k)); font-weight: 600; color: var(--teal);
+  letter-spacing: -.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.home .hero {
+  position: relative; left: auto; top: auto; width: auto; height: auto;
+  overflow: visible; padding: 0 calc(60 * var(--k));
+}
+.home .cover { display: none; }
+.home .hero-body { position: static; left: auto; top: auto; width: auto; margin-top: calc(44 * var(--k)); }
+.home .eyebrow { position: static; left: auto; top: auto; margin: 0; font-size: calc(31 * var(--k)); color: var(--label); letter-spacing: .01em; }
+.home .title { position: static; left: auto; top: auto; margin: calc(12 * var(--k)) 0 0; font-size: calc(100 * var(--k)); line-height: 1.02; }
+.home .subtitle { position: static; left: auto; top: auto; margin: calc(14 * var(--k)) 0 0; font-size: calc(39 * var(--k)); line-height: 1.3; white-space: normal; }
+.home .statcard {
+  margin-top: calc(36 * var(--k)); padding: calc(32 * var(--k)) calc(36 * var(--k)) calc(34 * var(--k));
+  background: #fff; border: calc(2 * var(--k)) solid #E5E9ED; border-radius: calc(42 * var(--k));
+  box-shadow: 0 calc(6 * var(--k)) calc(18 * var(--k)) rgba(29,53,87,.05);
+}
+.home .counter { position: static; left: auto; top: auto; display: flex; align-items: baseline; gap: calc(12 * var(--k)); margin: 0; }
+.home .counter .num { font-size: calc(90 * var(--k)); }
+.home .counter .rest { font-size: calc(37 * var(--k)); }
+.home .counter .pct {
+  margin-left: auto; align-self: center; padding: calc(10 * var(--k)) calc(24 * var(--k));
+  border-radius: calc(30 * var(--k)); background: #EEF4F5; color: var(--teal);
+  font-size: calc(33 * var(--k)); font-weight: 700;
+}
+.home .statcard .bar { position: static; left: auto; top: auto; width: auto; margin-top: calc(26 * var(--k)); height: calc(14 * var(--k)); }
+.home .start {
+  position: relative; left: auto; top: auto; width: auto;
+  margin: calc(36 * var(--k)) calc(60 * var(--k)) 0;
+  height: calc(134 * var(--k)); border-radius: calc(40 * var(--k));
+  box-shadow: 0 calc(10 * var(--k)) calc(24 * var(--k)) rgba(23,60,72,.18), 0 calc(3 * var(--k)) calc(8 * var(--k)) rgba(23,60,72,.10);
+}
+.home .start .chip { width: calc(84 * var(--k)); height: calc(84 * var(--k)); margin-left: calc(36 * var(--k)); border-radius: calc(24 * var(--k)); }
+.home .start .chip svg { width: calc(42 * var(--k)); height: calc(42 * var(--k)); }
+.home .start .label { margin-left: calc(42 * var(--k)); font-size: calc(53 * var(--k)); }
+.home .start .chev { margin-right: calc(40 * var(--k)); width: calc(34 * var(--k)); height: calc(34 * var(--k)); }
+.home .section-head { position: relative; left: auto; top: auto; width: auto; height: auto; margin: calc(46 * var(--k)) calc(60 * var(--k)) 0; align-items: center; }
+.home .section-head .accent { display: none; }
+.home .section-head .label { font-size: calc(30 * var(--k)); letter-spacing: .06em; }
+.home .lectures { position: relative; left: auto; top: auto; width: auto; margin: calc(24 * var(--k)) calc(60 * var(--k)) 0; gap: calc(18 * var(--k)); }
+.home .lecture { border: calc(2 * var(--k)) solid #E8EBEE; box-shadow: none; }
+.home .product-foot { padding-top: calc(56 * var(--k)); }
+
+/* A row subtitle is one line: a wrapped "0 of 5 present" makes the cards
+   ragged and reads as a second field. */
+.rowcard p { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* ===== touch targets: nothing tappable under 44px ===== */
+.checkin { height: max(calc(132 * var(--k)), 56px); }
+.checkin button { height: max(calc(88 * var(--k)), 44px); }
+.checkin .scan { width: max(calc(88 * var(--k)), 44px); height: max(calc(88 * var(--k)), 44px); }
+.delrow, .screen.studentslist .attendee .delrow { width: 44px; height: 44px; padding: 0; }
+.delrow svg { width: calc(40 * var(--k)); height: calc(40 * var(--k)); }
+.screen.sheets .offgo { height: max(calc(88 * var(--k)), 44px); }
+.screen.settings .teamcard .teamhead { min-height: 44px; }
+.screen.signin .sconnect { min-height: 44px; display: inline-flex; align-items: center; }
+
+/* ج · the role badge: one rule for the tappable role button and the static
+   chip beside it, so the word sits in the middle of the pill in both. */
+.screen.settings .tchip,
+.screen.settings .tchip.static {
+  display: inline-flex; align-items: center; justify-content: center;
+  text-align: center; line-height: 1;
+}
+
+/* ===== help screens and the two Home icons ===== */
+.home .helprow { display: flex; gap: calc(18 * var(--k)); margin: calc(30 * var(--k)) calc(60 * var(--k)) 0; }
+.home .helptile {
+  flex: 1 1 0; min-width: 0; min-height: 104px; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: calc(14 * var(--k));
+  padding: calc(26 * var(--k)) calc(16 * var(--k)); border: calc(2 * var(--k)) solid #E8EBEE;
+  border-radius: calc(34 * var(--k)); background: #fff; text-decoration: none;
+  color: var(--teal); font-size: calc(30 * var(--k)); font-weight: 600; text-align: center; line-height: 1.25;
+}
+.home .helptile svg { width: calc(48 * var(--k)); height: calc(48 * var(--k)); display: block; }
+.screen.help { display: flex; flex-direction: column; }
+.screen.help .helplist {
+  flex: 1 1 auto; overflow-y: auto; -webkit-overflow-scrolling: touch;
+  margin: calc(28 * var(--k)) calc(60 * var(--k)) 0; padding: 0 0 calc(48 * var(--k));
+  display: flex; flex-direction: column; gap: calc(20 * var(--k));
+}
+.hcard { background: #fff; border: calc(2 * var(--k)) solid #E8EBEE; border-radius: calc(34 * var(--k)); padding: calc(28 * var(--k)) calc(30 * var(--k)); }
+.hstep { margin: 0; display: flex; align-items: center; gap: calc(16 * var(--k)); font-size: calc(36 * var(--k)); font-weight: 700; color: var(--teal); line-height: 1.2; }
+.hnum { flex: 0 0 auto; width: calc(50 * var(--k)); height: calc(50 * var(--k)); border-radius: 50%; background: #EEF4F5; color: var(--teal); display: flex; align-items: center; justify-content: center; font-size: calc(28 * var(--k)); font-weight: 700; }
+.hmsg { margin: calc(12 * var(--k)) 0 0 calc(66 * var(--k)); font-size: calc(27 * var(--k)); color: var(--muted); }
+.hlist { margin: calc(14 * var(--k)) 0 0 calc(66 * var(--k)); padding-left: calc(36 * var(--k)); display: flex; flex-direction: column; gap: calc(10 * var(--k)); }
+.hlist li { font-size: calc(30 * var(--k)); line-height: 1.42; color: var(--ink); }
+.hwarn { margin: 0; padding: calc(24 * var(--k)) calc(28 * var(--k)); border-radius: calc(30 * var(--k)); background: #FDF6E8; border: calc(2 * var(--k)) solid #F0DFBC; color: #7A5A12; font-size: calc(28 * var(--k)); line-height: 1.45; }
+
+/* the last small targets the review found */
+.sheets .lecrow { width: 100%; }
+.sheets .lecrow .rowcard { min-width: 0; }
+.sheets .lecrow .listdel { margin-right: 0; }
+.home .nowcard { min-height: 44px; }
+.section-head .viewall { min-height: 44px; display: inline-flex; align-items: center; padding-left: 8px; }
+.screen.settings .setReq { min-height: 44px; min-width: 44px; display: inline-flex; align-items: center; justify-content: center; }
+
+/* the require-ID switch and the scanner's close pill are also taps */
+/* the switch keeps its look; an invisible pad gives it a 44px tap area */
+.screen.settings #setReq { position: relative; }
+.screen.settings #setReq::after { content: ''; position: absolute; inset: calc(-10 * var(--k)) calc(-8 * var(--k)); }
+#cid { min-height: 44px; }
+.scanner-close { height: max(calc(92 * var(--k)), 44px); }
+
+/* the count under the date on the sheets list, so nothing is cut off */
+.rowcard p.sub2 { margin-top: calc(4 * var(--k)); color: var(--label); }
+
+/* a note inside a help card: the point a doctor must not miss */
+.hcard .hnote { margin: calc(16 * var(--k)) 0 0 calc(66 * var(--k)); font-size: calc(29 * var(--k)); line-height: 1.45; color: var(--teal); font-weight: 600; }
+
+/* a lecture row has the height to spare, so the title wraps instead of
+   being cut, and the date, time and count stay under it */
+.sheets .lecrow .rowcard.leccard { align-items: flex-start; }
+.sheets .lecrow .rowcard.leccard .chip { margin-top: calc(6 * var(--k)); }
+.sheets .lecrow .rowcard.leccard h2 { white-space: normal; overflow: visible; text-overflow: clip; line-height: 1.25; }
+.sheets .lecrow .rowcard.leccard .pill { align-self: flex-start; margin-top: calc(4 * var(--k)) !important; }
+.sheets .lecrow .rowcard.leccard .chev { align-self: center; }
+
+/* ===== أ · a frozen doctor ===== */
+.screen.settings .tchip.r-frozen { background: #FBE9EA; border-color: #F0C9CC; color: #A3121F; }
+.screen.settings .tstat {
+  flex: 0 0 auto; position: relative; height: calc(78 * var(--k)); padding: 0 calc(24 * var(--k));
+  border-radius: calc(39 * var(--k)); border: calc(3 * var(--k)) solid #E3E8EB; background: #fff;
+  color: var(--red); font: inherit; font-size: calc(24 * var(--k)); font-weight: 600; cursor: pointer;
+  display: inline-flex; align-items: center; justify-content: center; line-height: 1;
+}
+/* same pill as the chips, with a 44px tap pad around it */
+.screen.settings .tstat::after { content: ''; position: absolute; inset: calc(-9 * var(--k)) calc(-6 * var(--k)); }
+.screen.settings .tstat.on { background: #EAF3EC; border-color: #2E7D32; color: #2E7D32; }
+.frozenbar {
+  margin: calc(20 * var(--k)) calc(60 * var(--k)) 0; padding: calc(26 * var(--k)) calc(30 * var(--k));
+  border-radius: calc(30 * var(--k)); background: #FBE9EA; border: calc(2 * var(--k)) solid #F0C9CC;
+}
+.frozenbar .fhead { margin: 0; font-size: calc(32 * var(--k)); font-weight: 700; color: #A3121F; }
+.frozenbar .ftext { margin: calc(8 * var(--k)) 0 0; font-size: calc(28 * var(--k)); line-height: 1.45; color: #7A2A31; }
+.frozenbar .fnote { margin: calc(8 * var(--k)) 0 0; font-size: calc(26 * var(--k)); color: #8A6D2F; }
+
+/* the action row under a doctor's name: even gaps, and it wraps instead of
+   running the pills into each other */
+.screen.settings .teamcard .tchips { column-gap: calc(14 * var(--k)); row-gap: calc(16 * var(--k)); align-items: center; }
+
+/* ===== هـ · the groups screen ===== */
+.screen.groups .glist {
+  list-style: none; margin: calc(22 * var(--k)) calc(60 * var(--k)) calc(48 * var(--k)); padding: 0;
+  display: flex; flex-direction: column; gap: calc(20 * var(--k));
+}
+.screen.groups .grow {
+  display: flex; flex-direction: column; gap: calc(10 * var(--k));
+  background: #fff; border-radius: calc(34 * var(--k)); padding: calc(26 * var(--k)) calc(30 * var(--k));
+  box-shadow: 0 calc(8 * var(--k)) calc(20 * var(--k)) rgba(29,53,87,.07);
+}
+.screen.groups .grow label { font-size: calc(32 * var(--k)); font-weight: 600; color: var(--ink); }
+.screen.groups .grow .gid { font-size: calc(26 * var(--k)); font-weight: 500; color: var(--muted); }
+.screen.groups .grow input {
+  height: calc(112 * var(--k)); border-radius: calc(28 * var(--k)); border: calc(3 * var(--k)) solid #E3E8EB;
+  padding: 0 calc(24 * var(--k)); font: inherit; font-size: calc(30 * var(--k)); color: var(--ink); background: #fff;
+}
+.screen.groups .grow input:focus { outline: none; border-color: var(--teal); }
+.screen.groups .grow .cbtn { margin-top: calc(4 * var(--k)); }
+
+/* د · the degree button in a team row */
+.screen.settings .tdegree {
+  flex: 0 0 auto; position: relative; height: calc(78 * var(--k)); padding: 0 calc(24 * var(--k));
+  border-radius: calc(39 * var(--k)); border: calc(3 * var(--k)) dashed #D6DEE4; background: #fff;
+  color: var(--muted); font: inherit; font-size: calc(24 * var(--k)); font-weight: 600; cursor: pointer;
+  display: inline-flex; align-items: center; justify-content: center; line-height: 1; white-space: nowrap;
+}
+.screen.settings .tdegree.on { border-style: solid; border-color: #CFE0DA; background: #F3F8F6; color: var(--teal); }
+.screen.settings .tdegree::after { content: ''; position: absolute; inset: calc(-9 * var(--k)) calc(-6 * var(--k)); }
+
+/* Degree picker: rides over the screen, so the team list never jumps. */
+.sheetwrap { position: fixed; inset: 0; z-index: 70; display: flex; align-items: flex-end; }
+.sheetbg { position: absolute; inset: 0; background: rgba(16, 26, 32, 0.42); }
+.sheetbox {
+  position: relative; width: 100%; background: #fff;
+  border-radius: calc(26 * var(--k)) calc(26 * var(--k)) 0 0;
+  padding: calc(24 * var(--k)) calc(20 * var(--k)) calc(26 * var(--k));
+  box-shadow: 0 -10px 34px rgba(16, 26, 32, 0.2);
+}
+.sheetbox h2 { margin: 0; font-size: calc(34 * var(--k)); color: #16232B; }
+.sheetbox .sheetsub { margin: calc(4 * var(--k)) 0 calc(18 * var(--k)); font-size: calc(27 * var(--k)); color: #6B7480; }
+.sheetopt {
+  display: flex; width: 100%; align-items: center; justify-content: space-between; gap: calc(12 * var(--k));
+  padding: calc(17 * var(--k)) calc(18 * var(--k)); margin-bottom: calc(10 * var(--k));
+  border: calc(1.6 * var(--k)) solid #E3E7EB; border-radius: calc(16 * var(--k));
+  background: #fff; font: inherit; font-size: calc(30 * var(--k)); color: #22303A; text-align: left;
+}
+.sheetopt.on { border-color: var(--teal); background: #F3F8F6; color: var(--teal); font-weight: 600; }
+.sheetopt svg { width: calc(30 * var(--k)); height: calc(30 * var(--k)); flex: 0 0 auto; }
+.sheetcancel {
+  width: 100%; margin-top: calc(4 * var(--k)); padding: calc(16 * var(--k));
+  border: 0; background: transparent; font: inherit; font-size: calc(30 * var(--k)); color: #6B7480;
+}
+.home .helprow.three .helptile { font-size: calc(26 * var(--k)); padding: calc(24 * var(--k)) calc(10 * var(--k)); }
+.screen.settings .setlist {
+  list-style: none; margin: 0 0 calc(18 * var(--k)); padding: 0;
+  display: flex; flex-direction: column; gap: calc(14 * var(--k));
+}
+.screen.settings .setlist > li { flex: 0 0 auto; }
+
+/* Messages: the bell on Home and the messages screens. */
+.home .homerow { display: flex; align-items: center; gap: calc(14 * var(--k)); margin-right: calc(60 * var(--k)); }
+.home .homerow > *:first-child { flex: 1 1 auto; min-width: 0; }
+.bell {
+  position: relative; flex: 0 0 auto; width: calc(124 * var(--k)); height: calc(124 * var(--k)); min-width: 44px; min-height: 44px;
+  display: flex; align-items: center; justify-content: center;
+  border: calc(2 * var(--k)) solid #E8EBEE; border-radius: 50%; background: #fff; color: var(--teal);
+}
+.bell svg { width: calc(56 * var(--k)); height: calc(56 * var(--k)); }
+.bellcount {
+  position: absolute; top: calc(-4 * var(--k)); right: calc(-4 * var(--k));
+  min-width: calc(40 * var(--k)); height: calc(40 * var(--k)); padding: 0 calc(9 * var(--k));
+  display: flex; align-items: center; justify-content: center;
+  border-radius: calc(20 * var(--k)); background: var(--red); color: #fff;
+  font-size: calc(22 * var(--k)); font-weight: 700; line-height: 1;
+}
+.screen.messages .msgnew {
+  display: block; width: auto; margin: calc(24 * var(--k)) calc(60 * var(--k)) 0;
+  padding: calc(20 * var(--k)) calc(26 * var(--k)); border: 0; border-radius: calc(20 * var(--k));
+  background: var(--teal); color: #fff; font: inherit; font-size: calc(30 * var(--k)); font-weight: 600;
+}
+.screen.messages .msglist {
+  list-style: none; margin: calc(22 * var(--k)) calc(60 * var(--k)) calc(40 * var(--k));
+  padding: 0; display: flex; flex-direction: column; gap: calc(16 * var(--k));
+}
+.screen.messages .msglist > li { flex: 0 0 auto; }
+.screen.messages .msgrow {
+  padding: calc(22 * var(--k)) calc(24 * var(--k)); border: calc(2 * var(--k)) solid #E8EBEE;
+  border-radius: calc(22 * var(--k)); background: #fff;
+}
+.screen.messages .msgrow.unread { border-color: #CFE0DA; background: #F7FBF9; }
+.screen.messages .msghead { display: flex; align-items: baseline; justify-content: space-between; gap: calc(12 * var(--k)); }
+.screen.messages .msghead b { font-size: calc(29 * var(--k)); color: #16232B; }
+.screen.messages .msghead span { font-size: calc(23 * var(--k)); color: #9AA3AE; }
+.screen.messages .msgtext { margin: calc(8 * var(--k)) 0 0; font-size: calc(29 * var(--k)); line-height: 1.45; color: #22303A; white-space: pre-wrap; }
+.screen.messages .msgempty { list-style: none; color: #6B7480; font-size: calc(29 * var(--k)); line-height: 1.45; }
+.screen.compose .msgselect, .screen.compose .msginput {
+  width: 100%; margin-top: calc(10 * var(--k)); padding: calc(16 * var(--k)) calc(18 * var(--k));
+  border: calc(1.6 * var(--k)) solid #E3E7EB; border-radius: calc(16 * var(--k));
+  font: inherit; font-size: calc(29 * var(--k)); color: #22303A; background: #fff;
+}
+.screen.compose .msginput { resize: vertical; line-height: 1.45; }

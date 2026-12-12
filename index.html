@@ -21,9 +21,9 @@
   <form class="sheetbox" id="startForm">
     <h2>Start a lecture</h2>
     <p class="sub" id="startDate"></p>
-    <label for="fLecture">LECTURE</label>
+    <label for="fLecture">NAME LECTURE</label>
     <input id="fLecture" name="lecture" type="text" placeholder="e.g. Nursing Quality Standards" autocomplete="off" required>
-    <label for="fDoctor">DOCTOR</label>
+    <label for="fDoctor">YOUR NAME</label>
     <input id="fDoctor" name="doctor" type="text" placeholder="Your name" autocomplete="off" required>
     <p class="hint" id="fDoctorHint" hidden></p>
     <div class="actions">
@@ -36,7 +36,6 @@
 <div class="toast" id="toast" hidden></div>
 <script src="brand.config.js"></script>
 <script src="jsQR.js"></script>
-<script src="xlsx.mini.min.js"></script>
 <script src="app.js"></script>
 <script>
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {

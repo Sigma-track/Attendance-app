@@ -1,38 +1,53 @@
 /* ---------------------------------------------------------------------------
    Identity for this copy of the app.
 
-   One profile per university: the name and the logo it shows. The active
-   profile decides what the header shows AND which data the app reads, so two
-   universities on the same device never mix their lectures, students, sheets
-   or imported files.
+   One profile per university, college or school: the name it shows and the
+   mark beside it. The active profile decides what the header shows AND which
+   data the app reads, so two institutions on the same device never mix their
+   lectures, students, sheets or imported files.
 
    Switch inside the app: Attendance sheets -> University identity.
-   Add a university: copy the block, give it a new key, put its logo file next
-   to this one and name it in `logo`. Leave `logo: ''` to show the name as
-   text. `cover` is the shape down the left edge of the home screen; leave it
-   as '' for none.
+   Add an institution: copy a block, give it a new key, and set `name`. That
+   is the whole change: no code edit, no layout edit. The header always shows
+   a small square mark with the name beside it.
 
-   `colors` is the app's current palette. Change it only if a university wants
-   different colours.
+     name   what the header and the identity screen show
+     short  the letter(s) in the mark when there is no image
+     mark   optional square image for the mark (a crest or a monogram);
+            leave it '' to show `short` as a letter
+     logo   optional wide logo, used on the University identity screen only
+
+   `colors` is the app's current palette. Change it only if an institution
+   wants different colours.
    --------------------------------------------------------------------------- */
 window.BRAND = {
-  active: 'bue',                      // the profile the app opens with
+  active: 'sigma',                    // the profile the published app opens with
   profiles: {
+    /* The neutral product profile: no institution's name or logo. */
+    sigma: {
+      name: 'SigmaTrack',
+      short: 'S',
+      mark: '',
+      /* The wordmark on the auth screens: the real logo, never the name set
+         as text. Sized by .screen.signin .slogo, so it never stretches. */
+      logo: 'sigmatrack-logo.png'
+    },
+    /* One institution. A doctor who signs in under it sees this name and mark. */
     bue: {
       name: 'The British University in Egypt',
-      short: 'BUE',
-      logo: 'bue-logo.png',
-      cover: 'mark.svg'
+      short: 'B',
+      mark: '',
+      logo: 'bue-logo.png'
     }
   },
-  /* The product identity. One logo, transparent, for a light header.
-     show:false takes the name and the logo out of the app. */
+  /* The product identity. One logo, transparent, for a light footer.
+     show:false takes the logo out of the app. */
   product: {
     name: 'SigmaTrack',
     show: true,
     logo: 'sigmatrack-logo.png',
-    /* The version shown inside the app, next to the product name. */
-    version: 'V.02'
+    /* The version shown inside the app. */
+    version: 'V.03'
   },
   /* The Google Sheets Web App the app talks to by default. A device can still
      point at another deployment from Attendance sheets -> Google Sheets; this

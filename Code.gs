@@ -58,18 +58,15 @@ var CFG = {
   attendanceSheet: 'Attendance',
   doctorsSheet: 'Doctors',
   settingsSheet: 'Settings',
-  /* The spreadsheet this copy works on: "Attendance - BUE" on
-     sigmatrack.app@gmail.com. Leave it set when the script is bound to that
-     sheet (Extensions > Apps Script from the sheet) or created standalone; it
-     works either way. Clear it to '' only if you bind the script to a
-     different copy of the sheet. */
-  sheetId: '1rS9-cGQlfDUoVSoafdHyt53oYKsh5U42QOgVU022J-c',
-  /* Optional shared secret. Leave '' to accept any caller. */
-  token: ''
+  /* The script always works on the sheet it is opened from (Extensions >
+     Apps Script inside that sheet), so no spreadsheet id is written here: a
+     copy of this file can never write into another university's sheet. */
 };
 
-var STUDENT_HEADERS = ['ID', 'Name', 'QR code'];
-var DOCTOR_HEADERS = ['Doctor ID', 'Name', 'Role'];
+var STUDENT_HEADERS = ['ID', 'Name', 'QR code', 'Group'];
+var GROUPS_HEADERS = ['Doctor ID', 'Groups'];
+var MESSAGE_HEADERS = ['Doctor ID', 'Text', 'Sender', 'Date', 'Read', 'Key'];
+var DOCTOR_HEADERS = ['Doctor ID', 'Name', 'Role', 'Live now', 'Status', 'Status note', 'Title', 'PIN'];
 var ROLES = ['Admin', 'Supervisor', 'Doctor'];
 var ATTENDANCE_HEADERS = ['Timestamp', 'Lecture', 'Date', 'Doctor', 'Doctor ID', 'Student ID', 'Name', 'Status', 'Time', 'Key'];
 var SETTINGS_HEADERS = ['Setting', 'Value'];
@@ -176,7 +173,21 @@ function doGet(e) {
     }
     if (action === 'students') {
       var list = readStudents_();
-      return json_({ ok: true, count: list.length, students: list });
+      return json_({ ok: true, count: list.length, students: list, groups: readGroups_() });
+    }
+    if (action === 'messages') {
+      return json_({ ok: true, messages: readMessages_(p.doctorId || p.id, p.id) });
+    }
+    if (action === 'groups') {
+      if (p.data) {
+        var gp = {};
+        try { gp = JSON.parse(p.data) || {}; } catch (e4) { }
+        return json_(setGroups_(p.id || gp.actorId, p.doctorId || gp.doctorId, p.groups != null ? p.groups : gp.groups));
+      }
+      if (!hasRole_(p.id, ['Admin', 'Supervisor'])) {
+        return json_({ ok: false, code: 'FORBIDDEN', error: 'Only an Admin or a Supervisor can read the groups' });
+      }
+      return json_({ ok: true, groups: readGroups_() });
     }
     if (action === 'doctors') {
       /* The team list carries roles, so only an admin gets it. */
@@ -188,18 +199,36 @@ function doGet(e) {
     }
     if (action === 'role') {
       var wantedRole = p.role;
+      var wantedLive = p.live;
       if (p.data) {
         try {
           var rb = JSON.parse(p.data) || {};
           wantedRole = rb.role;
+          if (rb.live != null) wantedLive = rb.live;
           p.id = p.id || rb.actorId;
-          p.doctorId = rb.doctorId;
+          p.doctorId = p.doctorId || rb.doctorId;
         } catch (e3) { }
       }
-      return json_(setRole_(p.id, p.doctorId, wantedRole));
+      return json_(setRole_(p.id, p.doctorId, wantedRole, wantedLive));
+    }
+    if (action === 'title') {
+      return json_(setTitle_(p.id, p.doctorId, p.title));
+    }
+    if (action === 'status') {
+      return json_(setStatus_(p.id, p.doctorId, p.frozen, p.note));
     }
     if (action === 'doctor') {
-      return json_(verifyDoctor_(p.id));
+      return json_(verifyDoctor_(p.id, p.pin));
+    }
+    if (action === 'setpin') {
+      var sp = { doctorId: p.doctorId, pin: p.pin, confirmPin: p.confirmPin };
+      if (p.data) {
+        try {
+          var sb = JSON.parse(p.data) || {};
+          sp = { doctorId: sb.doctorId || sp.doctorId, pin: sb.pin, confirmPin: sb.confirmPin };
+        } catch (e5) { }
+      }
+      return json_(setPin_(sp.doctorId, sp.pin, sp.confirmPin));
     }
     if (action === 'settings') {
       /* GET reads the settings; a GET carrying data= writes them, for browsers
@@ -235,9 +264,6 @@ function doGet(e) {
 function doPost(e) {
   try {
     var body = parseBody_(e);
-    if (CFG.token && String(body.token || '') !== CFG.token) {
-      return json_({ ok: false, error: 'Bad token' });
-    }
     var postedKey = body.key != null ? body.key : ((e && e.parameter && e.parameter.key) || '');
     var badKey = keyProblem_(postedKey);
     if (badKey) return json_(badKey);
@@ -245,13 +271,31 @@ function doPost(e) {
       return json_(rotateKey_(body.id || body.doctorId));
     }
     if (String(body.action || '').toLowerCase() === 'doctor') {
-      return json_(verifyDoctor_(body.id));
+      return json_(verifyDoctor_(body.id, body.pin));
     }
     if (String(body.action || '').toLowerCase() === 'settings') {
       return json_(saveSettings_(body.settings || {}, body.doctorId));
     }
+    if (String(body.action || '').toLowerCase() === 'send') {
+      return json_(sendMessage_(body.actorId || body.id, body.doctorId, body.text));
+    }
+    if (String(body.action || '').toLowerCase() === 'read') {
+      return json_(markMessagesRead_(body.doctorId || body.id, body.keys || []));
+    }
+    if (String(body.action || '').toLowerCase() === 'title') {
+      return json_(setTitle_(body.actorId || body.id, body.doctorId, body.title));
+    }
+    if (String(body.action || '').toLowerCase() === 'groups') {
+      return json_(setGroups_(body.actorId || body.id, body.doctorId, body.groups));
+    }
+    if (String(body.action || '').toLowerCase() === 'setpin') {
+      return json_(setPin_(body.doctorId || body.id, body.pin, body.confirmPin));
+    }
+    if (String(body.action || '').toLowerCase() === 'status') {
+      return json_(setStatus_(body.actorId || body.id, body.doctorId, body.frozen, body.note));
+    }
     if (String(body.action || '').toLowerCase() === 'role') {
-      return json_(setRole_(body.actorId || body.doctorId, body.doctorId, body.role));
+      return json_(setRole_(body.actorId || body.doctorId, body.doctorId, body.role, body.live));
     }
     var items = body.items || (body.studentId ? [body] : []);
     return json_(writeCheckins_(items));
@@ -263,10 +307,16 @@ function doPost(e) {
 /* ------------------------------------------------------------- spreadsheet */
 
 function book_() {
-  if (CFG.sheetId) return SpreadsheetApp.openById(CFG.sheetId);
-  var ss = SpreadsheetApp.getActiveSpreadsheet();
-  if (!ss) throw new Error('No spreadsheet. Open this script from the sheet (Extensions > Apps Script) or set CFG.sheetId.');
-  return ss;
+  var ss = null;
+  try { ss = SpreadsheetApp.getActiveSpreadsheet(); } catch (e) { ss = null; }
+  if (ss) return ss;
+  /* Not opened from a sheet (a standalone copy). It can still be pointed at
+     one from Project Settings > Script properties, SHEET_ID; no id is written
+     into this file. */
+  var id = '';
+  try { id = PropertiesService.getScriptProperties().getProperty('SHEET_ID') || ''; } catch (e) { id = ''; }
+  if (id) return SpreadsheetApp.openById(id);
+  throw new Error('This script is not opened from a sheet. Open the sheet, then Extensions > Apps Script.');
 }
 
 function sheet_(name, headers) {
@@ -281,6 +331,163 @@ function sheet_(name, headers) {
 }
 
 function studentsSheet_() { return sheet_(CFG.studentsSheet, STUDENT_HEADERS); }
+
+/* Which groups each doctor teaches: one row per doctor, groups separated by a
+   comma. A doctor with no row teaches every group, so an older sheet keeps
+   working and nobody's ratio changes without the admin saying so. */
+/* Messages: one row per doctor per message. The app pulls the rows for the
+   signed-in doctor, and an Admin or a Supervisor may send one. */
+function messagesSheet_() { return sheet_(CFG.messagesSheet || 'Messages', MESSAGE_HEADERS); }
+
+function messageKey_(doctorId, stamp, text) {
+  var t = clean_(text);
+  var seed = clean_(doctorId).toLowerCase() + '|' + stamp + '|' + t;
+  var d = Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, seed);
+  var out = '';
+  for (var i = 0; i < d.length; i++) {
+    var v = (d[i] < 0 ? d[i] + 256 : d[i]).toString(16);
+    out += (v.length === 1 ? '0' : '') + v;
+  }
+  return out.slice(0, 16);
+}
+
+function readMessages_(doctorId, actorId) {
+  var wanted = clean_(doctorId).toLowerCase();
+  var me = clean_(actorId).toLowerCase();
+  var isBoss = hasRole_(actorId, ['Admin', 'Supervisor']);
+  if (!isBoss && wanted !== me) wanted = me;
+  var sh = messagesSheet_();
+  var last = sh.getLastRow();
+  if (last < 2) return [];
+  var values = sh.getRange(1, 1, last, Math.max(sh.getLastColumn(), MESSAGE_HEADERS.length)).getValues();
+  var h = values[0];
+  var iTo = findCol_(h, 'Doctor ID'), iText = findCol_(h, 'Text'), iFrom = findCol_(h, 'Sender'),
+      iDate = findCol_(h, 'Date'), iRead = findCol_(h, 'Read'), iKey = findCol_(h, 'Key');
+  var out = [];
+  for (var r = 1; r < values.length; r++) {
+    var to = clean_(values[r][iTo]).toLowerCase();
+    if (!to || (wanted && to !== wanted)) continue;
+    out.push({
+      key: iKey >= 0 ? clean_(values[r][iKey]) : '',
+      to: to,
+      text: iText >= 0 ? String(values[r][iText] == null ? '' : values[r][iText]) : '',
+      sender: iFrom >= 0 ? clean_(values[r][iFrom]) : '',
+      date: iDate >= 0 ? clean_(values[r][iDate]) : '',
+      read: iRead >= 0 ? truthy_(values[r][iRead], false) : false,
+      row: r + 1
+    });
+  }
+  out.sort(function (a, b) { return String(b.date).localeCompare(String(a.date)); });
+  return out.slice(0, 60);
+}
+
+function sendMessage_(actorId, toId, text) {
+  if (!hasRole_(actorId, ['Admin', 'Supervisor'])) {
+    return { ok: false, code: 'FORBIDDEN', error: 'Only an Admin or a Supervisor can send a message' };
+  }
+  var body = clean_(text);
+  if (!body) return { ok: false, code: 'EMPTY', error: 'Write the message first' };
+  var to = clean_(toId).toLowerCase();
+  var targets = [];
+  if (!to || to === 'all') {
+    readDoctors_().forEach(function (d) { if (d.status !== 'Frozen') targets.push(d.id); });
+  } else {
+    var one = doctorById_(to);
+    if (!one) return { ok: false, code: 'NO_DOCTOR', error: 'Doctor ID not found' };
+    targets = [one.id];
+  }
+  if (!targets.length) return { ok: false, code: 'NO_TARGET', error: 'There is no doctor to send to' };
+  var sh = messagesSheet_();
+  var stamp = Utilities.formatDate(new Date(), Session.getScriptTimeZone() || 'Africa/Cairo', 'yyyy-MM-dd HH:mm');
+  var sender = (doctorById_(actorId) || {}).name || actorId;
+  var rows = targets.map(function (id) {
+    return [id, body, sender, stamp, 'No', messageKey_(id, stamp, body)];
+  });
+  sh.getRange(sh.getLastRow() + 1, 1, rows.length, MESSAGE_HEADERS.length).setValues(rows);
+  SpreadsheetApp.flush();
+  return { ok: true, sent: rows.length, stamp: stamp };
+}
+
+function markMessagesRead_(doctorId, keys) {
+  var sh = messagesSheet_();
+  var last = sh.getLastRow();
+  if (last < 2) return { ok: true, marked: 0 };
+  var values = sh.getRange(1, 1, last, Math.max(sh.getLastColumn(), MESSAGE_HEADERS.length)).getValues();
+  var h = values[0];
+  var iTo = findCol_(h, 'Doctor ID'), iRead = findCol_(h, 'Read'), iKey = findCol_(h, 'Key');
+  if (iRead < 0) return { ok: true, marked: 0 };
+  var want = {};
+  (keys || []).forEach(function (k) { want[String(k)] = 1; });
+  var mine = clean_(doctorId).toLowerCase();
+  var marked = 0;
+  for (var r = 1; r < values.length; r++) {
+    var to = clean_(values[r][iTo]).toLowerCase();
+    if (to !== mine) continue;
+    var k = iKey >= 0 ? clean_(values[r][iKey]) : '';
+    if (Object.keys(want).length && !want[k]) continue;
+    if (truthy_(values[r][iRead], false)) continue;
+    sh.getRange(r + 1, iRead + 1).setValue('Yes');
+    marked++;
+  }
+  if (marked) SpreadsheetApp.flush();
+  return { ok: true, marked: marked };
+}
+
+function groupsSheet_() { return sheet_(CFG.groupsSheet || 'Groups', GROUPS_HEADERS); }
+
+function readGroups_() {
+  var sh = groupsSheet_();
+  var last = sh.getLastRow();
+  if (last < 2) return {};
+  var values = sh.getRange(1, 1, last, Math.max(sh.getLastColumn(), GROUPS_HEADERS.length)).getValues();
+  var header = values[0].map(function (h) { return clean_(h); });
+  var iId = findCol_(header, 'Doctor ID');
+  var iG = findCol_(header, 'Groups');
+  if (iId < 0) iId = 0;
+  if (iG < 0) iG = 1;
+  var out = {};
+  for (var r = 1; r < values.length; r++) {
+    var id = clean_(values[r][iId]).toLowerCase();
+    if (!id) continue;
+    out[id] = splitGroups_(values[r][iG]);
+  }
+  return out;
+}
+
+function splitGroups_(v) {
+  return clean_(v).split(/[,;\n]/).map(function (x) { return x.trim(); }).filter(function (x) { return !!x; });
+}
+
+/* Admin only. An empty list removes the row, which puts the doctor back on
+   every group. */
+function setGroups_(actorId, targetId, groups) {
+  if (!hasRole_(actorId, ['Admin'])) {
+    return { ok: false, code: 'NOT_ADMIN', error: 'Only an Admin can set the groups' };
+  }
+  var target = doctorById_(targetId);
+  if (!target) return { ok: false, code: 'NO_DOCTOR', error: 'Doctor ID not found' };
+  var list = splitGroups_(Array.isArray(groups) ? groups.join(',') : groups);
+  var sh = groupsSheet_();
+  var last = sh.getLastRow();
+  var width = Math.max(sh.getLastColumn(), GROUPS_HEADERS.length);
+  var values = last >= 2 ? sh.getRange(1, 1, last, width).getValues() : [GROUPS_HEADERS];
+  var iId = findCol_(values[0], 'Doctor ID');
+  if (iId < 0) iId = 0;
+  var rowAt = -1;
+  for (var r = 1; r < values.length; r++) {
+    if (clean_(values[r][iId]).toLowerCase() === target.id.toLowerCase()) { rowAt = r + 1; break; }
+  }
+  if (!list.length) {
+    if (rowAt > 0) sh.deleteRow(rowAt);
+    SpreadsheetApp.flush();
+    return { ok: true, groups: readGroups_() };
+  }
+  var line = list.join(', ');
+  if (rowAt > 0) sh.getRange(rowAt, 1, 1, 2).setValues([[target.id, line]]);
+  else sh.appendRow([target.id, line]);
+  SpreadsheetApp.flush();
+  return { ok: true, groups: readGroups_() };
+}
 function doctorsSheet_() {
   var sh = sheet_(CFG.doctorsSheet, DOCTOR_HEADERS);
   /* A tab made before roles existed: its Is Admin column becomes the Role
@@ -437,6 +644,7 @@ function readStudents_() {
   var iId = indexOfHeader_(header, /^(id|student id|studentid|student number|code no)$/);
   var iName = indexOfHeader_(header, /^(name|student name|full name)$/);
   var iQr = indexOfHeader_(header, /^(qr|qr code|code|barcode)$/);
+  var iGroup = indexOfHeader_(header, /^(group|section|class|\u0627\u0644\u0641\u0631\u0642\u0629)$/);
   if (iId < 0) iId = 0;
   if (iName < 0) iName = 1;
   if (iQr < 0) iQr = 2;
@@ -448,7 +656,8 @@ function readStudents_() {
     out.push({
       id: id,
       name: String(values[r][iName] == null ? '' : values[r][iName]).trim(),
-      code: iQr >= 0 ? String(values[r][iQr] == null ? '' : values[r][iQr]).trim() : ''
+      code: iQr >= 0 ? String(values[r][iQr] == null ? '' : values[r][iQr]).trim() : '',
+      group: iGroup >= 0 ? String(values[r][iGroup] == null ? '' : values[r][iGroup]).trim() : ''
     });
   }
   return out;
@@ -464,10 +673,19 @@ function readDoctors_() {
   var iId = findCol_(header, 'Doctor ID');
   var iName = findCol_(header, 'Name');
   var iRole = findCol_(header, 'Role');
+  var iLive = findCol_(header, 'Live now');
+  var iStatus = findCol_(header, 'Status');
+  var iNote = findCol_(header, 'Status note');
+  var iTitle = findCol_(header, 'Title');
+  var iPin = findCol_(header, 'PIN');
   var iAdmin = findCol_(header, 'Is Admin');
   if (iId < 0) iId = indexOfHeader_(header, /^(doctor id|doctor code|id|code)$/);
   if (iName < 0) iName = indexOfHeader_(header, /^(name|doctor name|full name)$/);
   if (iRole < 0) iRole = indexOfHeader_(header, /^(role|permission)$/);
+  if (iLive < 0) iLive = indexOfHeader_(header, /^(live now|live|see live|now)$/);
+  if (iStatus < 0) iStatus = indexOfHeader_(header, /^(status|state|account status)$/);
+  if (iNote < 0) iNote = indexOfHeader_(header, /^(status note|note|reason)$/);
+  if (iTitle < 0) iTitle = indexOfHeader_(header, /^(title|degree|academic title|rank)$/);
   if (iAdmin < 0) iAdmin = indexOfHeader_(header, /^(is admin|admin|isadmin)$/);
   if (iId < 0) iId = 0;
   if (iName < 0) iName = 1;
@@ -478,10 +696,27 @@ function readDoctors_() {
     if (!id) continue;
     var role = iRole >= 0 ? normalizeRole_(values[r][iRole]) : '';
     if (!role) role = (iAdmin >= 0 && truthy_(values[r][iAdmin], false)) ? 'Admin' : 'Doctor';
+    /* Live now: an empty cell follows the role (Admin and Supervisor see it,
+       a Doctor does not), so a sheet made before this column existed keeps
+       working without anyone filling it in. */
+    var liveDefault = (role === 'Admin' || role === 'Supervisor');
+    var live = iLive >= 0 && clean_(values[r][iLive]) !== ''
+      ? truthy_(values[r][iLive], liveDefault)
+      : liveDefault;
+    /* Status: an empty cell is Active, so a sheet made before this column
+       existed keeps working without anyone filling it in. */
+    var rawStatus = iStatus >= 0 ? clean_(values[r][iStatus]).toLowerCase() : '';
+    var frozen = rawStatus === 'frozen' || rawStatus === 'stopped' || rawStatus === 'inactive' || rawStatus === '\u0645\u0648\u0642\u0648\u0641';
     out.push({
       id: id,
       name: clean_(values[r][iName]) || id,
-      role: role
+      role: role,
+      live: live,
+      status: frozen ? 'Frozen' : 'Active',
+      statusNote: iNote >= 0 ? clean_(values[r][iNote]) : '',
+      title: iTitle >= 0 ? normalizeTitle_(clean_(values[r][iTitle])) : '',
+      /* Never sent to a client: only compared here, inside the script. */
+      pinHash: iPin >= 0 ? clean_(values[r][iPin]) : ''
     });
   }
   return out;
@@ -528,17 +763,108 @@ function adminFor_(id) {
 }
 
 /* Only an admin changes a role, and never to something that is not a role. */
-function setRole_(actorId, targetId, role) {
+/* The academic degree a doctor may show. Display and export only: it never
+   changes what anyone may do. An unknown value is kept as written, so a
+   university that uses another word is not fought with. */
+var TITLES = ['Professor', 'Assistant Professor', 'Lecturer', 'Assistant Lecturer', 'Teaching Assistant'];
+
+function normalizeTitle_(v) {
+  var s = clean_(v);
+  if (!s) return '';
+  var low = s.toLowerCase();
+  /* Older sheets wrote the rank as "Doctor"; the top rank is Professor. */
+  if (low === 'doctor' || low === 'dr' || low === 'dr.' || low === 'professor dr') return 'Professor';
+  if (low === 'associate professor' || low === 'assoc prof') return 'Assistant Professor';
+  for (var i = 0; i < TITLES.length; i++) {
+    if (TITLES[i].toLowerCase() === low) return TITLES[i];
+  }
+  return s;
+}
+
+function setTitle_(actorId, targetId, title) {
+  if (!hasRole_(actorId, ['Admin'])) {
+    return { ok: false, code: 'NOT_ADMIN', error: 'Only an Admin can set the degree' };
+  }
+  var target = doctorById_(targetId);
+  if (!target) return { ok: false, code: 'NO_DOCTOR', error: 'Doctor ID not found' };
+  var sh = doctorsSheet_();
+  ensureColumns_(sh, DOCTOR_HEADERS);
+  var last = sh.getLastRow();
+  var width = Math.max(sh.getLastColumn(), DOCTOR_HEADERS.length);
+  var values = sh.getRange(1, 1, last, width).getValues();
+  var iId = findCol_(values[0], 'Doctor ID');
+  var iTitle = findCol_(values[0], 'Title');
+  if (iId < 0 || iTitle < 0) return { ok: false, code: 'NO_TITLE_COLUMN', error: 'The Doctors tab has no Title column' };
+  for (var r = 1; r < values.length; r++) {
+    if (clean_(values[r][iId]).toLowerCase() === target.id.toLowerCase()) {
+      sh.getRange(r + 1, iTitle + 1).setValue(normalizeTitle_(title));
+      SpreadsheetApp.flush();
+      return { ok: true, doctor: doctorById_(target.id), doctors: teamList_() };
+    }
+  }
+  return { ok: false, code: 'NO_DOCTOR', error: 'Doctor ID not found' };
+}
+
+/* Freeze or restore one doctor. Admin only, and never the last Admin: the
+   app would lose Settings with no way back in from the phone. */
+function setStatus_(actorId, targetId, frozen, note) {
+  if (!hasRole_(actorId, ['Admin'])) {
+    return { ok: false, code: 'NOT_ADMIN', error: 'Only an Admin can freeze a doctor' };
+  }
+  var target = doctorById_(targetId);
+  if (!target) return { ok: false, code: 'NO_DOCTOR', error: 'Doctor ID not found' };
+  var wantFrozen = frozen === true || frozen === 1 || String(frozen).toLowerCase() === 'true' || String(frozen).toLowerCase() === '1';
+  if (wantFrozen && target.role === 'Admin') {
+    var admins = readDoctors_().filter(function (d) { return d.role === 'Admin' && d.status !== 'Frozen'; });
+    if (admins.length <= 1) {
+      return { ok: false, code: 'LAST_ADMIN', error: 'This is the only Admin. Give another doctor Admin first.' };
+    }
+  }
+  var sh = doctorsSheet_();
+  var idx = ensureColumns_(sh, DOCTOR_HEADERS);
+  var last = sh.getLastRow();
+  var width = Math.max(sh.getLastColumn(), DOCTOR_HEADERS.length);
+  var values = sh.getRange(1, 1, last, width).getValues();
+  var header = values[0];
+  var iId = findCol_(header, 'Doctor ID');
+  var iStatus = findCol_(header, 'Status');
+  var iNote = findCol_(header, 'Status note');
+  if (iId < 0 || iStatus < 0) return { ok: false, code: 'NO_STATUS_COLUMN', error: 'The Doctors tab has no Status column' };
+  for (var r = 1; r < values.length; r++) {
+    if (clean_(values[r][iId]).toLowerCase() === target.id.toLowerCase()) {
+      sh.getRange(r + 1, iStatus + 1).setValue(wantFrozen ? 'Frozen' : 'Active');
+      if (iNote >= 0) {
+        var stamp = Utilities.formatDate(new Date(), Session.getScriptTimeZone() || 'Africa/Cairo', 'yyyy-MM-dd');
+        var reason = clean_(note);
+        sh.getRange(r + 1, iNote + 1).setValue(wantFrozen ? (reason ? reason + ' \u00b7 ' + stamp : 'Frozen ' + stamp) : '');
+      }
+      SpreadsheetApp.flush();
+      return { ok: true, doctor: doctorById_(target.id), doctors: teamList_() };
+    }
+  }
+  return { ok: false, code: 'NO_DOCTOR', error: 'Doctor ID not found' };
+}
+
+function setRole_(actorId, targetId, role, live) {
   if (!hasRole_(actorId, ['Admin'])) {
     return { ok: false, code: 'NOT_ADMIN', error: 'Only an Admin can change a role' };
   }
   var wanted = normalizeRole_(role);
-  if (!wanted) return { ok: false, code: 'BAD_ROLE', error: 'Role must be Admin, Supervisor or Doctor' };
+  /* A call may carry a role, the Live now permission, or both. */
+  var wantsLive = null;
+  if (live === true || live === false) wantsLive = live;
+  else if (live != null && clean_(live) !== '') {
+    var lv = clean_(live).toLowerCase();
+    if (lv === 'yes' || lv === 'true' || lv === '1' || lv === 'on') wantsLive = true;
+    else if (lv === 'no' || lv === 'false' || lv === '0' || lv === 'off') wantsLive = false;
+    else return { ok: false, code: 'BAD_LIVE', error: 'Live now must be Yes or No' };
+  }
+  if (!wanted && wantsLive === null) return { ok: false, code: 'BAD_ROLE', error: 'Role must be Admin, Supervisor or Doctor' };
   var target = doctorById_(targetId);
   if (!target) return { ok: false, code: 'NO_DOCTOR', error: 'Doctor ID not found' };
   /* Never let the last Admin demote themselves: the app would lose Settings
      with no way back in from the phone. */
-  if (target.role === 'Admin' && wanted !== 'Admin') {
+  if (wanted && target.role === 'Admin' && wanted !== 'Admin') {
     var admins = readDoctors_().filter(function (d) { return d.role === 'Admin'; });
     if (admins.length <= 1) {
       return { ok: false, code: 'LAST_ADMIN', error: 'This is the only Admin. Give another doctor Admin first.' };
@@ -546,25 +872,37 @@ function setRole_(actorId, targetId, role) {
   }
 
   var sh = doctorsSheet_();
+  /* Creates the Live now column when the sheet is older than it, the same way
+     every other column this script needs gets created. */
+  var idx = ensureColumns_(sh, DOCTOR_HEADERS);
   var last = sh.getLastRow();
   var width = Math.max(sh.getLastColumn(), DOCTOR_HEADERS.length);
   var values = sh.getRange(1, 1, last, width).getValues();
   var header = values[0];
   var iRole = findCol_(header, 'Role');
   var iId = findCol_(header, 'Doctor ID');
+  var iLive = findCol_(header, 'Live now');
   if (iRole < 0 || iId < 0) return { ok: false, code: 'NO_ROLE_COLUMN', error: 'The Doctors tab has no Role column' };
   for (var r = 1; r < values.length; r++) {
     if (clean_(values[r][iId]).toLowerCase() === target.id.toLowerCase()) {
-      sh.getRange(r + 1, iRole + 1).setValue(wanted);
+      if (wanted) sh.getRange(r + 1, iRole + 1).setValue(wanted);
+      if (wantsLive !== null && iLive >= 0) sh.getRange(r + 1, iLive + 1).setValue(wantsLive ? 'Yes' : 'No');
       SpreadsheetApp.flush();
-      return { ok: true, doctors: teamList_(), changed: { id: target.id, role: wanted } };
+      var after = doctorById_(target.id) || target;
+      return {
+        ok: true, doctors: teamList_(),
+        changed: { id: target.id, role: after.role, live: !!after.live }
+      };
     }
   }
   return { ok: false, code: 'NO_DOCTOR', error: 'Doctor ID not found' };
 }
 
 function teamList_() {
-  return readDoctors_().map(function (d) { return { id: d.id, name: d.name, role: d.role }; });
+  return readDoctors_().map(function (d) {
+    return { id: d.id, name: d.name, role: d.role, live: !!d.live, status: d.status,
+      statusNote: d.statusNote, title: d.title || '' };
+  });
 }
 
 function saveSettings_(patch, actorId) {
@@ -604,7 +942,43 @@ function truthy_(v, def) {
   return def;
 }
 
-function verifyDoctor_(id) {
+/* The PIN is the doctor's own: he chooses it on the first sign-in on a phone,
+   and the sheet keeps only a salted SHA-256 of it ("s1$salt$hash"). An Admin
+   resets it by emptying the PIN cell in the Doctors tab. */
+function pinHex_(bytes) {
+  var out = '';
+  for (var i = 0; i < bytes.length; i++) {
+    var v = (bytes[i] < 0 ? bytes[i] + 256 : bytes[i]).toString(16);
+    out += (v.length === 1 ? '0' : '') + v;
+  }
+  return out;
+}
+
+function pinSalt_() {
+  var chars = 'abcdef0123456789', out = '';
+  for (var i = 0; i < 16; i++) out += chars.charAt(Math.floor(Math.random() * chars.length));
+  return out;
+}
+
+function pinHash_(pin, salt) {
+  return pinHex_(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256,
+    String(salt) + ':' + String(pin), Utilities.Charset.UTF_8));
+}
+
+function pinMatches_(stored, pin) {
+  var parts = String(stored || '').split('$');
+  if (parts.length !== 3 || parts[0] !== 's1') return false;
+  var given = String(pin == null ? '' : pin).trim();
+  if (!given) return false;
+  return pinHash_(given, parts[1]) === parts[2];
+}
+
+function publicDoctor_(d) {
+  return { id: d.id, name: d.name, role: d.role, live: !!d.live,
+    status: d.status, statusNote: d.statusNote || '', title: d.title || '' };
+}
+
+function verifyDoctor_(id, pin) {
   var doctors = readDoctors_();
   if (!doctors.length) {
     return { ok: false, code: 'NO_DOCTORS', error: 'The Doctors tab is empty' };
@@ -612,15 +986,56 @@ function verifyDoctor_(id) {
   var anyAdmin = doctors.some(function (d) { return d.role === 'Admin'; });
   var wanted = clean_(id).toLowerCase();
   for (var i = 0; i < doctors.length; i++) {
-    if (doctors[i].id.toLowerCase() === wanted) {
-      return {
-        ok: true,
-        doctor: { id: doctors[i].id, name: doctors[i].name, role: doctors[i].role },
-        anyAdmin: anyAdmin
-      };
+    var d = doctors[i];
+    if (d.id.toLowerCase() !== wanted) continue;
+    /* No PIN yet: this is the first sign-in on a phone, and the app asks him
+       to choose one. The doctor's details go back so that screen can name him. */
+    if (!d.pinHash) {
+      return { ok: false, code: 'NO_PIN', error: 'No PIN yet for this Doctor ID', doctor: publicDoctor_(d), anyAdmin: anyAdmin };
     }
+    var given = String(pin == null ? '' : pin).trim();
+    if (!given) {
+      return { ok: false, code: 'PIN_REQUIRED', error: 'Enter your PIN', anyAdmin: anyAdmin };
+    }
+    /* A wrong PIN says only that: nothing else about the account is returned. */
+    if (!pinMatches_(d.pinHash, given)) {
+      return { ok: false, code: 'BAD_PIN', error: 'Wrong PIN', anyAdmin: anyAdmin };
+    }
+    return { ok: true, doctor: publicDoctor_(d), anyAdmin: anyAdmin };
   }
   return { ok: false, code: 'NO_DOCTOR', error: 'Doctor ID not found', anyAdmin: anyAdmin };
+}
+
+/* First PIN for a doctor. Refused once a PIN exists: only an Admin can reset
+   one, by emptying the cell in the Doctors tab. */
+function setPin_(doctorId, pin, confirmPin) {
+  var d = doctorById_(doctorId);
+  if (!d) return { ok: false, code: 'NO_DOCTOR', error: 'Doctor ID not found' };
+  var p1 = String(pin == null ? '' : pin).trim();
+  var p2 = String(confirmPin == null ? '' : confirmPin).trim();
+  if (!/^[0-9]{4}$/.test(p1)) return { ok: false, code: 'BAD_PIN_FORMAT', error: 'The PIN is 4 digits' };
+  if (p1 !== p2) return { ok: false, code: 'PIN_MISMATCH', error: 'The two PINs are not the same' };
+  if (d.pinHash) return { ok: false, code: 'PIN_EXISTS', error: 'This Doctor ID already has a PIN. Ask the admin to clear it.' };
+
+  var sh = doctorsSheet_();
+  ensureColumns_(sh, DOCTOR_HEADERS);
+  var last = sh.getLastRow();
+  var width = Math.max(sh.getLastColumn(), DOCTOR_HEADERS.length);
+  var values = sh.getRange(1, 1, last, width).getValues();
+  var iId = findCol_(values[0], 'Doctor ID');
+  var iPin = findCol_(values[0], 'PIN');
+  if (iId < 0 || iPin < 0) return { ok: false, code: 'NO_PIN_COLUMN', error: 'The Doctors tab has no PIN column' };
+  for (var r = 1; r < values.length; r++) {
+    if (clean_(values[r][iId]).toLowerCase() !== d.id.toLowerCase()) continue;
+    var salt = pinSalt_();
+    sh.getRange(r + 1, iPin + 1).setValue('s1$' + salt + '$' + pinHash_(p1, salt));
+    SpreadsheetApp.flush();
+    var after = doctorById_(d.id);
+    var doctors = readDoctors_();
+    return { ok: true, doctor: publicDoctor_(after),
+      anyAdmin: doctors.some(function (x) { return x.role === 'Admin'; }) };
+  }
+  return { ok: false, code: 'NO_DOCTOR', error: 'Doctor ID not found' };
 }
 
 function readAttendance_(lecture, date) {
@@ -697,7 +1112,26 @@ function writeCheckins_(items) {
             results.push({ key: rec.key, added: false, duplicate: false, error: 'Unknown Doctor ID: ' + rec.doctorId });
             return;
           }
-          if (!rec.doctor) rec.doctor = doctors.byId[did];
+          var known = doctors.byId[did];
+          /* A frozen doctor is refused here, in the sheet, not only on the
+             phone: the row would otherwise land in the record anyway. */
+          if (known && known.status === 'Frozen') {
+            results.push({
+              key: rec.key, added: false, duplicate: false, code: 'FROZEN',
+              error: 'Your account is frozen, ask the admin'
+            });
+            return;
+          }
+          /* The PIN has to match the Doctor ID on the row, so a phone cannot
+             write attendance under another doctor's name. */
+          if (known && known.pinHash && !pinMatches_(known.pinHash, rec.pin)) {
+            results.push({
+              key: rec.key, added: false, duplicate: false, code: 'BAD_PIN',
+              error: 'PIN does not match ' + rec.doctorId
+            });
+            return;
+          }
+          if (!rec.doctor) rec.doctor = known.name;
         }
       }
       if (existing[rec.key]) {
@@ -743,7 +1177,7 @@ function writeCheckins_(items) {
 function doctorIndex_() {
   var list = readDoctors_();
   var byId = {};
-  list.forEach(function (d) { byId[d.id.toLowerCase()] = d.name; });
+  list.forEach(function (d) { byId[d.id.toLowerCase()] = { name: d.name, status: d.status, pinHash: d.pinHash || '' }; });
   return { count: list.length, byId: byId };
 }
 
@@ -759,6 +1193,7 @@ function normalize_(raw) {
     date: date,
     doctor: clean_(raw.doctor),
     doctorId: clean_(raw.doctorId),
+    pin: clean_(raw.pin),
     studentId: studentId,
     name: clean_(raw.name),
     status: clean_(raw.status) || 'Present',
