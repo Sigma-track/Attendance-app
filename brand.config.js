@@ -40,12 +40,13 @@ window.BRAND = {
       logo: 'bue-logo.png'
     }
   },
-  /* The product identity. One logo, transparent, for a light footer.
+  /* The product identity. Transparent light and dark footer artworks.
      show:false takes the logo out of the app. */
   product: {
     name: 'SigmaTrack',
     show: true,
     logo: 'sigmatrack-logo.png',
+    logoDark: 'assets/sigmatrack-full-dark.png',
     /* The version shown inside the app. */
     version: 'V.03'
   },

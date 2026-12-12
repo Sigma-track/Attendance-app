@@ -722,8 +722,15 @@
   function lang() {
     try { return localStorage.getItem(LS_LANG) || 'ar'; } catch (e) { return 'ar'; }
   }
+  // The start form lives outside the app's redrawn routes. Keep the English
+  // source for its static fields so switching back can restore them in place.
+  var startFormCopy = [];
   function setLang(l) {
     try { localStorage.setItem(LS_LANG, l); } catch (e) { }
+    startFormCopy.forEach(function (entry) {
+      if (entry.attr) entry.node.setAttribute(entry.attr, entry.text);
+      else entry.node.textContent = entry.text;
+    });
     apply();
   }
   function theme() {
@@ -794,6 +801,10 @@
     theme: theme, setTheme: setTheme, applyTheme: applyTheme };
 
   document.addEventListener('DOMContentLoaded', function () {
+    document.querySelectorAll('#startForm h2, #startForm label, #startForm button, #startForm [placeholder]').forEach(function (el) {
+      var attr = el.hasAttribute('placeholder') ? 'placeholder' : null;
+      startFormCopy.push({ node: el, attr: attr, text: attr ? el.getAttribute(attr) : el.textContent });
+    });
     applyTheme();
     if (window.matchMedia) {
       try {

@@ -102,7 +102,7 @@
       ? '<span class="imark"><img src="' + esc(PROFILE.mark) + '" alt=""></span>'
       : '<span class="imark">' + esc(letter) + '</span>';
     return '<header class="instbar">' + mark +
-      '<span class="iname">' + esc(PROFILE_NAME) + '</span></header>';
+      '<span class="iname" data-noi18n>' + esc(PROFILE_NAME) + '</span></header>';
   }
 
   /* The product mark, only when the config switches it on. */
@@ -1157,6 +1157,46 @@
     });
   }
 
+  function homeDaySummary(today) {
+    if (!today.length) return ''; // The lecture list already explains the empty day.
+
+    var cancelled = cancelledMap();
+    var lectures = new Map();
+    var people = new Set();
+    var expected = 0, present = 0;
+    today.forEach(function (s) {
+      if (cancelled[String(s.Id)]) return;
+      // A frozen empty roster is still a roster. Only legacy lectures fall
+      // back to the device's student list, as in expectedIds().
+      var ids = s.rosterId && Array.isArray(s.expected) ? s.expected : expectedIds(s);
+      var want = new Set(ids.map(function (id) { return String(id).trim(); }).filter(Boolean));
+      lectures.set(String(s.Id), { expected: want, present: new Set() });
+      expected += want.size;
+    });
+    db.attendance.forEach(function (a) {
+      var lecture = lectures.get(sessionOfKey(a.SessionStudentKey));
+      var id = String(a.field_1 || '').trim();
+      if (!lecture || !id) return;
+      people.add(id);
+      if (lecture.expected.has(id) && !lecture.present.has(id)) {
+        lecture.present.add(id);
+        present++;
+      }
+    });
+
+    // Count each person once for the day, but each expected attendance once
+    // per lecture for the ratio. One person's two lectures are two places.
+    var ratio = expected ? present + '/' + expected + ' (' + Math.round(present * 100 / expected) + '%)' : ui('N/A', 'غير متاح');
+    var compact = Math.max(expected, people.size) >= 1000;
+    var ratioDetail = expected ? ui('Present out of expected across today’s lectures', 'الحضور من المتوقع في محاضرات النهاردة')
+      : ui('No expected attendees', 'مفيش حضور متوقع');
+    return '<dl class="day-strip' + (compact ? ' day-strip-compact' : '') + '" data-noi18n aria-label="' + ui('Today on this device', 'النهاردة على الجهاز') + '">' +
+      '<div><dt>' + ui('Lectures', 'المحاضرات') + '</dt><dd><bdi>' + today.length + '</bdi></dd></div>' +
+      '<div><dt title="' + ui('Unique people checked in today', 'عدد الأشخاص اللي سجّلوا النهاردة بدون تكرار') + '">' + ui(compact ? 'People' : 'Checked in', 'سجّلوا') + '</dt><dd><bdi>' + people.size + '</bdi></dd></div>' +
+      '<div><dt title="' + ratioDetail + '">' + ui(compact ? 'Rate' : 'Present', 'الحضور') + '</dt><dd><bdi dir="' + (expected ? 'ltr' : 'auto') + '">' + ratio + '</bdi></dd></div>' +
+      '</dl>';
+  }
+
   function renderHome() {
     var today = todaySessions();
     var ids = today.map(function (s) { return String(s.Id); });
@@ -1210,7 +1250,7 @@
       '<main class="screen home">' +
         nowCard() +
         frozenNote() +
-        '<div class="homerow">' + instMarkup() + themeBtn() + msgBell() + '</div>' +
+        '<div class="homerow">' + instMarkup() + '<div class="home-actions">' + languageBtn() + themeBtn() + msgBell() + '</div></div>' +
         '<section class="hero">' +
           '<div class="hero-body">' +
             '<p class="eyebrow">' + fmtDateLong() + '</p>' +
@@ -1234,6 +1274,7 @@
         '<div class="section-head"><span class="accent"></span><span class="label">TODAY&rsquo;S LECTURES</span>' +
           '<a class="viewall" data-nav="sheets" href="#">View all</a></div>' +
         '<ul class="lectures">' + cards + empty + '</ul>' +
+        homeDaySummary(today) +
         cloudNote() +
         '<div class="helprow three">' +
           '<a class="helptile" data-nav="help:before" href="#">' +
@@ -1249,6 +1290,10 @@
         (PRODUCT.show ? '<div class="product-foot">' + productMarkup('prod-foot') + '</div>' : '') +
       '</main>';
 
+    var langToggle = document.getElementById('langToggle');
+    langToggle.addEventListener('click', function () {
+      changeLanguage(I18N.lang() === 'ar' ? 'en' : 'ar', renderHome, 'langToggle', langToggle);
+    });
     var themeToggle = document.getElementById('themeToggle');
     if (themeToggle) themeToggle.addEventListener('click', function () {
       var dark = document.documentElement.getAttribute('data-theme') === 'dark';
@@ -3437,6 +3482,20 @@
     return messages().filter(function (m) { return !m.read; }).length;
   }
   /* Light / dark, next to the messages bell. A tap overrides the phone. */
+  function languageBtn() {
+    var other = I18N.lang() === 'ar' ? 'en' : 'ar';
+    return '<button class="langbtn" id="langToggle" type="button" data-noi18n aria-label="' +
+      ui('Switch to Arabic', 'غيّر اللغة للإنجليزية') + '"><span lang="' + other + '" dir="' +
+      (other === 'en' ? 'ltr">EN' : 'rtl">ع') + '</span></button>';
+  }
+
+  function changeLanguage(next, render, focusId, previousButton) {
+    var restoreFocus = document.activeElement === previousButton;
+    I18N.setLang(next);
+    render();
+    if (restoreFocus) document.getElementById(focusId).focus({ preventScroll: true });
+  }
+
   function themeBtn() {
     var dark = document.documentElement.getAttribute('data-theme') === 'dark';
     return '<button class="themebtn" id="themeToggle" type="button" aria-label="' +
@@ -3694,8 +3753,8 @@
         '<section class="cloudcard"><p class="cstat">Language</p>' +
           '<p class="cline">Arabic or English for the app itself. Names, lectures and everything from the sheet stay as they are.</p>' +
           '<div class="cactions">' +
-            '<button class="cbtn ' + (I18N.lang() === 'ar' ? 'primary' : 'ghost') + '" id="langAr" type="button">\u0627\u0644\u0639\u0631\u0628\u064a\u0629</button>' +
-            '<button class="cbtn ' + (I18N.lang() === 'en' ? 'primary' : 'ghost') + '" id="langEn" type="button">English</button>' +
+            '<button class="cbtn ' + (I18N.lang() === 'ar' ? 'primary' : 'ghost') + '" id="langAr" type="button" lang="ar" aria-pressed="' + (I18N.lang() === 'ar') + '">\u0627\u0644\u0639\u0631\u0628\u064a\u0629</button>' +
+            '<button class="cbtn ' + (I18N.lang() === 'en' ? 'primary' : 'ghost') + '" id="langEn" type="button" lang="en" aria-pressed="' + (I18N.lang() === 'en') + '">English</button>' +
           '</div></section>' +
         '<section class="cloudcard"><p class="cstat">Dark mode</p>' +
           '<p class="cline">Use the moon on Home or choose Light, Dark or Follow the phone here. The choice stays on this device.</p>' +
@@ -3750,9 +3809,9 @@
       '</main>';
 
     var langAr = document.getElementById('langAr');
-    if (langAr) langAr.addEventListener('click', function () { I18N.setLang('ar'); renderSettings(); });
+    if (langAr) langAr.addEventListener('click', function () { changeLanguage('ar', renderSettings, 'langAr', langAr); });
     var langEn = document.getElementById('langEn');
-    if (langEn) langEn.addEventListener('click', function () { I18N.setLang('en'); renderSettings(); });
+    if (langEn) langEn.addEventListener('click', function () { changeLanguage('en', renderSettings, 'langEn', langEn); });
     ['themeAuto:auto', 'themeLight:light', 'themeDark:dark'].forEach(function (pair) {
       var id = 'theme' + pair.split(':')[1].charAt(0).toUpperCase() + pair.split(':')[1].slice(1);
       var b = document.getElementById(id);

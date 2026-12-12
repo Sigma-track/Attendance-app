@@ -1378,6 +1378,17 @@ body { display: block; background: #fff; }
 .home .lectures { position: relative; left: auto; top: auto; width: auto; margin: calc(14 * var(--k)) calc(60 * var(--k)) 0;
   gap: calc(14 * var(--k)); flex: 0 0 auto; min-height: 0; overflow: visible; }
 .home .lecture { border: calc(2 * var(--k)) solid #E8EBEE; box-shadow: none; }
+.home .day-strip {
+  display: flex; align-items: baseline; justify-content: space-between; gap: 6px;
+  margin: calc(18 * var(--k)) calc(60 * var(--k)) 0; padding: 12px 9px;
+  border: calc(2 * var(--k)) solid #E8EBEE; border-radius: calc(34 * var(--k));
+  background: #fff; color: var(--ink); font-size: max(12px, calc(32 * var(--k))); line-height: 1.3;
+}
+.home .day-strip > div { display: flex; align-items: baseline; gap: 4px; white-space: nowrap; }
+.home .day-strip dt { color: var(--secondary-readable); }
+.home .day-strip dd { margin: 0; font-weight: 650; font-variant-numeric: tabular-nums; }
+.home .day-strip-compact { gap: 4px; padding-inline: 7px; }
+.home .day-strip-compact > div { gap: 3px; }
 /* Pinned to the bottom as approved; the safe-area margin keeps the logo above
    the phone's navigation bar. */
 .home .product-foot { margin-top: auto; padding-top: calc(16 * var(--k)); }
@@ -1540,8 +1551,19 @@ body { display: block; background: #fff; }
 .screen.settings .setlist > li { flex: 0 0 auto; }
 
 /* Messages: the bell on Home and the messages screens. */
-.home .homerow { display: flex; align-items: center; gap: calc(14 * var(--k)); margin-right: calc(60 * var(--k)); }
+/* Preserve the institution and the row height. Use the control-side
+   gutter and tighter gaps for the extra 44px target on narrow screens. */
+.home .homerow { display: flex; align-items: center; gap: var(--home-action-gap); --home-action-gap: calc(14 * var(--k)); margin-inline-end: calc(60 * var(--k)); }
 .home .homerow > *:first-child { flex: 1 1 auto; min-width: 0; }
+.home .home-actions { flex: 0 0 auto; display: flex; align-items: center; gap: var(--home-action-gap); }
+html[dir="rtl"] .home .homerow { --home-action-gap: calc(10 * var(--k)); }
+@media (max-width: 430px) {
+  .home .homerow { margin-inline-end: 8px; }
+  .home .homerow > .instbar { margin-inline-end: 0; }
+}
+@media (max-width: 375px) {
+  .home .homerow { --home-action-gap: 2px; margin-inline-end: 2px; }
+}
 .bell {
   position: relative; flex: 0 0 auto; width: calc(124 * var(--k)); height: calc(124 * var(--k)); min-width: 44px; min-height: 44px;
   display: flex; align-items: center; justify-content: center;
@@ -1660,7 +1682,8 @@ html[data-theme="dark"] .cbtn.danger { color: #FF7A85; border-color: #5A2A30; }
 html[data-theme="dark"] .cbtn.danger-fill { background: #5A2A30; color: #FFD5D8; }
 html[data-theme="dark"] .back,
 html[data-theme="dark"] .bell,
-html[data-theme="dark"] .themebtn { background: #1B242A; border-color: #2A343B; color: #7FC4D6; }
+html[data-theme="dark"] .themebtn,
+html[data-theme="dark"] .langbtn { background: #1B242A; border-color: #2A343B; color: #7FC4D6; }
 html[data-theme="dark"] .pill.live,
 html[data-theme="dark"] .pill.open { background: #16301F; color: #6FD08C; }
 html[data-theme="dark"] .pill.upcoming,
@@ -1683,21 +1706,24 @@ html[data-theme="dark"] select { background: #0E1418; border-color: #2A343B; col
 html[data-theme="dark"] .prod-foot.plight { filter: brightness(1.15); }
 
 /* The theme button on Home sits beside the messages bell. */
-.themebtn {
+.themebtn, .langbtn {
   position: relative; flex: 0 0 auto; width: calc(124 * var(--k)); height: calc(124 * var(--k));
   min-width: 44px; min-height: 44px; display: flex; align-items: center; justify-content: center;
   border: calc(2 * var(--k)) solid #E8EBEE; border-radius: 50%; background: #fff; color: var(--teal);
 }
+.langbtn { padding: 0; font: inherit; font-weight: 700; font-size: max(12px, calc(36 * var(--k))); }
+.langbtn span[lang="en"] { font-family: 'Inter', sans-serif; }
+.langbtn span[lang="ar"] { font-family: 'El Messiri', sans-serif; }
+.langbtn:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
 .themebtn svg { width: calc(56 * var(--k)); height: calc(56 * var(--k)); }
 
 /* RTL spacing: the section head packs a label and a link on one line. */
 html[dir="rtl"] .section-head { display: flex; align-items: center; gap: calc(12 * var(--k)); }
 html[dir="rtl"] .section-head .viewall { margin-inline-start: auto; margin-inline-end: 0; }
-html[dir="rtl"] .homerow { gap: calc(10 * var(--k)); }
-
-html[dir="rtl"] .home .homerow { margin-right: 0; margin-left: calc(60 * var(--k)); }
+html[data-theme="dark"] .home .day-strip,
 html[data-theme="dark"] .lecture,
 html[data-theme="dark"] .lecrow { background: #1B242A; border-color: #2A343B; }
+html[data-theme="dark"] .home .day-strip { color: #E7EDF0; }
 html[data-theme="dark"] .ltext h2,
 html[data-theme="dark"] .iname { color: #E7EDF0; }
 html[data-theme="dark"] .ltext p { color: #A3AEB6; }
@@ -1750,11 +1776,7 @@ html[data-theme="dark"] .plight { display: none !important; }
 html[data-theme="dark"] .prod-foot.pdark,
 html[data-theme="dark"] .slogo.pdark { display: inline-block !important; }
 
-/* Dark footer: the no-tagline lockup at a width where the wordmark reads. */
-/* Dark footer: same visible size as the light footer. The light art is
-   calc(104 * var(--k)) tall and its mark fills the whole height; the navy art
-   is 710 tall with the mark occupying 587, so 104 * 710 / 587 = 126. */
-html[data-theme="dark"] .product-foot .prod-foot { height: calc(126 * var(--k)); width: auto; }
+/* Both footer assets have the same aspect ratio and use the shared size. */
 
 /* Arabic UI font: El Messiri, self-hosted. English stays on Inter. */
 html[dir="rtl"] body,
