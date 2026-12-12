@@ -353,11 +353,13 @@
       rows.forEach(function (r, i) {
         var id = String(r && r.id != null ? r.id : '').trim();
         if (!id) return;
+        var code = String(r.code == null ? '' : r.code).trim();
         fromSheet.push({
           Id: 800000 + i,
           Title: String(r.name == null ? '' : r.name).trim() || id,
           field_1: id,
-          field_2: String(r.code == null ? '' : r.code).trim()
+          field_2: code,
+          QRCode: code
         });
       });
       var gone = deletedIds();
@@ -1529,30 +1531,73 @@
     var hay = searchableText(raw);
     var hayNorm = normText(hay);
     var runs = hay.match(/\d{4,}/g) || [];
-    var i, r, st, qr, name, parts;
+    var rawNorm = normText(raw);
+    var i, r, st;
 
-    // 1) the payload is exactly a stored QR code
+    /* One helper for every step: a scan is accepted only when it names exactly
+       one student. Two students answering the same code is a broken list, and
+       recording the first one would put the wrong name in the sheet. */
+    function only(ids) {
+      var seen = {}, out = [];
+      for (var k = 0; k < ids.length; k++) {
+        var v = String(ids[k] || '').trim();
+        if (v && !seen[v]) { seen[v] = 1; out.push(v); }
+      }
+      return out.length === 1 ? out[0] : '';
+    }
+    function idOf(st2) { return String(st2.field_1 || '').trim(); }
+
+    // 1) the payload is exactly a stored QR code. A student pulled from the
+    //    sheet keeps the code in field_2, an imported one in QRCode, so read
+    //    both: a device that cached the sheet list before this fix still works.
+    var byCode = [];
     for (i = 0; i < db.students.length; i++) {
       st = db.students[i];
-      qr = normText(st.QRCode);
-      if (qr && qr === normText(raw)) return String(st.field_1 || '').trim();
+      var qr = normText(st.QRCode || st.field_2);
+      if (qr && qr === rawNorm) byCode.push(idOf(st));
     }
-    // 2) the digits of a university ID, anywhere in the payload
+    if (byCode.length) return only(byCode);
+
+    // 2) a run of digits that IS a university ID, whole. Only when no ID
+    //    matches whole does a shorter ID inside the payload count, so a
+    //    payload that carries several numbers cannot pick a neighbour.
+    var byWhole = [];
+    for (i = 0; i < db.students.length; i++) {
+      var uidWhole = digitsOf(db.students[i].field_1);
+      if (uidWhole.length < 4) continue;
+      for (r = 0; r < runs.length; r++) {
+        if (runs[r] === uidWhole) byWhole.push(idOf(db.students[i]));
+      }
+    }
+    if (byWhole.length) return only(byWhole);
+
+    /* Last resort: an ID sitting inside a longer number. Only when the run is
+       no longer than the ID itself, because a run with an extra digit is a
+       misread, and answering it with a neighbour's ID puts a wrong name in the
+       sheet. A misread is refused, and the doctor types the ID instead. */
+    var byPart = [];
     for (i = 0; i < db.students.length; i++) {
       var uidDigits = digitsOf(db.students[i].field_1);
       if (uidDigits.length < 4) continue;
       for (r = 0; r < runs.length; r++) {
-        if (runs[r] === uidDigits || runs[r].indexOf(uidDigits) > -1) return String(db.students[i].field_1 || '').trim();
+        if (runs[r].length === uidDigits.length && runs[r].indexOf(uidDigits) > -1) byPart.push(idOf(db.students[i]));
       }
     }
+    if (byPart.length) return only(byPart);
+
     // 3) the student's name, spaces and letter case ignored
+    var byName = [];
     for (i = 0; i < db.students.length; i++) {
       st = db.students[i];
-      name = normText(st.Title);
-      if (name.length >= 6 && hayNorm.indexOf(name) > -1) return String(st.field_1 || '').trim();
-      parts = name.split(' ').filter(Boolean);
-      if (parts.length > 1 && hayNorm.indexOf(parts.slice().reverse().join(' ')) > -1) return String(st.field_1 || '').trim();
+      var name = normText(st.Title);
+      if (name.length >= 6 && hayNorm.indexOf(name) > -1) byName.push(idOf(st));
+      else {
+        var parts = name.split(' ').filter(Boolean);
+        if (parts.length > 1 && hayNorm.indexOf(parts.slice().reverse().join(' ')) > -1) byName.push(idOf(st));
+      }
     }
+    if (byName.length) return only(byName);
+
     // 4) a bare number: the check-in answers "unknown ID" for it
     if (/^\d{4,14}$/.test(raw)) return raw;
     return '';
