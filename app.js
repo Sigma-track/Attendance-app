@@ -32,8 +32,29 @@
   function savedProfileId() {
     try { return localStorage.getItem('att.profile') || ''; } catch (e) { return ''; }
   }
+  /* A phone that was set up before keeps its own profile. When nothing is
+     saved yet, open the profile that already holds data on this device, so an
+     upgrade never lands on an empty screen. Which brand a brand-new install
+     shows is a separate question, and stays DEFAULT_PROFILE. */
+  function profileWithData() {
+    var best = '', bestN = 0;
+    Object.keys(PROFILES).forEach(function (id) {
+      var d = null;
+      try { d = JSON.parse(localStorage.getItem('att.db.v1.' + id) || 'null'); } catch (e) { d = null; }
+      if (!d) return;
+      var n = (d.sessions || []).length + (d.students || []).length + (d.attendance || []).length;
+      if (n > bestN) { bestN = n; best = id; }
+    });
+    return best;
+  }
   var PROFILE_ID = savedProfileId();
-  if (!PROFILES[PROFILE_ID]) PROFILE_ID = DEFAULT_PROFILE;
+  if (!PROFILES[PROFILE_ID]) {
+    var profileHoldingData = profileWithData();
+    PROFILE_ID = (profileHoldingData && PROFILES[profileHoldingData]) ? profileHoldingData : DEFAULT_PROFILE;
+    /* Pin the choice, so a second profile that gains data later cannot move
+       this phone to another profile on the next open. */
+    try { localStorage.setItem('att.profile', PROFILE_ID); } catch (e) { }
+  }
   var PROFILE = PROFILES[PROFILE_ID] || FALLBACK_PROFILE;
   var PROFILE_NAME = PROFILE.name || 'Attendance';
   var PROFILE_SHORT = PROFILE.short || PROFILE_NAME;
@@ -63,6 +84,10 @@
      never show together. */
   function uniMarkup(cls) {
     if (PROFILE.logo) {
+      if (PROFILE.logoDark) {
+        return '<img class="' + cls + ' plight" src="' + esc(PROFILE.logo) + '" alt="' + esc(PROFILE_NAME) + '">' +
+          '<img class="' + cls + ' pdark" src="' + esc(PROFILE.logoDark) + '" alt="' + esc(PROFILE_NAME) + '">';
+      }
       return '<img class="' + cls + '" src="' + esc(PROFILE.logo) + '" alt="' + esc(PROFILE_NAME) + '">';
     }
     return '<span class="uniname">' + esc(PROFILE_NAME) + '</span>';
@@ -83,10 +108,14 @@
   /* The product mark, only when the config switches it on. */
   function productMarkup(cls) {
     if (!PRODUCT.show || !PRODUCT.logo) return '';
+    if (PRODUCT.logoDark) {
+      return '<img class="' + cls + ' plight" src="' + esc(PRODUCT.logo) + '" alt="' + esc(PRODUCT.name || '') + '">' +
+        '<img class="' + cls + ' pdark" src="' + esc(PRODUCT.logoDark) + '" alt="' + esc(PRODUCT.name || '') + '">';
+    }
     return '<img class="' + cls + '" src="' + esc(PRODUCT.logo) + '" alt="' + esc(PRODUCT.name || '') + '">';
   }
 
-  var db = { sessions: [], students: [], attendance: [], groups: {}, doctor: '', me: null, ready: false };
+  var db = { sessions: [], students: [], attendance: [], rosters: [], groups: {}, doctor: '', me: null, ready: false };
   var route = { name: 'home' };
   var app = document.getElementById('app');
   var modal = document.getElementById('startModal');
@@ -99,6 +128,20 @@
       return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c];
     });
   }
+  /* A lecture's code is its title, and it carries the logo's own two colours:
+     the letter part in the turquoise of the mark, the number in its pink.
+     Split at the digits so "L12" reads as L + 12 and never as one flat label. */
+  function codeHtml(code) {
+    var raw = String(code == null ? '' : code);
+    var m = /^(\D*?)(\d+)(\D*)$/.exec(raw);
+    if (!m) return '<span class="lc-l">' + datum(raw) + '</span>';
+    return (m[1] ? '<span class="lc-l">' + esc(m[1]) + '</span>' : '') +
+      '<span class="lc-n">' + esc(m[2]) + '</span>' +
+      (m[3] ? '<span class="lc-l">' + esc(m[3]) + '</span>' : '');
+  }
+  function ui(en, ar) { return I18N.lang() === 'ar' ? ar : en; }
+  function datum(v) { return '<bdi data-noi18n>' + esc(v) + '</bdi>'; }
+  function clockLabel(hm) { return '<bdi class="clock-label" dir="ltr">' + esc(fmtHM(hm)) + '</bdi>'; }
   function pad(n) { return (n < 10 ? '0' : '') + n; }
   function todayISO(d) { d = d || new Date(); return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); }
   function nowHM(d) { d = d || new Date(); return pad(d.getHours()) + ':' + pad(d.getMinutes()); }
@@ -106,7 +149,7 @@
     if (!hm) return '';
     var p = String(hm).split(':');
     var h = parseInt(p[0], 10), m = p[1] || '00';
-    var ap = h >= 12 ? 'PM' : 'AM';
+    var ap = I18N.lang() === 'ar' ? (h >= 12 ? 'م' : 'ص') : (h >= 12 ? 'PM' : 'AM');
     h = h % 12; if (h === 0) h = 12;
     return h + ':' + m + ' ' + ap;
   }
@@ -115,19 +158,20 @@
   var MSHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   function fmtDateLong(iso) {
     var d = iso ? new Date(iso + 'T00:00:00') : new Date();
-    return DAYS[d.getDay()] + ', ' + d.getDate() + ' ' + MONTHS[d.getMonth()];
+    return I18N.t(DAYS[d.getDay()] + ', ' + d.getDate() + ' ' + MONTHS[d.getMonth()]);
   }
   function fmtDateShort(iso) {
     if (!iso) return '';
     var d = new Date(iso + 'T00:00:00');
-    return d.getDate() + ' ' + MSHORT[d.getMonth()];
+    var arabicMonths = ['يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'];
+    return d.getDate() + ' ' + (I18N.lang() === 'ar' ? arabicMonths : MSHORT)[d.getMonth()];
   }
   function initials(name) {
     var p = String(name || '').trim().split(/\s+/);
     return ((p[0] || '')[0] || '') + ((p[1] || '')[0] || '');
   }
   function toast(msg, kind) {
-    toastEl.textContent = msg;
+    toastEl.textContent = I18N.t(msg);
     toastEl.className = 'toast ' + (kind || '');
     toastEl.hidden = false;
     var anchor = app.querySelector('.checkin, .export, .end');
@@ -152,6 +196,8 @@
   var LS_SET = 'att.settings.v1.' + PROFILE_ID;
   var LS_GROUPS = 'att.groups.v1.' + PROFILE_ID;
   var LS_MSG = 'att.messages.v1.' + PROFILE_ID;
+  var LS_ROSTERS = 'att.rosters.v1.' + PROFILE_ID;
+  var LS_LASTROSTER = 'att.lastroster.v1.' + PROFILE_ID;
 
   /* A copy that ran before profiles existed keeps its records: the old
      unkeyed store becomes the default university's store, once. */
@@ -209,6 +255,7 @@
       db.attendance = j.attendance || [];
       db.groups = lsGet(LS_GROUPS, {});
       db.messages = lsGet(LS_MSG, []);
+      db.rosters = lsGet(LS_ROSTERS, []);
       db.ready = true;
     });
   }
@@ -221,6 +268,61 @@
     for (var i = 0; i < db.sessions.length; i++) if (String(db.sessions[i].Id) === String(id)) return db.sessions[i];
     return null;
   }
+  /* ---- rosters: who is expected in a lecture ----
+     The students stay one registry on the device. A roster ties a subject, a
+     year and a group to one doctor and to the students in it. A lecture that
+     starts from a roster freezes that roster's student IDs on the lecture, so
+     a student who moves group later cannot rewrite an old lecture's numbers. */
+  function rostersAll() { return db.rosters || []; }
+  function rostersSave() { lsSet(LS_ROSTERS, rostersAll()); }
+  function rosterById(id) {
+    var a = rostersAll();
+    for (var i = 0; i < a.length; i++) if (String(a[i].id) === String(id)) return a[i];
+    return null;
+  }
+  function nextRosterId() {
+    var n = 1;
+    rostersAll().forEach(function (r) {
+      var m = /^R(\d+)$/.exec(String(r.id || ''));
+      if (m) n = Math.max(n, parseInt(m[1], 10) + 1);
+    });
+    return 'R' + n;
+  }
+  function rostersMine() {
+    if (canReport()) return rostersAll();
+    var id = (db.me && db.me.id) || '';
+    if (!id) return [];
+    return rostersAll().filter(function (r) { return String(r.doctorId) === String(id); });
+  }
+  /* A lecture started from a roster carries its own expected list. A lecture
+     started without one expects every student on the device, which is what
+     every lecture did before rosters existed. */
+  /* A cancelled lecture leaves the denominator completely, and a lecture the
+     doctor ended counts even when nobody checked in: zero present is a real
+     result, not a missing record. The flag is device-local because the sheet
+     has no column for it, and it is keyed by the session Id. */
+  var LS_CANCEL = 'att.cancelled.v1.' + PROFILE_ID;
+  function cancelledMap() { return lsGet(LS_CANCEL, {}); }
+  function isCancelled(s) { return !!(s && cancelledMap()[String(s.Id)]); }
+  function setCancelled(s, on) {
+    var m = cancelledMap();
+    if (on) m[String(s.Id)] = 1; else delete m[String(s.Id)];
+    lsSet(LS_CANCEL, m);
+  }
+  function expectedIds(s) {
+    if (s && s.expected && s.expected.length) return s.expected.slice();
+    return (db.students || []).map(function (st) { return String(st.field_1 || '').trim(); }).filter(Boolean);
+  }
+  function expectedCount(s) { return expectedIds(s).length; }
+  function studentById(id) {
+    var want = String(id || '').trim();
+    for (var i = 0; i < db.students.length; i++) if (String(db.students[i].field_1).trim() === want) return db.students[i];
+    return null;
+  }
+  function sessionsOfRoster(id) {
+    return db.sessions.filter(function (s) { return String(s.rosterId || '') === String(id); });
+  }
+
   function todaySessions() {
     var t = todayISO();
     return db.sessions.filter(function (s) { return s.field_2 === t; });
@@ -667,13 +769,13 @@
 
   /* ---------------- icons ---------------- */
   var ICON_DOC = '<svg viewBox="0 0 30 38" aria-hidden="true"><rect x="1.4" y="1.4" width="27.2" height="35.2" rx="4.6" fill="none" stroke="' + C.ink + '" stroke-width="2.8"/><path d="M8 12.5h14M8 19h14M8 25.5h9" stroke="' + C.ink + '" stroke-width="2.8" stroke-linecap="round"/></svg>';
-  var ICON_BACK = '<svg viewBox="0 0 34 34" aria-hidden="true"><path d="M23 1.5 6.5 17 23 32.5" fill="none" stroke="' + C.text + '" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  var ICON_BACK = '<svg viewBox="0 0 34 34" aria-hidden="true"><path d="M23 1.5 6.5 17 23 32.5" fill="none" stroke="currentColor" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
   var ICON_CHEV = '<svg class="chev" viewBox="0 0 34 34" aria-hidden="true"><path d="M11 3 24 17 11 31" fill="none" stroke="' + C.label + '" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/></svg>';
   var ICON_TICK = '<svg viewBox="0 0 45 45" aria-hidden="true"><path d="M11 23.5 19 31.5 34 15" fill="none" stroke="' + C.ok + '" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
   var ICON_DASH = '<svg viewBox="0 0 45 45" aria-hidden="true"><path d="M14 22.5h17" fill="none" stroke="' + C.label + '" stroke-width="3.4" stroke-linecap="round"/></svg>';
   var ICON_CLOSE = '<svg viewBox="0 0 40 40" aria-hidden="true"><path d="M11 11l18 18M29 11L11 29" fill="none" stroke="#fff" stroke-width="3.6" stroke-linecap="round"/></svg>';
   var ICON_CLOCK = '<svg viewBox="0 0 26 26" aria-hidden="true"><circle cx="13" cy="13" r="11.2" fill="none" stroke="' + C.label + '" stroke-width="2.1"/><path d="M13 6.6v6.9l4.3 2.6" fill="none" stroke="' + C.label + '" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/></svg>';
-  var ICON_SCAN = '<svg viewBox="0 0 46 46" aria-hidden="true"><g fill="none" stroke="' + C.ink + '" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 15V9.5A6 6 0 0 1 9.5 3.5H15"/><path d="M31 3.5h5.5a6 6 0 0 1 6 6V15"/><path d="M42.5 31v5.5a6 6 0 0 1-6 6H31"/><path d="M15 42.5H9.5a6 6 0 0 1-6-6V31"/></g><rect x="16.5" y="16.5" width="13" height="13" rx="3.4" fill="' + C.ink + '"/></svg>';
+  var ICON_SCAN = '<svg viewBox="0 0 46 46" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 15V9.5A6 6 0 0 1 9.5 3.5H15"/><path d="M31 3.5h5.5a6 6 0 0 1 6 6V15"/><path d="M42.5 31v5.5a6 6 0 0 1-6 6H31"/><path d="M15 42.5H9.5a6 6 0 0 1-6-6V31"/></g><rect x="16.5" y="16.5" width="13" height="13" rx="3.4" fill="currentColor"/></svg>';
 
   /* ---------------- views ---------------- */
   /* Minutes since a lecture started. A lecture from an earlier day counts as
@@ -777,21 +879,21 @@
       var n = checkinCountFor(s, rows);
       return '<li class="nowrow' + (late ? ' late' : '') + '">' +
         '<span class="avatar">' + esc(initials(s.DoctorName || 'Doctor')) + '</span>' +
-        '<div class="who"><h2>' + esc(s.DoctorName || 'Doctor') + '</h2>' +
-        '<p>' + esc(s.field_1 || 'Lecture') + ' &middot; ' + esc(fmtDateShort(s.field_2)) + ' &middot; started ' + esc(fmtHM(s.field_3)) + '</p></div>' +
+        '<div class="who"><h2>' + (s.DoctorName ? datum(s.DoctorName) : I18N.t('Doctor')) + '</h2>' +
+        '<p>' + (s.field_1 ? datum(s.field_1) : I18N.t('Lecture')) + ' &middot; ' + esc(fmtDateShort(s.field_2)) + ui(' &middot; started ',' &middot; بدأت الساعة ') + clockLabel(s.field_3) + '</p></div>' +
         '<span class="nowcount"><b>' + n + '</b> in</span></li>';
     }).join('') || '<li class="nonote">No lecture is running right now.</li>';
 
     var warnings = sum.late.map(function (s) {
       /* bdi keeps an Arabic name from re-ordering the English sentence around it. */
-      return '<li class="nowwarnrow"><bdi>' + esc(s.DoctorName || 'A doctor') + '</bdi> started ' +
-        '<bdi>' + esc(s.field_1 || 'a lecture') + '</bdi> at ' + esc(fmtHM(s.field_3)) + ' and never ended it (' +
-        Math.floor(minutesSinceStart(s) / 60) + 'h ago).</li>';
+      return '<li class="nowwarnrow">' + (s.DoctorName ? datum(s.DoctorName) : I18N.t('A doctor')) + ui(' started ', ' بدأ ') +
+        (s.field_1 ? datum(s.field_1) : I18N.t('a lecture')) + ui(' at ', ' الساعة ') + clockLabel(s.field_3) + ui(' and never ended it (', ' ولسه مفتوحة (من ') +
+        Math.floor(minutesSinceStart(s) / 60) + ui('h ago).', ' ساعة).') + '</li>';
     }).join('');
 
     var last = lastCheckinByDoctor(rows).map(function (d) {
       return '<li class="nowrow"><span class="avatar">' + esc(initials(d.name || 'Doctor')) + '</span>' +
-        '<div class="who"><h2>' + esc(d.name || 'Doctor') + '</h2><p>ID ' + esc(d.id || '') + '</p></div>' +
+        '<div class="who"><h2>' + (d.name ? datum(d.name) : I18N.t('Doctor')) + '</h2><p>ID ' + esc(d.id || '') + '</p></div>' +
         '<span class="nowcount">' + esc(fmtHM(d.hm)) + '</span></li>';
     }).join('') || '<li class="nonote">No check-ins today yet.</li>';
 
@@ -847,7 +949,7 @@
   var HELP_BEFORE = [
     { t: 'Set up on your phone', items: [
       'Open the link the admin sends you.',
-      'Sign in with your Doctor ID on the Doctor sign-in screen, then tap Sign in.',
+      'Enter your Doctor ID. When prompted, choose your own 4-digit PIN. Use it to sign in again.',
       'On the Connection screen, paste the App Key the admin sends you, then tap Connect.',
       'Add it to your home screen. Android: Chrome, the menu, then Add to Home screen. iPhone: Safari, Share, then Add to Home Screen.',
       'Never open it in Incognito or a private window: the app keeps the lectures on the phone, and a private window deletes them when you close it.'
@@ -878,7 +980,8 @@
       'Scan one test card before the students come in.'
     ] },
     { t: 'The first minute of the lecture', items: [
-      'Tap Start Lecture and type the lecture name and your name.',
+      'Tap Start Lecture, name it and choose its roster. Attendance is counted against that roster.',
+      'A lecture from before rosters counts everyone on this device.',
       'Check the lecture is open and shows LIVE.',
       'Scan the first card: you must hear the tone and see the name and the counter go up.',
       '"already checked in" means that student is already in this lecture.'
@@ -886,6 +989,14 @@
   ];
 
   var HELP_ISSUES = [
+    { p: 'Cannot check in or end a lecture', msg: 'The lecture is marked Ended or Cancelled.', fix: [
+      'An ended or cancelled lecture has no check-in, scan or End button.',
+      'If it ended, open Attendance sheets to view or export the saved record.',
+      'If it was cancelled by mistake, tap Restore lecture before recording attendance.'
+    ] },
+    { p: 'The count does not match the whole class', fix: [
+      'Check the roster for this lecture. Older lectures without a roster count everyone on the device.'
+    ] },
     { p: 'Camera access is blocked', msg: 'the camera does not open', fix: [
       'Tap Scan again.',
       'Browser settings, site permissions, Camera, Allow.',
@@ -966,6 +1077,7 @@
 
   var HELP_AFTER = [
     'Tap End Lecture at the bottom of the lecture screen.',
+    'An ended lecture keeps its records. If you reopen it from Home, you can view it but cannot check in or end it again.',
     'Open Attendance sheets, then tap that lecture.',
     'Tap Export sheet (xlsx).',
     'Keep the file, and send it to yourself or to the admin.',
@@ -1056,13 +1168,15 @@
       seenToday[sid] = 1;
       checked++;
     });
-    var pool = scopedStudents();
-    var inPool = {};
-    pool.forEach(function (st) { inPool[String(st.field_1 || '').trim()] = 1; });
-    if (pool.length !== db.students.length) {
-      checked = Object.keys(seenToday).filter(function (sid) { return inPool[sid]; }).length;
-    }
-    var total = pool.length;
+    /* The day's denominator is the union of what today's lectures expect, so a
+       lecture tied to a roster is never measured against the whole device. */
+    var expToday = {};
+    today.forEach(function (s) {
+      if (isCancelled(s)) return;
+      expectedIds(s).forEach(function (id) { expToday[String(id)] = 1; });
+    });
+    var total = Object.keys(expToday).length;
+    checked = Object.keys(seenToday).filter(function (sid) { return expToday[sid]; }).length;
     var pct = total ? Math.min(100, (checked / total) * 100) : 0;
     var scopeLine = (myGroups().length
       ? ' &middot; ' + esc(myGroups().join(', '))
@@ -1072,34 +1186,44 @@
 
     var cards = today.map(function (s) {
       var n = attendanceFor(s.Id).length;
-      var pill = isEnded(s)
-        ? '<span class="pill upcoming">Ended</span>'
-        : '<span class="pill open"><i class="dot"></i>LIVE</span>';
+      var tot = expectedCount(s);
+      var pill = isCancelled(s)
+        ? '<span class="pill upcoming">Cancelled</span>'
+        : (isEnded(s)
+          ? '<span class="pill upcoming">Ended</span>'
+          : '<span class="pill open"><i class="dot"></i>LIVE</span>');
+      /* A lecture started before rosters existed keeps its device-wide
+         denominator, and it is labelled on the sheet screen instead of adding
+         a second tag to this line, which ran under the status badge. */
+      var legacy = '';
       return '<li><a class="lecture" data-nav="live:' + s.Id + '" href="#">' +
         '<span class="chip">' + ICON_DOC + '</span>' +
-        '<div class="ltext"><h2>' + esc(s.field_1 || 'Lecture') + '</h2>' +
-        '<p>' + esc(fmtDateShort(s.field_2)) + ' &middot; ' + esc(fmtHM(s.field_3)) + ' &middot; ' + n + ' of ' + total + ' present</p></div>' +
+        '<div class="ltext"><h2>' + codeHtml(s.field_1 || I18N.t('Lecture')) + '</h2>' +
+        '<p><span>' + esc(fmtDateShort(s.field_2)) + ' &middot; ' + clockLabel(s.field_3) + '</span> &middot; <span>' + n + ' of ' + tot + ' present</span>' + legacy + '</p></div>' +
         pill + '</a></li>';
     }).join('');
 
     var empty = today.length ? '' :
-      '<li style="list-style:none;color:#6B7480;font-size:calc(32 * var(--k));line-height:1.45;padding:calc(4 * var(--k)) calc(6 * var(--k))">No lectures yet today.<br>Tap Start Lecture to open one.</li>';
+      '<li style="list-style:none;color:var(--secondary-readable);font-size:max(13px, 32 * var(--k));line-height:1.45;padding:calc(4 * var(--k)) calc(6 * var(--k))">No lectures yet today.<br>Tap Start Lecture to open one.</li>';
 
     app.innerHTML =
       '<main class="screen home">' +
         nowCard() +
         frozenNote() +
-        '<div class="homerow">' + instMarkup() + msgBell() + '</div>' +
+        '<div class="homerow">' + instMarkup() + themeBtn() + msgBell() + '</div>' +
         '<section class="hero">' +
           '<div class="hero-body">' +
             '<p class="eyebrow">' + fmtDateLong() + '</p>' +
             '<h1 class="title">Attendance</h1>' +
-            '<p class="subtitle">' + today.length + (today.length === 1 ? ' lecture' : ' lectures') + ' today &middot; ' + total + ' students expected' + scopeLine + '</p>' +
+            '<p class="subtitle">' + today.length + (today.length === 1 ? ' lecture' : ' lectures') + ' today' + scopeLine + '</p>' +
           '</div>' +
+          /* The hero counts the day on this device only. Class attendance is a
+             per-lecture figure and lives on the lecture cards, so the two are
+             never mixed into one ratio. */
           '<div class="statcard">' +
-            '<p class="counter"><span class="num">' + checked + '</span><span class="rest">of ' + total + ' checked in today</span>' +
-              '<span class="pct">' + Math.round(pct) + '%</span></p>' +
-            '<div class="bar"><i style="width:' + pct.toFixed(1) + '%"></i></div>' +
+            '<p class="counter"><span class="num">' + checked + '</span>' +
+              '<span class="rest">checked in today on this device</span></p>' +
+            '<p class="devnote">Class attendance counts against each lecture\u2019s roster.</p>' +
           '</div>' +
         '</section>' +
         '<a class="start" data-nav="start" href="#">' +
@@ -1125,32 +1249,42 @@
         (PRODUCT.show ? '<div class="product-foot">' + productMarkup('prod-foot') + '</div>' : '') +
       '</main>';
 
+    var themeToggle = document.getElementById('themeToggle');
+    if (themeToggle) themeToggle.addEventListener('click', function () {
+      var dark = document.documentElement.getAttribute('data-theme') === 'dark';
+      I18N.setTheme(dark ? 'light' : 'dark');
+      renderHome();
+    });
     cloudBindNote();
   }
 
   function renderLive(s) {
+    var expected = expectedIds(s);
     var rows = attendanceFor(s.Id).slice().sort(function (a, b) { return b.Id - a.Id; });
-    var total = db.students.length;
+    var total = expected.length;
     var pct = total ? Math.min(100, (rows.length / total) * 100) : 0;
 
     var list = rows.map(function (a) {
       return '<li class="attendee">' +
         '<span class="avatar">' + esc(initials(a.field_2)) + '</span>' +
-        '<div class="who"><h2>' + esc(a.field_2) + '</h2><p>ID ' + esc(a.field_1) + ' &middot; ' + esc(fmtHM(a.field_3)) + '</p></div>' +
+        '<div class="who"><h2>' + datum(a.field_2) + '</h2><p>ID ' + esc(a.field_1) + ' &middot; ' + esc(fmtHM(a.field_3)) + '</p></div>' +
         '<span class="tick">' + ICON_TICK + '</span></li>';
-    }).join('') || '<li style="list-style:none;color:#6B7480;font-size:calc(32 * var(--k));padding:calc(10 * var(--k)) 0">No one checked in yet.</li>';
+    }).join('') || '<li style="list-style:none;color:var(--secondary-readable);font-size:max(13px, 32 * var(--k));padding:calc(10 * var(--k)) 0">No one checked in yet.</li>';
 
     /* Everyone on the list, not only the ones who already checked in: the
        doctor sees the name and the ID of the students still missing too. */
     var seen = {};
     rows.forEach(function (a) { seen[String(a.field_1).trim()] = 1; });
-    var pending = db.students.filter(function (st) { return !seen[String(st.field_1).trim()]; });
+    var pending = db.students.filter(function (st) {
+      var sid = String(st.field_1).trim();
+      return expected.indexOf(sid) > -1 && !seen[sid];
+    });
     var pendingHtml = pending.length
       ? '<li class="att-div"><span>NOT CHECKED IN YET</span><span class="n">' + pending.length + '</span></li>' +
         pending.map(function (st) {
           return '<li class="attendee quiet">' +
             '<span class="avatar">' + esc(initials(st.Title)) + '</span>' +
-            '<div class="who"><h2>' + esc(st.Title) + '</h2><p>ID ' + esc(st.field_1) + '</p></div>' +
+            '<div class="who"><h2>' + datum(st.Title) + '</h2><p>ID ' + esc(st.field_1) + '</p></div>' +
             '<span class="tick">' + ICON_DASH + '</span></li>';
         }).join('')
       : '';
@@ -1159,27 +1293,40 @@
       '<main class="screen live">' +
         '<div class="topbar">' +
           '<a class="back" data-nav="home" href="#" aria-label="Back">' + ICON_BACK + '</a>' +
-          '<div class="head-text"><h1>' + esc(s.field_1 || 'Lecture') + '</h1>' +
-            '<p>Started ' + esc(fmtHM(s.field_3)) + (s.DoctorName ? ' &middot; ' + esc(s.DoctorName) : '') + '</p></div>' +
-          '<span class="live-pill"><i class="dot"></i>LIVE</span>' +
+          '<div class="head-text"><h1>' + codeHtml(s.field_1 || I18N.t('Lecture')) + '</h1>' +
+            '<p>' + ui('Started ', 'بدأت الساعة ') + clockLabel(s.field_3) + (s.DoctorName ? ' &middot; ' + datum(s.DoctorName) : '') + '</p></div>' +
+          (isCancelled(s)
+            ? '<span class="live-pill off">Cancelled</span>'
+            : (isEnded(s)
+              ? '<span class="live-pill off">Ended</span>'
+              : '<span class="live-pill"><i class="dot"></i>LIVE</span>')) +
         '</div>' +
         '<section class="summary">' +
           '<p class="count"><span class="big">' + rows.length + '</span><span class="of">/ ' + total + ' students</span></p>' +
           '<p class="cap">Checked in so far</p>' +
           '<div class="bar"><i style="width:' + pct.toFixed(1) + '%"></i></div>' +
-          '<p class="started">' + ICON_CLOCK + ' ' + esc(fmtDateShort(s.field_2)) + ' &middot; ' + esc(fmtHM(s.field_3)) + ' &middot; ' + esc(s.field_1 || '') + '</p>' +
+          '<p class="started">' + ICON_CLOCK + '<span>' + esc(fmtDateShort(s.field_2)) + ' &middot; ' + clockLabel(s.field_3) + ' &middot; ' + datum(s.field_1 || '') + '</span>' + '</p>' +
         '</section>' +
         '<div class="att-head"><span class="label">ATTENDEES</span><span class="sort">Newest first</span></div>' +
         '<ul class="attendees">' + list + pendingHtml + '</ul>' +
         cloudNote() +
-        '<div class="checkin">' +
-          '<input id="cid" inputmode="numeric" autocomplete="off" placeholder="Student ID">' +
-          '<button type="button" id="cbtn">Check in</button>' +
-          '<button type="button" class="scan" id="cscan" aria-label="Scan ID card">' + ICON_SCAN + '</button>' +
-        '</div>' +
-        '<button class="end" id="endBtn" type="button">' +
-          '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l14 14M19 5L5 19" fill="none" stroke="' + C.danger + '" stroke-width="3" stroke-linecap="round"/></svg>' +
-          'End Lecture</button>' +
+        (isCancelled(s)
+          ? '<p class="cancelnote">This lecture is cancelled, so it stays out of the report and nobody can check in.</p>'
+          : (isEnded(s)
+            ? '<p class="cancelnote">This lecture ended at ' + esc(fmtHM(s.field_4)) + ', so the record is read-only.</p>'
+            : '<div class="checkin">' +
+            '<input id="cid" inputmode="numeric" autocomplete="off" placeholder="Student ID">' +
+            '<button type="button" id="cbtn">Check in</button>' +
+            '<button type="button" class="scan" id="cscan" aria-label="Scan ID card">' + ICON_SCAN + '</button>' +
+            '</div>' +
+            '<button class="end" id="endBtn" type="button">' +
+            '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l14 14M19 5L5 19" fill="none" stroke="' + C.danger + '" stroke-width="3" stroke-linecap="round"/></svg>' +
+            'End Lecture</button>')) +
+        /* An ended lecture is the record of what happened, so it offers no
+           cancel control: cancelling it would drop it from the report. */
+        (isEnded(s) && !isCancelled(s) ? '' :
+          '<button class="cancel-lect" id="cancelBtn" type="button">' +
+          (isCancelled(s) ? 'Restore lecture' : 'Cancel lecture') + '</button>') +
       '</main>';
 
     var input = document.getElementById('cid');
@@ -1192,14 +1339,27 @@
         .catch(function (e) { toast(e.message || 'Check-in failed', 'err'); })
         .then(function () { btn.disabled = false; var i2 = document.getElementById('cid'); if (i2) { i2.value = ''; i2.focus(); } });
     }
-    btn.addEventListener('click', submit);
-    input.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); submit(); } });
-    document.getElementById('cscan').addEventListener('click', function () { openScanner(s); });
-    document.getElementById('endBtn').addEventListener('click', function () { endLecture(s); });
+    if (btn && input) {
+      btn.addEventListener('click', submit);
+      input.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); submit(); } });
+    }
+    var sc = document.getElementById('cscan');
+    if (sc) sc.addEventListener('click', function () { openScanner(s); });
+    var cb = document.getElementById('cancelBtn');
+    if (cb) cb.addEventListener('click', function () {
+      var on = !isCancelled(s);
+      setCancelled(s, on);
+      toast(on ? 'Lecture cancelled' : 'Lecture restored', 'ok');
+      renderLive(s);
+    });
+    var eb = document.getElementById('endBtn');
+    if (eb) eb.addEventListener('click', function () { endLecture(s); });
     cloudBindNote();
   }
 
   function checkIn(s, rawId) {
+    if (s && isCancelled(s)) return Promise.reject(new Error('This lecture is cancelled'));
+    if (s && isEnded(s)) return Promise.reject(new Error('This lecture has ended'));
     var id = String(rawId).trim();
     var student = null;
     for (var i = 0; i < db.students.length; i++) {
@@ -1209,6 +1369,9 @@
       return Promise.reject(new Error(db.students.length
         ? 'Unknown ID ' + id
         : 'Import the students list first.'));
+    }
+    if (s && s.rosterId && expectedIds(s).indexOf(id) === -1) {
+      return Promise.reject(new Error('Not on this lecture\u2019s roster'));
     }
     var dup = attendanceFor(s.Id).filter(function (a) { return String(a.field_1).trim() === id; });
     if (dup.length) return Promise.reject(new Error(student.Title + ' is already checked in'));
@@ -1246,6 +1409,10 @@
   }
 
   function endLecture(s) {
+    /* A lecture that already has an end time is finished: ending it again would
+       rewrite the record of when it closed. */
+    if (isCancelled(s)) { toast('This lecture is cancelled', 'err'); return; }
+    if (isEnded(s)) { toast('This lecture has already ended', 'err'); return; }
     var btn = document.getElementById('endBtn');
     if (btn) btn.disabled = true;
     var hm = nowHM();
@@ -1255,6 +1422,208 @@
     }).catch(function (e) {
       toast('Could not end the lecture: ' + e.message, 'err');
       if (btn) btn.disabled = false;
+    });
+  }
+
+  function rosterLabel(r) {
+    return [r.subject || '', r.year || '', r.group || ''].filter(Boolean).join(' \u00b7 ');
+  }
+
+  /* ---------------- rosters screen ---------------- */
+  function renderRosters() {
+    var admin = isAdmin();
+    var mine = rostersMine();
+    var cards = mine.map(function (r) {
+      var n = (r.ids || []).length;
+      var lec = sessionsOfRoster(r.id).length;
+      return '<li class="lecrow"><a class="rowcard leccard" data-nav="roster:' + esc(r.id) + '" href="#">' +
+        '<span class="chip">' + ICON_DOC + '</span>' +
+        '<div class="txt"><h2>' + (r.subject ? datum(r.subject) : I18N.t('Roster')) + '</h2>' +
+        '<p>' + esc([r.year, r.group].filter(Boolean).join(' \u00b7 ') || 'No group') + '</p>' +
+        '<p class="sub2">' + esc(n + ' students \u00b7 ' + lec + ' lectures \u00b7 ' + (r.doctorName || '')) + '</p></div>' +
+        ICON_CHEV + '</a></li>';
+    }).join('') || '<li class="emptyrow">No rosters yet.</li>';
+
+    app.innerHTML =
+      '<main class="screen sheets docscren">' +
+        '<div class="topbar">' +
+          '<a class="back" data-nav="settings" href="#" aria-label="Back">' + ICON_BACK + '</a>' +
+          '<div class="head-text"><h1>Rosters</h1><p>Which students each doctor teaches</p></div>' +
+        '</div>' +
+        '<ul class="list">' + cards + '</ul>' +
+        (admin ? '<section class="card"><p class="cstat">New roster</p>' +
+          '<p class="cline">A subject and a group for one doctor. The students come next.</p>' +
+          '<div class="cactions"><button class="cbtn primary" id="newRoster" type="button">Create a roster</button></div>' +
+        '</section>' : '') +
+        '<p class="cnote">The students stay one list on the device. A roster only says who is expected in a lecture, so a lecture counts 30 of 40 and not 30 of every student on the phone.</p>' +
+      '</main>';
+
+    var nb = document.getElementById('newRoster');
+    if (nb) nb.addEventListener('click', function () { go({ name: 'roster', id: 'new' }); });
+  }
+
+  function renderRoster(id) {
+    var isNew = String(id) === 'new';
+    if (isNew && !isAdmin()) { toast('Rosters are set by the admin doctor', 'err'); return renderRosters(); }
+    var r = isNew ? { id: nextRosterId(), subject: '', year: '', group: '', doctorId: (db.me && db.me.id) || '', doctorName: db.doctor || (db.me && db.me.name) || '', ids: [] }
+                  : rosterById(id);
+    if (!r) { toast('Roster not found', 'err'); return renderRosters(); }
+    var ids = (r.ids || []);
+    var rows = ids.map(function (sid) {
+      var st = studentById(sid);
+      return '<li class="attendee"><span class="avatar">' + esc(initials(st ? st.Title : sid)) + '</span>' +
+        '<div class="who"><h2>' + datum(st ? st.Title : sid) + '</h2><p>' + esc(sid) + '</p></div>' +
+        '<button class="delrow" data-drop="' + esc(sid) + '" type="button" aria-label="Remove">' + ICON_TRASH + '</button></li>';
+    }).join('') || '<li class="emptyrow">No students in this roster yet.</li>';
+
+    app.innerHTML =
+      '<main class="screen sheets docscren">' +
+        '<div class="topbar">' +
+          '<a class="back" data-nav="rosters" href="#" aria-label="Back">' + ICON_BACK + '</a>' +
+          '<div class="head-text"><h1>' + (isNew ? I18N.t('New roster') : (r.subject ? datum(r.subject) : I18N.t('Roster'))) + '</h1>' +
+          '<p>' + esc(isNew ? 'Subject, year and group' : rosterLabel(r)) + '</p></div>' +
+        '</div>' +
+        '<section class="card">' +
+          '<p class="cstat">Subject</p>' +
+          '<input id="rSubject" class="field" type="text" value="' + esc(r.subject || '') + '" placeholder="e.g. Nursing Quality Standards">' +
+          '<p class="cstat" style="margin-top:calc(18 * var(--k))">Year</p>' +
+          '<input id="rYear" class="field" type="text" value="' + esc(r.year || '') + '" placeholder="e.g. Third year">' +
+          '<p class="cstat" style="margin-top:calc(18 * var(--k))">Group</p>' +
+          '<input id="rGroup" class="field" type="text" value="' + esc(r.group || '') + '" placeholder="e.g. Group A">' +
+          '<div class="cactions"><button class="cbtn primary" id="rSave" type="button">Save</button></div>' +
+        '</section>' +
+        '<div class="section-head"><span class="accent"></span><span class="label">Students in this roster (' + ids.length + ')</span></div>' +
+        '<ul class="list">' + rows + '</ul>' +
+        '<section class="card"><p class="cstat">Add students</p>' +
+          '<input id="rSearch" class="field" type="text" placeholder="Name or student ID">' +
+          '<ul class="list" id="rPick" style="margin-top:calc(14 * var(--k))"></ul>' +
+        '</section>' +
+      '</main>';
+
+    var save = document.getElementById('rSave');
+    if (save) save.addEventListener('click', function () {
+      r.subject = (document.getElementById('rSubject').value || '').trim();
+      r.year = (document.getElementById('rYear').value || '').trim();
+      r.group = (document.getElementById('rGroup').value || '').trim();
+      if (!r.subject) { toast('Give the roster a subject', 'err'); return; }
+      if (isNew) { db.rosters.push(r); }
+      rostersSave();
+      toast('Roster saved', 'ok');
+      go({ name: 'roster', id: r.id });
+    });
+
+    [].slice.call(document.querySelectorAll('[data-drop]')).forEach(function (b) {
+      b.addEventListener('click', function () {
+        var sid = b.getAttribute('data-drop');
+        r.ids = (r.ids || []).filter(function (x) { return String(x) !== String(sid); });
+        rostersSave();
+        renderRoster(r.id);
+      });
+    });
+
+    var search = document.getElementById('rSearch');
+    var pick = document.getElementById('rPick');
+    function paint(q) {
+      var want = String(q || '').trim().toLowerCase();
+      var have = {};
+      (r.ids || []).forEach(function (x) { have[String(x)] = 1; });
+      var list = db.students.filter(function (st) {
+        var sid = String(st.field_1 || '').trim();
+        if (have[sid]) return false;
+        if (!want) return true;
+        return sid.toLowerCase().indexOf(want) > -1 || String(st.Title || '').toLowerCase().indexOf(want) > -1;
+      }).slice(0, 25);
+      pick.innerHTML = list.map(function (st) {
+        var sid = String(st.field_1 || '').trim();
+        return '<li class="pickrow"><span class="avatar">' + esc(initials(st.Title)) + '</span>' +
+          '<div class="who"><h2>' + datum(st.Title) + '</h2><p>' + esc(sid) + '</p></div>' +
+          '<button class="cbtn small ghost" data-add="' + esc(sid) + '" type="button">Add</button></li>';
+      }).join('') || '<li class="emptyrow">No more students to add.</li>';
+      [].slice.call(pick.querySelectorAll('[data-add]')).forEach(function (b) {
+        b.addEventListener('click', function () {
+          r.ids = (r.ids || []).concat([b.getAttribute('data-add')]);
+          rostersSave();
+          renderRoster(r.id);
+        });
+      });
+    }
+    if (search) { search.addEventListener('input', function () { paint(search.value); }); paint(''); }
+  }
+
+  /* ---------------- term report ---------------- */
+  function reportRows() {
+    return rostersMine().map(function (r) {
+      var lec = sessionsOfRoster(r.id);
+      var recorded = 0, missing = 0, cancelled = 0, zero = 0, expected = 0, actual = 0;
+      lec.forEach(function (s) {
+        if (isCancelled(s)) { cancelled += 1; return; }
+        var got = attendanceFor(s.Id).length;
+        if (got === 0 && !isEnded(s)) { missing += 1; return; }
+        recorded += 1;
+        if (got === 0) zero += 1;
+        expected += expectedCount(s);
+        actual += got;
+      });
+      return {
+        roster: r, lectures: lec.length, recorded: recorded, missing: missing, cancelled: cancelled,
+        zero: zero, expected: expected, actual: actual, pct: expected ? (actual / expected) * 100 : 0
+      };
+    });
+  }
+
+  function reportLine(x) {
+    var tail = x.missing + ' not recorded' + (x.cancelled ? ' \u00b7 ' + x.cancelled + ' cancelled' : '') +
+      (x.zero ? ' \u00b7 ' + x.zero + ' ended with nobody' : '');
+    return x.expected
+      ? x.actual + ' of ' + x.expected + ' expected \u00b7 ' + Math.round(x.pct) + '% \u00b7 ' + tail
+      : 'No recorded lecture yet \u00b7 ' + tail;
+  }
+
+  function renderReport() {
+    var rows = reportRows();
+    var tot = rows.reduce(function (a, x) {
+      a.expected += x.expected; a.actual += x.actual; a.recorded += x.recorded;
+      a.missing += x.missing; a.cancelled += x.cancelled;
+      return a;
+    }, { expected: 0, actual: 0, recorded: 0, missing: 0, cancelled: 0 });
+    var pct = tot.expected ? (tot.actual / tot.expected) * 100 : 0;
+
+    var cards = rows.map(function (x) {
+      return '<li class="lecrow"><a class="rowcard leccard" data-nav="roster:' + esc(x.roster.id) + '" href="#">' +
+        '<span class="chip">' + ICON_DOC + '</span>' +
+        '<div class="txt"><h2>' + (x.roster.subject ? datum(x.roster.subject) : I18N.t('Roster')) + '</h2>' +
+        '<p>' + esc(rosterLabel(x.roster)) + '</p>' +
+        '<p class="sub2">' + esc(reportLine(x)) + '</p></div>' +
+        ICON_CHEV + '</a></li>';
+    }).join('') || '<li class="emptyrow">No rosters yet, so there is nothing to report.</li>';
+
+    app.innerHTML =
+      '<main class="screen sheets docscren">' +
+        '<div class="topbar">' +
+          '<a class="back" data-nav="settings" href="#" aria-label="Back">' + ICON_BACK + '</a>' +
+          '<div class="head-text"><h1>Term report</h1><p>Expected against actual</p></div>' +
+        '</div>' +
+        '<section class="card">' +
+          '<p class="cstat">Roster totals</p>' +
+          '<p class="bigpct">' + Math.round(pct) + '%</p>' +
+          '<p class="cline">' + esc(tot.actual + ' of ' + tot.expected + ' expected attendances \u00b7 ' +
+            tot.recorded + ' lectures counted \u00b7 ' + tot.missing + ' not recorded' +
+            (tot.cancelled ? ' \u00b7 ' + tot.cancelled + ' cancelled' : '')) + '</p><p class="cline">This view uses all lectures linked to these rosters on this device. It has no term or year filter.</p>' +
+          '<div class="cactions"><button class="cbtn ghost" id="repExport" type="button">Download .xlsx</button></div>' +
+        '</section>' +
+        '<ul class="list">' + cards + '</ul>' +
+        '<p class="cnote">A lecture whose attendance was never recorded is counted on its own and is not treated as an absence. A recorded lecture with nobody present still counts, so a zero is a real zero.</p>' +
+      '</main>';
+
+    var ex = document.getElementById('repExport');
+    if (ex) ex.addEventListener('click', function () {
+      var out = [['Roster', 'Subject', 'Year', 'Group', 'Doctor', 'Students', 'Lectures counted', 'Not recorded', 'Expected', 'Actual', 'Percent']];
+      rows.forEach(function (x) {
+        out.push([x.roster.id, x.roster.subject || '', x.roster.year || '', x.roster.group || '',
+          x.roster.doctorName || '', (x.roster.ids || []).length, x.recorded, x.missing,
+          x.expected, x.actual, Math.round(x.pct) + '%']);
+      });
+      downloadXlsx(out, 'Term report', 'sigmatrack-term-report.xlsx');
     });
   }
 
@@ -1268,14 +1637,14 @@
       var n = attendanceFor(s.Id).length;
       return '<li class="lecrow"><a class="rowcard leccard" data-nav="sheet:' + s.Id + '" href="#">' +
         '<span class="chip">' + ICON_DOC + '</span>' +
-        '<div class="txt"><h2>' + esc(s.field_1 || 'Lecture') + '</h2>' +
+        '<div class="txt"><h2>' + codeHtml(s.field_1 || I18N.t('Lecture')) + '</h2>' +
         '<p>' + esc(fmtDateShort(s.field_2)) + ' &middot; ' + esc(fmtHM(s.field_3)) + '</p>' +
         '<p class="sub2">' + n + ' of ' + total + ' present</p></div>' +
         (isEnded(s) ? '' : '<span class="pill open" style="margin-right:calc(10 * var(--k))"><i class="dot"></i>LIVE</span>') +
         ICON_CHEV + '</a>' +
         (isAdmin() ? '<button class="delrow listdel" data-delsession="' + s.Id + '" type="button" aria-label="Delete lecture">' + ICON_TRASH + '</button>' : '') +
         '</li>';
-    }).join('') || '<li style="list-style:none;color:#6B7480;font-size:calc(32 * var(--k))">No lectures recorded yet.</li>';
+    }).join('') || '<li style="list-style:none;color:var(--secondary-readable);font-size:max(13px, 32 * var(--k))">No lectures recorded yet.</li>';
     /* This screen is the lecture list and nothing else. Settings, the
        connection and the sheet tools live behind the Settings icon on Home. */
 
@@ -1300,7 +1669,7 @@
         var sid = b.getAttribute('data-delsession');
         var lec = sessionById(sid) || {};
         var n = attendanceFor(sid).length;
-        if (!window.confirm('Delete "' + (lec.field_1 || 'Lecture') + '" from this device?\n\nIt removes the lecture and its ' + n + ' check-in' + (n === 1 ? '' : 's') + ' from this phone. The copy in the Google Sheet stays as it is.')) return;
+        if (!window.confirm(I18N.t('Delete "' + (lec.field_1 || 'Lecture') + '" from this device?\n\nIt removes the lecture and its ' + n + ' check-in' + (n === 1 ? '' : 's') + ' from this phone. The copy in the Google Sheet stays as it is.'))) return;
         deleteLecture(sid);
         toast('Lecture deleted', 'ok');
         renderSheets();
@@ -1318,18 +1687,19 @@
   }
 
   function renderSheet(s) {
-    var total = db.students.length;
+    var expected = expectedIds(s);
+    var total = expected.length;
     var att = attendanceFor(s.Id);
     var byId = {};
     att.forEach(function (a) { byId[String(a.field_1).trim()] = a; });
     var present = att.length;
     var pct = total ? Math.min(100, (present / total) * 100) : 0;
 
-    var rows = db.students.map(function (st) {
+    var rows = db.students.filter(function (st) { return expected.indexOf(String(st.field_1 || '').trim()) > -1; }).map(function (st) {
       var a = byId[String(st.field_1).trim()];
       return '<li class="attendee ' + (a ? '' : 'absent') + '">' +
         '<span class="avatar">' + esc(initials(st.Title)) + '</span>' +
-        '<div class="who"><h2>' + esc(st.Title) + '</h2><p>ID ' + esc(st.field_1) + (a ? ' &middot; ' + esc(fmtHM(a.field_3)) : ' &middot; absent') + '</p></div>' +
+        '<div class="who"><h2>' + datum(st.Title) + '</h2><p>ID ' + esc(st.field_1) + (a ? ' &middot; ' + esc(fmtHM(a.field_3)) : ' &middot; absent') + '</p></div>' +
         (a && isAdmin()
           ? '<button class="delrow checkdel" data-delcheck="' + esc(String(st.field_1)) + '" type="button" aria-label="Remove check-in">' + ICON_TRASH + '</button>'
           : '<span class="tick">' + (a ? ICON_TICK : ICON_DASH) + '</span>') +
@@ -1340,15 +1710,18 @@
       '<main class="screen sheet">' +
         '<div class="topbar">' +
           '<a class="back" data-nav="sheets" href="#" aria-label="Back">' + ICON_BACK + '</a>' +
-          '<div class="head-text"><h1>' + esc(s.field_1 || 'Lecture') + '</h1>' +
-            '<p>' + esc(fmtDateLong(s.field_2)) + ' &middot; ' + esc(fmtHM(s.field_3)) + (isEnded(s) ? ' &ndash; ' + esc(fmtHM(s.field_4)) : ' &middot; running') + '</p></div>' +
+          '<div class="head-text"><h1>' + codeHtml(s.field_1 || I18N.t('Lecture')) + '</h1>' +
+            '<p>' + esc(fmtDateLong(s.field_2)) + ' &middot; ' + clockLabel(s.field_3) + (isCancelled(s) ? ui(' &middot; Cancelled',' &middot; ملغية') : isEnded(s) ? ' &ndash; ' + clockLabel(s.field_4) : ui(' &middot; running',' &middot; شغالة')) + '</p></div>' +
         '</div>' +
         '<section class="summary">' +
           '<p class="count"><span class="big">' + present + '</span><span class="of">/ ' + total + ' students</span></p>' +
           '<p class="cap">Present on this sheet</p>' +
           '<div class="bar"><i style="width:' + pct.toFixed(1) + '%"></i></div>' +
-          '<p class="started">' + ICON_CLOCK + ' ' + esc(s.DoctorName || 'Attendance Sheet') + ' &middot; ' + esc(fmtDateShort(s.field_2)) + '</p>' +
+          '<p class="started">' + ICON_CLOCK + ' ' + (s.DoctorName ? datum(s.DoctorName) : I18N.t('Attendance Sheet')) + ' &middot; ' + esc(fmtDateShort(s.field_2)) + '</p>' +
         '</section>' +
+        /* A lecture taken before rosters existed has no expected list of its
+           own, so it is labelled here rather than borrowing a roster count. */
+        (s.rosterId ? '' : '<p class="cancelnote">This lecture predates rosters, so it counts every student on the device.</p>') +
         '<ul class="list">' + rows + '</ul>' +
         '<button class="export" id="exportBtn" type="button">Export sheet (xlsx)</button>' +
         (isAdmin() ? '<button class="export dellect" id="delLecture" type="button">Delete this lecture</button>' : '') +
@@ -1360,7 +1733,7 @@
         var sid = b.getAttribute('data-delcheck');
         var who = '';
         db.students.forEach(function (st) { if (String(st.field_1).trim() === String(sid).trim()) who = st.Title; });
-        if (!window.confirm('Remove the check-in of ' + (who || sid) + ' from this lecture?\n\nIt goes back to absent on this phone. The row in the Google Sheet stays as it is.')) return;
+        if (!window.confirm(I18N.t('Remove the check-in of ' + (who || sid) + ' from this lecture?\n\nIt goes back to absent on this phone. The row in the Google Sheet stays as it is.'))) return;
         removeCheckin(s.Id, sid);
         toast('Check-in removed', 'ok');
         renderSheet(sessionById(s.Id) || s);
@@ -1369,7 +1742,7 @@
     var delLecture = document.getElementById('delLecture');
     if (delLecture) delLecture.addEventListener('click', function () {
       var n = attendanceFor(s.Id).length;
-      if (!window.confirm('Delete "' + (s.field_1 || 'Lecture') + '" from this device?\n\nIt removes the lecture and its ' + n + ' check-in' + (n === 1 ? '' : 's') + ' from this phone. The copy in the Google Sheet stays as it is.')) return;
+      if (!window.confirm(I18N.t('Delete "' + (s.field_1 || 'Lecture') + '" from this device?\n\nIt removes the lecture and its ' + n + ' check-in' + (n === 1 ? '' : 's') + ' from this phone. The copy in the Google Sheet stays as it is.'))) return;
       deleteLecture(s.Id);
       toast('Lecture deleted', 'ok');
       go({ name: 'sheets' });
@@ -1493,7 +1866,7 @@
       var id = String(st.field_1 || '');
       return '<li class="attendee">' +
         '<span class="avatar">' + esc(initials(st.Title)) + '</span>' +
-        '<div class="who"><h2>' + esc(st.Title) + '</h2><p>ID ' + esc(id) + '</p></div>' +
+        '<div class="who"><h2>' + datum(st.Title) + '</h2><p>ID ' + esc(id) + '</p></div>' +
         '</li>';
     }).join('') || '<li class="nonote">No student matches that.</li>';
 
@@ -1631,8 +2004,9 @@
     var att = attendanceFor(s.Id);
     var byId = {};
     att.forEach(function (a) { byId[String(a.field_1).trim()] = a; });
+    var expected = expectedIds(s);
     var rows = [['Lecture', 'Date', 'Doctor', 'Session', 'ID', 'Name', 'Status', 'Time']];
-    db.students.forEach(function (st) {
+    db.students.filter(function (st) { return expected.indexOf(String(st.field_1 || '').trim()) > -1; }).forEach(function (st) {
       var a = byId[String(st.field_1).trim()];
       rows.push([
         String(s.field_1 || ''), String(s.field_2 || ''), String(s.DoctorName || ''), String(s.Title || ''),
@@ -1648,8 +2022,19 @@
   function openStart() {
     var nameEl = document.getElementById('fDoctor');
     var hintEl = document.getElementById('fDoctorHint');
-    document.getElementById('startDate').textContent = fmtDateLong() + ' · ' + db.students.length + ' students on the list';
+    startCount();
     document.getElementById('fLecture').value = '';
+    var rsel = document.getElementById('fRoster');
+    if (rsel) {
+      var mine = rostersMine();
+      rsel.innerHTML = '<option value="">' + esc('All students on this device (' + db.students.length + ')') + '</option>' +
+        mine.map(function (r) {
+          return '<option value="' + esc(r.id) + '">' + esc(rosterLabel(r)) + ' \u00b7 ' + (r.ids || []).length + '</option>';
+        }).join('');
+      var lastRoster = '';
+      try { lastRoster = localStorage.getItem(LS_LASTROSTER) || ''; } catch (e) { }
+      if (lastRoster && rosterById(lastRoster)) rsel.value = lastRoster;
+    }
     nameEl.value = db.doctor || '';
     if (db.me) {
       /* The name comes from the Doctor ID: it is not typed again per lecture. */
@@ -1668,8 +2053,22 @@
     modal.hidden = false;
     setTimeout(function () { document.getElementById('fLecture').focus(); }, 60);
   }
+  /* The expected count follows the roster picked in this dialog, so the line
+     never says one number while the lecture will be counted against another. */
+  function startCount() {
+    var el = document.getElementById('startDate');
+    if (!el) return;
+    var rsel = document.getElementById('fRoster');
+    var ro = rsel && rsel.value ? rosterById(rsel.value) : null;
+    var n = ro ? (ro.ids || []).length : db.students.length;
+    el.textContent = fmtDateLong() + ' \u00b7 ' + n + ui(' students on the list',' طالب في القايمة');
+  }
   function closeStart() { modal.hidden = true; if (route.name === 'start') go({ name: 'home' }); }
 
+  (function () {
+    var rs = document.getElementById('fRoster');
+    if (rs) rs.addEventListener('change', startCount);
+  })();
   document.getElementById('cancelStart').addEventListener('click', closeStart);
   modal.addEventListener('click', function (e) { if (e.target === modal) closeStart(); });
   document.getElementById('startForm').addEventListener('submit', function (e) {
@@ -1684,6 +2083,9 @@
       var m = /^S(\d+)$/.exec(String(s.Title || ''));
       if (m) num = Math.max(num, parseInt(m[1], 10) + 1);
     });
+    var rsel = document.getElementById('fRoster');
+    var rid = rsel ? rsel.value : '';
+    var ro = rid ? rosterById(rid) : null;
     var body = {
       '__metadata': { 'type': 'SP.Data.SessionsListItem' },
       'Title': 'S' + num,
@@ -1694,11 +2096,20 @@
       'DoctorName': doctor,
       'DoctorId': (db.me && db.me.id) || ''
     };
+    if (ro) {
+      body.rosterId = ro.id;
+      body.subject = ro.subject || '';
+      body.group = ro.group || '';
+      body.expected = (ro.ids || []).slice();
+    }
     flow('create', { list: 'Sessions', fields: body }).then(function (created) {
       db.doctor = doctor;
       try { localStorage.setItem(LS_DOCTOR, doctor); } catch (err) { }
       var s = { Id: created.Id, Title: body.Title, field_1: lecture, field_2: body.field_2, field_3: body.field_3, field_4: '',
-        DoctorName: doctor, DoctorId: body.DoctorId };
+        DoctorName: doctor, DoctorId: body.DoctorId,
+        rosterId: body.rosterId || '', subject: body.subject || '', group: body.group || '',
+        expected: body.expected || [] };
+      if (ro) { try { localStorage.setItem(LS_LASTROSTER, ro.id); } catch (e2) { } }
       db.sessions.unshift(s);
       modal.hidden = true;
       btn.disabled = false;
@@ -1839,7 +2250,7 @@
       var present = s.items.filter(function (i) { return /present|^p$|^1$/i.test(i.status); }).length;
       return '<li><div class="rowcard"><span class="chip">' + ICON_DOC + '</span>' +
         '<div class="txt"><h2>' + esc(s.lecture) + '</h2>' +
-        '<p>' + esc(s.doctor || 'Unknown doctor') + ' &middot; ' + esc(fmtDateShort(s.date)) + ' &middot; ' + present + ' of ' + s.items.length + ' present</p></div>' +
+        '<p>' + esc(s.doctor || 'Unknown doctor') + ' &middot; <span dir="ltr">' + esc(fmtDateShort(s.date)) + '</span> &middot; <span>' + present + ' of ' + s.items.length + ' present</span></p></div>' +
         '</div></li>';
     }).join('');
 
@@ -2107,7 +2518,7 @@
     if (!scan.el) return;
     var m = scan.el.querySelector('.scanner-msg');
     if (!m) return;
-    m.textContent = msg;
+    m.textContent = I18N.t(msg);
     m.hidden = !msg;
   }
 
@@ -2211,7 +2622,7 @@
     b.hidden = false;
     b.className = 'scan-banner ' + (kind || '');
     var n = b.querySelector('.scan-name');
-    if (n) n.textContent = text;
+    if (n) n.textContent = I18N.t(text);
     var c = b.querySelector('.scan-count');
     if (c) c.textContent = String(scan.count || 0);
   }
@@ -2325,6 +2736,7 @@
         '<p class="scanner-msg" hidden></p>' +
       '</div>';
     document.body.appendChild(scan.el);
+    I18N.apply(scan.el);
     scan.video = scan.el.querySelector('.scanner-video');
     scan.canvas = document.createElement('canvas');
     scan.ctx = scan.canvas.getContext('2d', { willReadFrequently: true });
@@ -2570,7 +2982,7 @@
     var list = team.list.length ? team.list : [];
     var rows = list.map(function (d) {
       var mine = map[String(d.id).toLowerCase()] || [];
-      return '<li class="grow"><label for="g_' + esc(d.id) + '">' + esc(d.name) +
+      return '<li class="grow"><label for="g_' + esc(d.id) + '">' + datum(d.name) +
         ' <span class="gid">' + esc(d.id) + '</span></label>' +
         '<input id="g_' + esc(d.id) + '" data-gid="' + esc(d.id) + '" type="text" ' +
           'value="' + esc(mine.join(', ')) + '" placeholder="Every group" autocomplete="off">' +
@@ -2739,7 +3151,7 @@
     var rows = team.list.map(function (d) {
       var editing = team.edit === d.id;
       var mine = !!(db.me && d.id === db.me.id);
-      var head = '<div class="tinfo"><h2>' + esc(d.name) + (mine ? ' <span class="you">you</span>' : '') +
+      var head = '<div class="tinfo"><h2>' + datum(d.name) + (mine ? ' <span class="you">you</span>' : '') +
         '</h2><p>ID ' + esc(d.id) + '</p></div>';
       if (!editing) {
         /* Your own row is read-only here, so an Admin cannot lock the app out of
@@ -3015,11 +3427,26 @@
   /* Messages: an Admin or a Supervisor writes to one doctor, and the doctor
      reads it in the app. The rows live in the Messages tab of the sheet. */
   var msgState = { busy: false, error: '', to: '' };
+  /* Inbox is what a doctor reads; Sent is the Admin's own record of what he
+     sent, one row per recipient, straight from the Messages tab. */
+  var msgTab = 'inbox';
+  var msgSent = { rows: null, error: '', loading: false };
 
   function messages() { return db.messages || []; }
   function unreadCount() {
     return messages().filter(function (m) { return !m.read; }).length;
   }
+  /* Light / dark, next to the messages bell. A tap overrides the phone. */
+  function themeBtn() {
+    var dark = document.documentElement.getAttribute('data-theme') === 'dark';
+    return '<button class="themebtn" id="themeToggle" type="button" aria-label="' +
+      (dark ? 'Switch to light' : 'Switch to dark') + '">' +
+      (dark
+        ? '<svg viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.6v2.2M12 19.2v2.2M2.6 12h2.2M19.2 12h2.2M5.4 5.4l1.6 1.6M17 17l1.6 1.6M5.4 18.6l1.6-1.6M17 7l1.6-1.6"/></g></svg>'
+        : '<svg viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20.4 14.6A8.6 8.6 0 0 1 9.4 3.6a8.6 8.6 0 1 0 11 11Z"/></g></svg>') +
+      '</button>';
+  }
+
   function msgBell() {
     if (!db.me) return '';
     var n = unreadCount();
@@ -3081,14 +3508,40 @@
       });
   }
 
+  function loadSent() {
+    if (!cloudOn() || !db.me || msgSent.loading) return;
+    msgSent.loading = true;
+    msgSent.error = '';
+    cloudAsk('sent', 'id=' + encodeURIComponent(db.me.id)).then(function (j) {
+      msgSent.loading = false;
+      if (j && j.ok) msgSent.rows = j.sent || [];
+      else msgSent.error = (j && j.error) || 'Could not read the sent messages';
+      if (route.name === 'messages') renderMessages();
+    }, function (e) {
+      msgSent.loading = false;
+      msgSent.error = (e && e.message) || 'Could not reach the sheet';
+      if (route.name === 'messages') renderMessages();
+    });
+  }
+
   function renderMessages() {
     if (!db.me) { go({ name: 'signin' }); return; }
+    var sentView = canReport() && msgTab === 'sent';
+    if (sentView && !msgSent.rows && !msgSent.loading) loadSent();
+    var sentRows = (msgSent.rows || []).map(function (m) {
+      return '<li class="msgrow">' +
+        '<div class="msghead"><b>' + datum(m.toName || m.to) + '</b>' +
+        '<span dir="ltr">' + esc(fmtWhen(m.date)) + '</span></div>' +
+        '<p class="msgtext" dir="auto">' + datum(m.text || '') + '</p>' +
+        '<p class="msgstate ' + (m.read ? 'opened' : '') + '">' + (m.read ? 'Opened by the doctor' : 'Not opened yet') + '</p></li>';
+    }).join('') ||
+      '<li class="msgempty">' + (msgSent.loading ? 'Reading what you sent\u2026' : (msgSent.error || 'You have not sent any messages yet.')) + '</li>';
     var list = messages();
     var rows = list.map(function (m) {
       return '<li class="msgrow' + (m.read ? '' : ' unread') + '">' +
-        '<div class="msghead"><b>' + esc(m.sender || 'Admin') + '</b>' +
-        '<span>' + esc(fmtWhen(m.date)) + '</span></div>' +
-        '<p class="msgtext" dir="auto">' + esc(m.text || '') + '</p></li>';
+        '<div class="msghead"><b>' + (m.sender ? datum(m.sender) : I18N.t('Admin')) + '</b>' +
+        '<span dir="ltr">' + esc(fmtWhen(m.date)) + '</span></div>' +
+        '<p class="msgtext" dir="auto">' + datum(m.text || '') + '</p></li>';
     }).join('') ||
       '<li class="msgempty">No messages yet. An Admin or a Supervisor can send you one.</li>';
 
@@ -3096,14 +3549,30 @@
       '<main class="screen sheets messages">' +
         '<div class="topbar">' +
           '<a class="back" data-nav="home" href="#" aria-label="Back">' + ICON_BACK + '</a>' +
-          '<div class="head-text"><h1>Messages</h1><p>' + (unreadCount() ? unreadCount() + ' unread' : 'All read') + '</p></div>' +
+          '<div class="head-text"><h1>Messages</h1><p>' + (sentView
+            ? 'What you sent'
+            : (unreadCount() ? unreadCount() + ' unread' : 'All read')) + '</p></div>' +
         '</div>' +
         (cloudOn() ? '' : '<div class="offbanner"><p class="offtitle">Not connected to Google Sheets</p>' +
           '<p class="offtext">Messages come from the sheet, so they need the connection.</p></div>') +
+        (canReport()
+          ? '<div class="msgtabs">' +
+              '<button class="msgtab' + (msgTab === 'inbox' ? ' on' : '') + '" data-msgtab="inbox" type="button">Inbox</button>' +
+              '<button class="msgtab' + (msgTab === 'sent' ? ' on' : '') + '" data-msgtab="sent" type="button">Sent</button>' +
+            '</div>'
+          : '') +
         (canReport() ? '<button class="msgnew" data-nav="compose" type="button">New message</button>' : '') +
-        '<ul class="msglist">' + rows + '</ul>' +
+        '<ul class="msglist">' + (sentView ? sentRows : rows) + '</ul>' +
       '</main>';
 
+    [].slice.call(app.querySelectorAll('[data-msgtab]')).forEach(function (b) {
+      b.addEventListener('click', function () {
+        msgTab = b.getAttribute('data-msgtab');
+        renderMessages();
+      });
+    });
+
+    if (sentView) return;
     var keys = list.filter(function (m) { return !m.read; }).map(function (m) { return m.key; }).filter(Boolean);
     if (keys.length) {
       db.messages.forEach(function (m) { m.read = true; });
@@ -3222,10 +3691,23 @@
           '<div class="head-text"><h1>Settings</h1><p>Doctor and Google Sheets</p></div>' +
         '</div>' +
         doctorCard(switchConfirm) +
+        '<section class="cloudcard"><p class="cstat">Language</p>' +
+          '<p class="cline">Arabic or English for the app itself. Names, lectures and everything from the sheet stay as they are.</p>' +
+          '<div class="cactions">' +
+            '<button class="cbtn ' + (I18N.lang() === 'ar' ? 'primary' : 'ghost') + '" id="langAr" type="button">\u0627\u0644\u0639\u0631\u0628\u064a\u0629</button>' +
+            '<button class="cbtn ' + (I18N.lang() === 'en' ? 'primary' : 'ghost') + '" id="langEn" type="button">English</button>' +
+          '</div></section>' +
+        '<section class="cloudcard"><p class="cstat">Dark mode</p>' +
+          '<p class="cline">Use the moon on Home or choose Light, Dark or Follow the phone here. The choice stays on this device.</p>' +
+          '<div class="cactions">' +
+            '<button class="cbtn ' + (I18N.theme() === 'auto' ? 'primary' : 'ghost') + '" id="themeAuto" type="button">Follow the phone</button>' +
+            '<button class="cbtn ' + (I18N.theme() === 'light' ? 'primary' : 'ghost') + '" id="themeLight" type="button">Light</button>' +
+            '<button class="cbtn ' + (I18N.theme() === 'dark' ? 'primary' : 'ghost') + '" id="themeDark" type="button">Dark</button>' +
+          '</div></section>' +
         (isAdmin() ? requireCard() : '') +
         (isAdmin() ? teamCard() : '') +
         '<section class="cloudcard"><p class="cstat ' + cls + '">' + esc(status) + '</p>' + lines +
-          (on ? '<p class="cline">' + esc(hostOf(cloudUrl())) + '</p>' : '') +
+          (on ? '<p class="cline">' + esc(hostOf(cloudUrl())) + '</p><p class="cline">Disconnect here asks you to confirm. Reconnecting to a protected sheet needs its App Key. Your lectures stay on this device.</p>' : '') +
           '<div class="cactions">' +
             '<button class="cbtn primary" id="cloudGo" type="button">' + (on ? 'Connection settings' : 'Connect Google Sheets') + '</button>' +
             (on ? '<button class="cbtn ghost" id="cloudSync" type="button">Sync students now</button>' : '') +
@@ -3236,7 +3718,7 @@
               : '<button class="cbtn ghost" id="cloudOff" type="button">Disconnect</button>') : '') +
           '</div>' +
           (offAsk ? '<p class="cwarn">Disconnecting stops this phone from sending attendance to the sheet. ' +
-            'To connect again you need the App Key from your admin. Your lectures and students stay on the phone.</p>' : '') +
+            'If the sheet requires a key, reconnect with the App Key from your admin. Your lectures and students stay on the phone.</p>' : '') +
         '</section>' +
         (isAdmin() ? keyErrorCard() + appKeyCard() : '') +
         (isAdmin() && on ? '<section class="cloudcard"><p class="cstat">Students</p><p class="cline">' + db.students.length +
@@ -3247,6 +3729,7 @@
         (isAdmin() ? '<section class="cloudcard"><p class="cstat">Groups</p>' +
           '<p class="cline">Which groups each doctor teaches. Home then counts the ratio on that doctor\u2019s own groups.</p>' +
           '<div class="cactions"><button class="cbtn ghost" id="groupsGo" type="button">Set the groups</button></div></section>' : '') +
+        '<p class="cnote">Attendance sheets show each lecture. Open one to see who attended or to export a copy.</p>' +
         '<p class="cnote">Each check-in writes one row to the sheet: <b>lecture, date, doctor and Doctor ID, student ID, name, status</b> and the time. ' +
         'Without a connection the app keeps working on the device and sends what is waiting when the link answers again. ' +
         'The sheet keeps one row per student per lecture, so a retry never doubles a record.</p>' +
@@ -3254,13 +3737,27 @@
           '<li><a class="rowcard" data-nav="admin" href="#"><span class="chip">' + ICON_UP + '</span>' +
             '<div class="txt"><h2>Merge sheets</h2><p>Import the files other doctors send you</p></div>' + ICON_CHEV + '</a></li></ul>' : '') +
         '<ul class="setlist">' +
+          '<li><a class="rowcard" data-nav="rosters" href="#"><span class="chip">' + ICON_DOC + '</span>' +
+            '<div class="txt"><h2>Rosters</h2><p>Each lecture counts against its own roster. A lecture from before rosters counts everyone on this device.</p></div>' + ICON_CHEV + '</a></li>' +
+          '<li><a class="rowcard" data-nav="report" href="#"><span class="chip">' + ICON_DOC + '</span>' +
+            '<div class="txt"><h2>Term report</h2><p>Term report compares recorded attendance with the expected count for each roster. It lists unrecorded and cancelled lectures separately.</p></div>' + ICON_CHEV + '</a></li>' +
           '<li><a class="rowcard" data-nav="identity" href="#"><span class="chip">' + ICON_DOC + '</span>' +
-            '<div class="txt"><h2>University identity</h2><p>' + esc(PROFILE_NAME) + ' \u00b7 switch or add</p></div>' + ICON_CHEV + '</a></li></ul>' +
+            '<div class="txt"><h2>University identity</h2><p>' + datum(PROFILE_NAME) + ui(' · switch or add',' · تبديل أو إضافة') + '</p></div>' + ICON_CHEV + '</a></li></ul>' +
         downloadCard() +
         '<p class="cnote">' + esc(PRODUCT.name || 'SigmaTrack') +
           (PRODUCT.version ? ' ' + esc(PRODUCT.version) : '') + '</p>' +
         degreeSheet() +
       '</main>';
+
+    var langAr = document.getElementById('langAr');
+    if (langAr) langAr.addEventListener('click', function () { I18N.setLang('ar'); renderSettings(); });
+    var langEn = document.getElementById('langEn');
+    if (langEn) langEn.addEventListener('click', function () { I18N.setLang('en'); renderSettings(); });
+    ['themeAuto:auto', 'themeLight:light', 'themeDark:dark'].forEach(function (pair) {
+      var id = 'theme' + pair.split(':')[1].charAt(0).toUpperCase() + pair.split(':')[1].slice(1);
+      var b = document.getElementById(id);
+      if (b) b.addEventListener('click', function () { I18N.setTheme(pair.split(':')[1]); renderSettings(); });
+    });
 
     var goCloud = document.getElementById('cloudGo');
     if (goCloud) goCloud.addEventListener('click', function () {
@@ -3363,7 +3860,7 @@
         var id = b.getAttribute('data-status');
         var nowFrozen = b.getAttribute('data-frozen') === '1';
         if (nowFrozen) { setStatus(id, false); return; }
-        if (!window.confirm('Freeze ' + id + '?\n\nTheir check-ins stop reaching the sheet. They can still record on the phone, and the app tells them the account is frozen. Nothing already in the sheet changes.')) return;
+        if (!window.confirm(I18N.t('Freeze ' + id + '?\n\nTheir check-ins stop reaching the sheet. They can still record on the phone, and the app tells them the account is frozen. Nothing already in the sheet changes.'))) return;
         setStatus(id, true);
       });
     });
@@ -3502,7 +3999,7 @@
         '<div class="smain">' +
           '<h1>' + (setView ? 'Choose your PIN' : pinView ? 'Enter your PIN' : idView ? 'Doctor sign-in' : 'Your name') + '</h1>' +
           '<p class="ssub">' + (setView
-            ? 'First time on this phone. Pick 4 digits you will remember: the PIN is yours, and it is asked for at every sign-in.'
+            ? 'Choose your own 4-digit PIN when the app asks. Use it each time you sign in.'
             : pinView
             ? 'Type the 4-digit PIN you chose for ' + esc(signin.id || 'your Doctor ID') + '.'
             : idView
@@ -3767,6 +4264,9 @@
     if (r.name === 'live') { var s = sessionById(r.id); if (s) return renderLive(s); }
     if (r.name === 'sheet') { var s2 = sessionById(r.id); if (s2) return renderSheet(s2); }
     if (r.name === 'sheets') return renderSheets();
+    if (r.name === 'rosters') return renderRosters();
+    if (r.name === 'roster') return renderRoster(r.id);
+    if (r.name === 'report') return renderReport();
     if (r.name === 'admin') {
       if (!canReport()) {
         toast('Merging sheets is for an Admin or a Supervisor', 'err');
@@ -3831,7 +4331,7 @@
     bar.id = 'updateBar';
     bar.type = 'button';
     bar.className = 'update-bar';
-    bar.textContent = 'New version \u00b7 tap to update';
+    bar.textContent = I18N.t('New version \u00b7 tap to update');
     bar.addEventListener('click', function () { window.location.reload(); });
     document.body.appendChild(bar);
   }
@@ -3874,7 +4374,7 @@
     migrateLegacy();
     appSetLoad();
     try { db.doctor = localStorage.getItem(LS_DOCTOR) || ''; } catch (e) { }
-    app.innerHTML = '<main class="screen home"><p style="padding:40px;font:16px system-ui;color:#6B7480">Loading…</p></main>';
+    app.innerHTML = '<main class="screen home"><p style="padding:40px;font:16px system-ui;color:var(--secondary-readable)">Loading…</p></main>';
     loadAll().then(function () {
       db.me = meGet();
       /* A device that already carried a doctor's name keeps working: it becomes
@@ -3888,7 +4388,7 @@
       go(entryRoute());
       cloudInit();
     }).catch(function (e) {
-      app.innerHTML = '<main class="screen home"><div style="padding:32px;font:15px system-ui;color:#CE0B21">' +
+      app.innerHTML = '<main class="screen home"><div style="padding:32px;font:15px system-ui;color:var(--red)">' +
         'Could not read the attendance data.<br><br>' + esc(e.message) + '</div></main>';
     });
   }
