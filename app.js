@@ -1000,6 +1000,63 @@
     db.attendance = d.attendance;
   }
 
+  /* Delete every student in one go. Same rules as one delete: the IDs are
+     remembered as deleted, so the next sheet pull leaves them off, and each
+     student's attendance rows go with them. Lectures, settings, the doctor and
+     the App Key are untouched. */
+  function deleteAllStudents() {
+    var ids = (db.students || []).map(function (st) { return String(st.field_1 || '').trim(); }).filter(Boolean);
+    if (!ids.length) return 0;
+    var list = deletedIds();
+    ids.forEach(function (id) { if (list.indexOf(id) < 0) list.push(id); });
+    lsSet(LS_DELSTU, list);
+
+    var gone = {};
+    ids.forEach(function (id) { gone[id] = 1; });
+    var d = lsGet(LS_DB, { sessions: [], students: [], attendance: [] });
+    d.students = [];
+    d.attendance = (d.attendance || []).filter(function (a) { return !gone[String(a.field_1 || '').trim()]; });
+    lsSet(LS_DB, d);
+    db.students = d.students;
+    db.attendance = d.attendance;
+    return ids.length;
+  }
+
+  function renderDeleteAll() {
+    var n = (db.students || []).length;
+    var rows = (db.attendance || []).length;
+    app.innerHTML =
+      '<main class="screen sheets settings deleteall">' +
+        '<div class="topbar">' +
+          '<a class="back" data-nav="settings" href="#" aria-label="Back">' + ICON_BACK + '</a>' +
+          '<div class="head-text"><h1>Delete all students</h1><p>This cannot be undone</p></div>' +
+        '</div>' +
+        '<section class="cloudcard">' +
+          '<p class="cstat bad">' + (n ? n + ' student' + (n === 1 ? '' : 's') + ' will be deleted' : 'There are no students to delete') + '</p>' +
+          '<p class="cline">Every student on this device is removed in one go, and their attendance rows (' + rows + ' on this device) are removed with them.</p>' +
+          '<p class="cline">Lectures, settings, your doctor identity and the App Key stay as they are.</p>' +
+          '<p class="cline">The Students tab in the sheet keeps its rows; delete them there too if you want them gone from the sheet.</p>' +
+          '<p class="cline">These IDs are remembered as deleted, so the next sync will not bring them back.</p>' +
+          '<div class="cactions">' +
+            (n ? '<button class="cbtn danger-fill" id="delAllGo" type="button">Delete ' + n + ' student' + (n === 1 ? '' : 's') + '</button>' : '') +
+            '<button class="cbtn ghost" id="delAllNo" type="button">Cancel</button>' +
+          '</div>' +
+        '</section>' +
+      '</main>';
+
+    var yes = document.getElementById('delAllGo');
+    if (yes) yes.addEventListener('click', function () {
+      if (yes.disabled) return;
+      yes.disabled = true;
+      var done = deleteAllStudents();
+      toast(done + ' student' + (done === 1 ? '' : 's') + ' deleted', 'ok');
+      studentsQuery = '';
+      go({ name: 'settings' });
+    });
+    var no = document.getElementById('delAllNo');
+    if (no) no.addEventListener('click', function () { go({ name: 'settings' }); });
+  }
+
   function renderStudents() {
     var q = studentsQuery.trim().toLowerCase();
     var all = db.students || [];
@@ -1855,6 +1912,9 @@
   var dangerConfirm = false;
   var switchConfirm = false;
   var team = { loaded: false, loading: false, list: [], error: '', edit: '', busy: false };
+  /* The team list starts closed: Settings stays short, and the names are one
+     tap away. It stays open for the rest of the visit once opened. */
+  var teamOpen = false;
 
   /* Who this device is signed in as, and the one way out of it. */
   function doctorCard(confirming) {
@@ -2093,10 +2153,20 @@
         '<button class="tcancel" data-cancel="1" type="button">Cancel</button></div></li>';
     }).join('') || '<li class="teamrow"><div class="tinfo"><h2>No doctors yet</h2><p>The Doctors tab has no rows.</p></div></li>';
 
-    return '<section class="cloudcard teamcard">' +
-      '<p class="cstat">Team</p>' +
-      '<p class="cline">Tap a role to change it. It is written to the Role column of the Doctors tab. Your own role is changed there too, not here.</p>' +
-      '<ul class="teamlist">' + rows + '</ul>' +
+    var admins = team.list.filter(function (d) { return String(d.role || '').toLowerCase() === 'admin'; }).length;
+    var summary = team.list.length + ' doctor' + (team.list.length === 1 ? '' : 's') +
+      (admins ? ' \u00b7 ' + admins + ' admin' + (admins === 1 ? '' : 's') : '');
+    var head = '<button class="teamhead" id="teamToggle" type="button" aria-expanded="' + (teamOpen ? 'true' : 'false') + '">' +
+      '<span class="cstat">Team</span>' +
+      '<span class="teamsum">' + esc(summary) + '</span>' +
+      '<span class="teamchev' + (teamOpen ? ' open' : '') + '">' + ICON_CHEV + '</span>' +
+      '</button>';
+
+    return '<section class="cloudcard teamcard">' + head +
+      (teamOpen
+        ? '<p class="cline">Tap a role to change it. It is written to the Role column of the Doctors tab. Your own role is changed there too, not here.</p>' +
+          '<ul class="teamlist">' + rows + '</ul>'
+        : '') +
       '</section>';
   }
 
@@ -2131,7 +2201,7 @@
       '<main class="screen sheets settings connect">' +
         '<div class="topbar">' +
           '<a class="back" data-nav="' + back + '" href="#" aria-label="Back">' + ICON_BACK + '</a>' +
-          '<div class="head-text"><h1>Connection</h1><p>Web App link and App Key \u00b7 V.01</p></div>' +
+          '<div class="head-text"><h1>Connection</h1><p>Web App link and App Key \u00b7 V.02</p></div>' +
         '</div>' +
         keyErrorCard() +
         '<div class="cfield"><label for="cUrl">WEB APP URL</label>' +
@@ -2353,7 +2423,9 @@
         appKeyCard() +
         (on ? '<section class="cloudcard"><p class="cstat">Students</p><p class="cline">' + db.students.length +
           ' students on this device \u00b7 search and delete</p>' +
-          '<div class="cactions"><button class="cbtn ghost" id="stuManage" type="button">Manage students</button></div></section>' : '') +
+          '<div class="cactions"><button class="cbtn ghost" id="stuManage" type="button">Manage students</button>' +
+          (db.students.length ? '<button class="cbtn danger" id="stuDelAll" type="button">Delete all students</button>' : '') +
+          '</div></section>' : '') +
         '<p class="cnote">Each check-in writes one row to the sheet: <b>lecture, date, doctor and Doctor ID, student ID, name, status</b> and the time. ' +
         'Without a connection the app keeps working on the device and sends what is waiting when the link answers again. ' +
         'The sheet keeps one row per student per lecture, so a retry never doubles a record.</p>' +
@@ -2395,7 +2467,13 @@
     if (syncBtn) syncBtn.addEventListener('click', function () {
       syncBtn.disabled = true;
       cloudPullStudents().then(function (n) {
-        toast(n ? n + ' students from the sheet' : 'The sheet has no students', n ? 'ok' : 'err');
+        /* Nothing came back: either the tab is empty, or every row is a student
+           this device was told to delete. Saying "the sheet has no students"
+           for the second case would be a lie, so name it. */
+        var hidden = n ? 0 : deletedIds().length;
+        toast(n ? n + ' students from the sheet'
+          : (hidden ? 'The sheet\u2019s students are all marked deleted on this device' : 'The sheet has no students'),
+          n ? 'ok' : 'err');
         cloudFlush();
         renderSettings();
       }).catch(function (e) {
@@ -2422,6 +2500,12 @@
       cloudSave();
       renderSettings();
       toast('Disconnected. The app works on this device only.');
+    });
+
+    var teamToggle = document.getElementById('teamToggle');
+    if (teamToggle) teamToggle.addEventListener('click', function () {
+      teamOpen = !teamOpen;
+      renderSettings();
     });
 
     var retry = document.getElementById('teamRetry');
@@ -2500,6 +2584,8 @@
 
     var stuManage = document.getElementById('stuManage');
     if (stuManage) stuManage.addEventListener('click', function () { studentsQuery = ''; go({ name: 'students' }); });
+    var stuDelAll = document.getElementById('stuDelAll');
+    if (stuDelAll) stuDelAll.addEventListener('click', function () { go({ name: 'delall' }); });
     if (!team.error) loadTeam();
     loadAppKey();
   }
@@ -2716,6 +2802,13 @@
         return renderSheets();
       }
       return renderStudents();
+    }
+    if (r.name === 'delall') {
+      if (!isAdmin()) {
+        toast('Students are managed by the admin doctor', 'err');
+        return renderSheets();
+      }
+      return renderDeleteAll();
     }
     if (r.name === 'settings') {
       if (!isAdmin()) {

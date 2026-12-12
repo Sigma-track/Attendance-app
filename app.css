@@ -1086,6 +1086,12 @@ body { display: block; background: #fff; }
 .sheets .nonote b { color: var(--ink); font-weight: 600; }
 
 /* ===== the Team section on Settings (admin only) ===== */
+.screen.settings .teamcard .teamhead { display: flex; align-items: center; gap: calc(14 * var(--k)); width: 100%; background: none; border: 0; padding: 0; margin: 0; cursor: pointer; text-align: left; font: inherit; }
+.screen.settings .teamcard .teamhead .cstat { margin: 0; }
+.screen.settings .teamcard .teamsum { flex: 1 1 auto; min-width: 0; font-size: calc(26 * var(--k)); color: var(--muted); text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.screen.settings .teamcard .teamchev { display: inline-flex; width: calc(28 * var(--k)); height: calc(28 * var(--k)); color: var(--label); transition: transform .18s ease; transform: rotate(90deg); }
+.screen.settings .teamcard .teamchev.open { transform: rotate(-90deg); }
+.screen.settings .teamcard .teamchev svg { width: 100%; height: 100%; }
 .screen.settings .teamcard .teamlist { list-style: none; margin: calc(22 * var(--k)) 0 0; padding: 0; display: flex; flex-direction: column; gap: calc(14 * var(--k)); }
 .screen.settings .teamrow { display: flex; align-items: center; gap: calc(18 * var(--k)); flex-wrap: wrap; }
 .screen.settings .teamrow .tinfo { flex: 1 1 auto; min-width: 0; }

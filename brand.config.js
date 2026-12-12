@@ -32,7 +32,7 @@ window.BRAND = {
     show: true,
     logo: 'sigmatrack-logo.png',
     /* The version shown inside the app, next to the product name. */
-    version: 'V.01'
+    version: 'V.02'
   },
   /* The Google Sheets Web App the app talks to by default. A device can still
      point at another deployment from Attendance sheets -> Google Sheets; this
