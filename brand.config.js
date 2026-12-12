@@ -21,7 +21,7 @@
    wants different colours.
    --------------------------------------------------------------------------- */
 window.BRAND = {
-  active: 'sigma',                    // the profile the published app opens with
+  active: 'bue',                    // the profile the published app opens with
   profiles: {
     /* The neutral product profile: no institution's name or logo. */
     sigma: {
