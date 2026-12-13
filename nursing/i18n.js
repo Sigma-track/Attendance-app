@@ -832,6 +832,17 @@
       window.matchMedia('(prefers-color-scheme: dark)').matches);
     document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
     document.documentElement.setAttribute('data-theme-choice', t);
+    /* The phone paints the strip behind the status bar with this, so it follows
+       the theme the app is actually showing, not just the phone's setting. */
+    var meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) meta.setAttribute('content', dark ? '#12181C' : '#1F4E5F');
+  }
+  /* On "follow the phone", a change of the phone's own theme lands here. */
+  if (window.matchMedia) {
+    var darkQuery = window.matchMedia('(prefers-color-scheme: dark)');
+    var onScheme = function () { if (theme() === 'auto') applyTheme(); };
+    if (darkQuery.addEventListener) darkQuery.addEventListener('change', onScheme);
+    else if (darkQuery.addListener) darkQuery.addListener(onScheme);
   }
 
   function one(text) {

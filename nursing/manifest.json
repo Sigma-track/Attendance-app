@@ -1,4 +1,5 @@
 {
+  "id": "./",
   "name": "Faculty of Nursing — Attendance",
   "short_name": "Nursing",
   "description": "Faculty of Nursing lecture attendance: today’s lectures, live check-in, and attendance sheets.",
@@ -14,6 +15,10 @@
   "theme_color": "#1F4E5F",
   "lang": "en",
   "dir": "ltr",
+  "categories": [
+    "education",
+    "productivity"
+  ],
   "icons": [
     {
       "src": "./icon-192.png",
@@ -26,6 +31,12 @@
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "any"
+    },
+    {
+      "src": "./icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
     }
   ]
 }

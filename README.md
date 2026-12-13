@@ -55,6 +55,39 @@ when you replace the files.
 the published SigmaTrack build; the sheets screen asks for a link until they
 are filled. Anything written there is visible to anyone who opens the app.
 
+## iPhone home screen
+The app is added to the home screen on iOS with Safari's Share -> Add to Home
+Screen, which reads the `apple-*` meta in `index.html`, not the manifest:
+
+- `apple-touch-icon` points at `apple-touch-icon.png`, 180x180 and **opaque**.
+  iOS fills transparent pixels with black, so a transparent icon shows as a
+  black square. A faculty that ships its own `assets/icon-192.png`,
+  `assets/icon-512.png` and `assets/apple-touch-icon.png` gets those instead of
+  its badge.
+- `apple-mobile-web-app-capable` makes it open without Safari's chrome, and
+  `apple-mobile-web-app-title` is the label under the icon.
+- `format-detection: telephone=no` stops iOS turning long numbers such as
+  student IDs into blue phone links.
+- Form fields keep a 16px floor: Safari zooms the whole page when a smaller
+  field takes focus. `touch-action: manipulation` takes the double-tap zoom off
+  the controls, and `overscroll-behavior-y: none` stops the rubber-band bounce.
+- Every scrolling screen pads its bottom by `env(safe-area-inset-bottom)` so the
+  last row clears the home indicator.
+
+A new icon only shows up after the app is removed from the home screen and
+added again; iOS keeps the old one otherwise.
+
+## Android
+The manifest carries `id` so the installed app keeps its identity if
+`start_url` ever moves, and `categories` for the store listing. `display:
+standalone` with `display_override: [standalone, minimal-ui]` is what Chrome
+uses for the install prompt, and the maskable icon is the one an adaptive
+launcher draws: its artwork stays inside the 80% safe circle, so a circular
+mask never clips it. `interactive-widget=resizes-content` in the viewport makes
+Chrome shrink the layout when the keyboard opens, so the start sheet stays
+above it. The theme colour follows the app's theme, which colours Chrome's
+toolbar; the system navigation bar is outside the page's control.
+
 ## Doctor sign-in
 The first screen on a new device asks for a Doctor ID: the number the doctor
 has in their institution. The app asks the connected sheet's `Doctors` tab for

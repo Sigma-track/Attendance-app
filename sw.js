@@ -5,7 +5,7 @@
    Attendance data stays on the device unless the doctor connects a Google
    Sheets Web App link on the Cloud sync screen; only then are students and
    check-ins sent to that link. */
-var CACHE = 'attendance-shell-v73';
+var CACHE = 'attendance-shell-v75';
 var SHELL = ['./index.html', './app.css',
   './fonts/el-messiri.css',
   './fonts/el-messiri/arabic-400.woff2',
@@ -29,7 +29,11 @@ self.addEventListener('install', function (e) {
    another app's cache would break its offline copy the next time it is opened.
    CACHE is `attendance-<id>-vNN`, so its own family is the same name without
    the version. */
-var CACHE_FAMILY = CACHE.replace(/-v\d+$/, '-');
+/* Both names exist: `attendance-shell-v74` and a faculty's
+   `attendance-nursing-3159a448`, so the family is the name without either the
+   version number or the hash. Without the hash case a faculty kept every old
+   cache it ever made. */
+var CACHE_FAMILY = CACHE.replace(/(-v\d+|-[0-9a-f]{8})$/, '-');
 
 self.addEventListener('activate', function (e) {
   e.waitUntil(caches.keys().then(function (ks) {
@@ -68,10 +72,23 @@ function networkFirst(req) {
   });
 }
 
+/* This app owns the files in its own folder and in its own fonts/ and
+   assets/. A faculty build lives in a subfolder with its own service worker,
+   and this one must never answer for it: no caching its files here, and no
+   serving this app's copy of a page it asked for. */
+var SCOPE_PATH = new URL(self.registration.scope).pathname;
+function ownPath(path) {
+  if (path.indexOf(SCOPE_PATH) !== 0) return false;
+  var rest = path.slice(SCOPE_PATH.length);
+  if (rest.indexOf('/') < 0) return true;
+  return /^(fonts|assets)\//.test(rest);
+}
+
 self.addEventListener('fetch', function (e) {
   var req = e.request;
   if (req.method !== 'GET') return;
   var u = new URL(req.url);
   if (u.origin !== self.location.origin) return;
+  if (!ownPath(u.pathname)) return;
   e.respondWith(networkFirst(req));
 });

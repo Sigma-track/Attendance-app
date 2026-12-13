@@ -73,11 +73,12 @@ function cacheName(id) {
   return 'attendance-' + id + '-' + h.digest('hex').slice(0, 8);
 }
 
-function manifestFor(id, brand) {
+function manifestFor(id, brand, hasMaskable) {
   const p = brand.profiles[brand.active];
   const name = p.facultyEn || p.name || id;
   const shortName = p.shortName || (p.facultyEn || p.name || id).slice(0, 12);
   return {
+    id: './',
     name: name + ' \u2014 Attendance',
     short_name: shortName,
     description: name + ' lecture attendance: today\u2019s lectures, live check-in, and attendance sheets.',
@@ -90,10 +91,13 @@ function manifestFor(id, brand) {
     theme_color: (brand.colors && brand.colors.ink) || '#1F4E5F',
     lang: 'en',
     dir: 'ltr',
+    categories: ['education', 'productivity'],
     icons: [
       { src: './icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
       { src: './icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' }
-    ]
+    ].concat(hasMaskable
+      ? [{ src: './icon-maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' }]
+      : [])
   };
 }
 
@@ -133,7 +137,7 @@ function buildOne(id, outRoot) {
   fs.writeFileSync(path.join(out, 'sw.js'), sw);
 
   /* manifest, title, install name */
-  const man = manifestFor(id, brand);
+  const man = manifestFor(id, brand, fs.existsSync(path.join(dir, 'assets', 'icon-maskable-512.png')));
   fs.writeFileSync(path.join(out, 'manifest.json'), JSON.stringify(man, null, 2) + '\n');
 
   const p = brand.profiles[brand.active];
@@ -152,6 +156,20 @@ function buildOne(id, outRoot) {
     fs.copyFileSync(badge, path.join(out, 'icon-192.png'));
     fs.copyFileSync(badge, path.join(out, 'icon-512.png'));
   }
+
+  /* A faculty that ships its own install icons (opaque, at the exact sizes the
+     manifest and iOS ask for, plus the 180px one iOS wants) uses them. The
+     badge above is transparent, and iOS fills transparent icon pixels with
+     black, so those icons win over it. */
+  ['icon-192.png', 'icon-512.png', 'apple-touch-icon.png', 'icon-maskable-512.png'].forEach(function (f) {
+    const own = path.join(dir, 'assets', f);
+    if (!fs.existsSync(own)) return;
+    fs.copyFileSync(own, path.join(out, f));
+    /* they belong at the top of the build, where the manifest and the meta
+       point; the copy under assets/ would be a second, unused weight. */
+    const dup = path.join(out, 'assets', f);
+    if (fs.existsSync(dup)) fs.rmSync(dup);
+  });
   return { id: id, out: out, cache: cache, files: countFiles(out) };
 }
 

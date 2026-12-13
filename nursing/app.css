@@ -720,10 +720,16 @@ html[data-theme="dark"] .lc-n { color: #FE379E; }
      set to cover. Everything that reaches the bottom edge has to leave room for
      it, so the inset is one variable every bottom-anchored piece can use. */
   --sab: env(safe-area-inset-bottom, 0px);
+  /* Native widgets (select menus, scrollbars, the keyboard) follow the app's
+     own theme, not only the phone's. */
+  color-scheme: light;
 }
 
-html, body { height: 100%; max-width: 100%; overflow-x: hidden; }
-body { display: block; background: #fff; }
+html, body { height: 100%; max-width: 100%; overflow-x: hidden;
+  /* iOS: no text inflation when the phone turns, and no double-tap zoom on a
+     control; pinching still works. */
+  -webkit-text-size-adjust: 100%; text-size-adjust: 100%; touch-action: manipulation; }
+body { display: block; background: #fff; overscroll-behavior-y: none; }
 #app { min-height: 100dvh; }
 
 .screen {
@@ -758,7 +764,7 @@ body { display: block; background: #fff; }
 .live .attendees {
   position: relative; top: 0; margin: calc(41 * var(--k)) calc(60 * var(--k)) 0;
   flex: 1 1 auto; overflow-y: auto; -webkit-overflow-scrolling: touch;
-  padding-bottom: calc(20 * var(--k));
+  padding-bottom: calc(20 * var(--k) + var(--sab));
 }
 .live .end { position: relative; top: auto; bottom: auto; margin: calc(20 * var(--k)) calc(60 * var(--k)) calc(48 * var(--k)); flex: 0 0 auto; }
 .live .checkin { flex: 0 0 auto; margin: calc(16 * var(--k)) calc(60 * var(--k)) 0; }
@@ -790,7 +796,7 @@ body { display: block; background: #fff; }
 /* sheets list */
 .screen.sheets, .screen.sheet { display: flex; flex-direction: column; }
 .sheets .topbar, .sheet .topbar { position: relative; top: 0; margin: calc(24 * var(--k)) calc(56 * var(--k)) 0; flex: 0 0 auto; }
-.sheets .list, .sheet .list { flex: 1 1 auto; overflow-y: auto; margin: calc(44 * var(--k)) calc(60 * var(--k)) 0; padding: 0 0 calc(40 * var(--k)); list-style: none; display: flex; flex-direction: column; gap: calc(26 * var(--k)); }
+.sheets .list, .sheet .list { flex: 1 1 auto; overflow-y: auto; margin: calc(44 * var(--k)) calc(60 * var(--k)) 0; padding: 0 0 calc(40 * var(--k) + var(--sab)); list-style: none; display: flex; flex-direction: column; gap: calc(26 * var(--k)); }
 .sheets .empty, .sheet .empty { color: var(--muted); font-size: max(12px, calc(34 * var(--k))); margin: calc(20 * var(--k)) calc(60 * var(--k)); }
 
 .rowcard {
@@ -1037,7 +1043,8 @@ html[data-theme="dark"] .home .imark .pdark { display: inline-block !important; 
 }
 
 /* ===== cloud sync (Google Sheets) ===== */
-.screen.settings { height: 100dvh; min-height: 100dvh; overflow-y: auto; overflow-x: hidden; -webkit-overflow-scrolling: touch; }
+.screen.settings { height: 100dvh; min-height: 100dvh; overflow-y: auto; overflow-x: hidden; -webkit-overflow-scrolling: touch;
+  padding-bottom: var(--sab); }
 .screen.settings .topbar { margin-top: calc(24 * var(--k)); }
 .screen.settings .cloudcard {
   position: relative; flex: 0 0 auto; margin: calc(34 * var(--k)) calc(60 * var(--k)) 0;
@@ -1129,7 +1136,7 @@ html[data-theme="dark"] .screen.signin .uniname2 { color: #5FA8BC; opacity: 1; }
 .screen.signin {
   height: 100dvh; min-height: 100dvh; background: #fff;
   display: flex; flex-direction: column; overflow-y: auto;
-  padding: calc(30 * var(--k)) calc(60 * var(--k)) calc(34 * var(--k));
+  padding: calc(30 * var(--k)) calc(60 * var(--k)) calc(34 * var(--k) + var(--sab));
 }
 /* The logo and the form are one block. The spare height goes above the logo
    and below the form in equal parts (the two auto margins), so a tall phone
@@ -1562,7 +1569,7 @@ html[dir="rtl"] .home .iname { align-items: flex-end; }
 .screen.help { display: flex; flex-direction: column; }
 .screen.help .helplist {
   flex: 1 1 auto; overflow-y: auto; -webkit-overflow-scrolling: touch;
-  margin: calc(28 * var(--k)) calc(60 * var(--k)) 0; padding: 0 0 calc(48 * var(--k));
+  margin: calc(28 * var(--k)) calc(60 * var(--k)) 0; padding: 0 0 calc(48 * var(--k) + var(--sab));
   display: flex; flex-direction: column; gap: calc(20 * var(--k));
 }
 .hcard { background: #fff; border: calc(2 * var(--k)) solid #E8EBEE; border-radius: calc(34 * var(--k)); padding: calc(28 * var(--k)) calc(30 * var(--k)); }
@@ -1955,7 +1962,7 @@ html[data-theme="dark"] .screen.sheets .card { background: #16202A; border-color
 
 /* Roster and report screens scroll as one document, so a card, a heading and
    a list can follow each other without the mockup's absolute positions. */
-.screen.docscren { display: block; overflow-y: auto; padding-bottom: calc(60 * var(--k)); }
+.screen.docscren { display: block; overflow-y: auto; padding-bottom: calc(60 * var(--k) + var(--sab)); }
 .screen.docscren .list { flex: none; overflow: visible; margin: calc(22 * var(--k)) calc(60 * var(--k)) 0; }
 .screen.docscren .section-head { position: relative; left: auto; top: auto; width: auto;
   margin: calc(34 * var(--k)) calc(60 * var(--k)) 0; }
@@ -2309,3 +2316,30 @@ html[data-theme="dark"] .screen.settings #setReq.on::after { background: #34697B
 .sheets .lecrow .rowcard.leccard .chip { margin-top: 0; }
 .sheets .lecrow .rowcard.leccard .pill { align-self: center; margin-top: 0 !important; }
 .screen.identity .rowcard .tick { flex: 0 0 auto; }
+
+
+/* =====================================================================
+   Form fields keep a 16px floor.
+   iOS zooms the whole page when a field smaller than 16px takes focus, and
+   the design's field text is about 13px at phone widths. 16px is the floor
+   everywhere rather than an iOS-only fork: it is one rule to keep, it reads
+   better on a phone, and nothing else in the layout moves.
+   ===================================================================== */
+.checkin input,
+.sheetbox input,
+#startForm :is(input, select),
+.screen.groups .grow input { font-size: max(16px, calc(36 * var(--k))); }
+.screen.settings .cfield input,
+.screen.compose .msgselect,
+.screen.compose .msginput { font-size: max(16px, calc(29 * var(--k))); }
+.screen.signin input { font-size: max(16px, calc(34 * var(--k))); }
+.screen.groups .grow input,
+select#fRoster { font-size: max(16px, calc(30 * var(--k))); }
+.field { font-size: max(16px, calc(32 * var(--k))); }
+
+/* Chrome on Android reports no inset for the gesture bar, so the last row of a
+   screen would sit under it. Touch devices get a small floor; an iPhone keeps
+   its real inset, which is larger. */
+@media (pointer: coarse) {
+  :root { --sab: max(env(safe-area-inset-bottom, 0px), 10px); }
+}
