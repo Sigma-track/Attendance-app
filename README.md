@@ -15,7 +15,16 @@ only thing that sends data, and it sends only the student list and check-ins.
     show the short name as text instead.
   - `cover`: the shape down the left edge of the home screen. Leave `''` for
     none.
-- `active`: the profile the app opens with. `bue` is the default.
+- `active`: the profile the app opens with. `sigma` is the default: the
+  neutral SigmaTrack profile, no institution's name or logo.
+- `hidden`: `true` keeps a profile off the identity screen for a new install.
+  A phone already on that profile still opens it, so its records stay
+  readable; the published SigmaTrack build uses this for the university
+  profile it still carries.
+- `lectureTypes`: numbered lectures, sections, labs and practicals. On, the
+  start dialog asks for the type and the number and a number the lecturer has
+  already recorded cannot be recorded twice. Off (the `sigma` profile), the
+  lecture name is typed by hand.
 - `product`: the product identity in one place: `name`, `logo` (the
   transparent artwork, shown at the bottom of the home screen above
   "Powered by ...") and `show`. `show: false` takes it out of the app.
@@ -39,6 +48,12 @@ so a new build lands on the next reload and the app still opens with no
 connection. When a new version takes over, the app shows a small
 "New version - tap to update" bar; tapping it reloads. Bump `CACHE` in `sw.js`
 when you replace the files.
+
+## Sheet link
+`brand.config.js` -> `cloud` holds the deployment a fresh install starts with:
+`exec` (the Web App URL) and `key` (its App Key, optional). Both are empty in
+the published SigmaTrack build; the sheets screen asks for a link until they
+are filled. Anything written there is visible to anyone who opens the app.
 
 ## Doctor sign-in
 The first screen on a new device asks for a Doctor ID: the number the doctor

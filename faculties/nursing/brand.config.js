@@ -29,7 +29,11 @@ window.BRAND = {
       universityAr: 'الجامعة البريطانية في مصر',
       universityEn: 'British University in Egypt',
       /* The name under the icon once the app is installed on a phone. */
-      shortName: 'Nursing'
+      shortName: 'Nursing',
+      /* Numbered lectures, sections, labs and practicals: the start dialog asks
+         for the type and the number instead of a typed name, and a number the
+         lecturer has already recorded cannot be recorded twice. */
+      lectureTypes: true
     }
   },
   product: {

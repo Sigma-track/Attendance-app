@@ -57,6 +57,11 @@
   }
   var PROFILE = PROFILES[PROFILE_ID] || FALLBACK_PROFILE;
   var PROFILE_NAME = PROFILE.name || 'Attendance';
+  /* A faculty that teaches in numbered lectures, sections, labs and practicals
+     turns this on in its profile: the start dialog asks for the type and the
+     number. A build without it (the SigmaTrack product copy) types the lecture
+     name by hand. One codebase and one dialog, no second copy to keep in step. */
+  var LECTURE_TYPES_ON = !!PROFILE.lectureTypes;
   var PROFILE_SHORT = PROFILE.short || PROFILE_NAME;
 
   /* The layout is sized from the real client width, not 100vw, so a visible
@@ -419,6 +424,14 @@
   };
 
   function cloudSave() { lsSet(LS_CLOUD, cloud.cfg); }
+  /* A deployment handed to a whole faculty can carry its App Key in the config,
+     so a fresh install starts with the key already in place. A key typed on the
+     device always wins, and nothing counts as connected until the sheet
+     answers: this only fills the field on the connect screen. */
+  if (BRAND.cloud && BRAND.cloud.key && !cloud.cfg.key) {
+    cloud.cfg.key = String(BRAND.cloud.key);
+    cloudSave();
+  }
   function cloudUrl() { return String(cloud.cfg.url || '').trim(); }
   function cloudKeyVal() { return String(cloud.cfg.key || '').trim(); }
   function cloudOn() { return !!(cloud.cfg.connected && cloudUrl()); }
@@ -1608,9 +1621,11 @@
       return a;
     }, { expected: 0, actual: 0, recorded: 0, missing: 0, cancelled: 0 });
     var pct = tot.expected ? (tot.actual / tot.expected) * 100 : 0;
-    /* How many of the term's lectures this lecturer has recorded. The same
-       source as the lock in the lecture picker, so the two never disagree. */
-    var doneByType = recordedByType();
+    /* How many of the term's lectures this lecturer has recorded, per type:
+       the same source as the lock in the lecture picker, so the two never
+       disagree. A build without the type control has no per-type count, so
+       the card is left out. */
+    var doneByType = LECTURE_TYPES_ON ? recordedByType() : null;
 
     var cards = rows.map(function (x) {
       return '<li class="lecrow"><a class="rowcard leccard" data-nav="roster:' + esc(x.roster.id) + '" href="#">' +
@@ -1627,6 +1642,7 @@
           '<a class="back" data-nav="settings" href="#" aria-label="Back">' + ICON_BACK + '</a>' +
           '<div class="head-text"><h1>Term report</h1><p>Expected against actual</p></div>' +
         '</div>' +
+        (LECTURE_TYPES_ON ?
         '<section class="card">' +
           '<p class="cstat">' + esc(ui('Recorded', 'المسجّل')) + '</p>' +
           '<div class="typecounts">' + LEC_TYPES.map(function (t) {
@@ -1634,7 +1650,7 @@
               '<span>' + esc(typeName(t.id)) + '</span></div>';
           }).join('') + '</div>' +
           '<p class="cline">' + esc(ui('Recorded by you on this device.', 'مسجّلة باسمك على الجهاز ده.')) + '</p>' +
-        '</section>' +
+        '</section>' : '') +
         '<section class="card">' +
           '<p class="cstat">Roster totals</p>' +
           '<p class="bigpct">' + Math.round(pct) + '%</p>' +
@@ -2175,6 +2191,31 @@
     var done = buildLectureList(0);
     setLecture(firstOpen(done, lecType));
   }
+  /* The dialog is one piece of markup with two modes. With the type control on,
+     the name field is the value the picker writes and the doctor never types
+     it. With it off, that same field is a plain text input with its own label
+     and the control is out of the way, exactly as the app was before it. */
+  function applyLectureMode() {
+    var on = LECTURE_TYPES_ON;
+    var nameLabel = document.getElementById('lecNameLabel');
+    if (nameLabel) {
+      nameLabel.hidden = on;
+      if (!on) nameLabel.textContent = I18N.t('NAME LECTURE');
+    }
+    var input = document.getElementById('fLecture');
+    if (input) {
+      input.type = on ? 'hidden' : 'text';
+      if (!on) {
+        input.value = '';
+        input.placeholder = ui('e.g. week 3 lecture', 'مثال: محاضرة الأسبوع الثالث');
+      }
+    }
+    ['lecTypeLabel', 'lecSeg', 'lecNumLabel', 'lecSel'].forEach(function (id) {
+      var el = document.getElementById(id);
+      if (el) el.hidden = !on;
+    });
+    if (!on) openLectureList(false);
+  }
 
   /* ---------------- start lecture ---------------- */
   function openStart() {
@@ -2182,14 +2223,17 @@
     var hintEl = document.getElementById('fDoctorHint');
     /* The next number of the first type is already chosen: the first one this
        lecturer has not recorded yet. Opening the list is a deliberate act. */
-    var tl = document.getElementById('lecTypeLabel'), nl = document.getElementById('lecNumLabel');
-    if (tl) tl.textContent = ui('TYPE', 'النوع');
-    if (nl) nl.textContent = ui('NUMBER', 'الرقم');
-    lecType = 'lecture';
-    renderTypeControl();
-    var done = buildLectureList(0);
-    setLecture(firstOpen(done, lecType));
-    openLectureList(false);
+    applyLectureMode();
+    if (LECTURE_TYPES_ON) {
+      var tl = document.getElementById('lecTypeLabel'), nl = document.getElementById('lecNumLabel');
+      if (tl) tl.textContent = ui('TYPE', 'النوع');
+      if (nl) nl.textContent = ui('NUMBER', 'الرقم');
+      lecType = 'lecture';
+      renderTypeControl();
+      var done = buildLectureList(0);
+      setLecture(firstOpen(done, lecType));
+      openLectureList(false);
+    }
     var rsel = document.getElementById('fRoster');
     if (rsel) {
       var mine = rostersMine();
@@ -2218,7 +2262,10 @@
       hintEl.hidden = true;
     }
     modal.hidden = false;
-    setTimeout(function () { var b = document.getElementById('fLectureBtn'); if (b) b.focus(); }, 60);
+    setTimeout(function () {
+      var b = document.getElementById(LECTURE_TYPES_ON ? 'fLectureBtn' : 'fLecture');
+      if (b) b.focus();
+    }, 60);
   }
   /* The expected count follows the roster picked in this dialog, so the line
      never says one number while the lecture will be counted against another. */
@@ -3655,6 +3702,17 @@
     });
   }
 
+  /* The build carries the sheet link but never the key, so an empty key box on
+     a fresh install is expected, not broken: one short line says where the key
+     comes from. It stays out of the way once this phone has a key. */
+  function keyNotInBuildLine() {
+    if (String((BRAND.cloud && BRAND.cloud.key) || '').trim()) return '';
+    if (cloudKeyVal()) return '';
+    return '<p class="cnote keynote">' + esc(ui(
+      'The app does not carry the key. Type it once on this phone and it stays here.',
+      '\u0627\u0644\u0645\u0641\u062a\u0627\u062d \u0645\u0634 \u062c\u0648\u0647 \u0627\u0644\u062a\u0637\u0628\u064a\u0642. \u0627\u0643\u062a\u0628\u0647 \u0645\u0631\u0629 \u0648\u0627\u062d\u062f\u0629 \u0639\u0644\u0649 \u0627\u0644\u062c\u0647\u0627\u0632 \u062f\u0647 \u0648\u0647\u064a\u0641\u0636\u0644 \u0645\u062d\u0641\u0648\u0638 \u0639\u0644\u064a\u0647.')) + '</p>';
+  }
+
   function renderConnect() {
     /* The faculty's own Sheet link is in the build, so the doctor never types
        it: the field opens already filled and only the key is missing. */
@@ -3676,6 +3734,7 @@
         '<div class="cfield"><label for="cKey">APP KEY</label>' +
           '<input id="cKey" type="text" autocomplete="off" spellcheck="false" autocapitalize="characters" ' +
           'placeholder="32 characters from your admin" value="' + esc(key) + '"></div>' +
+        keyNotInBuildLine() +
         (conn.error ? '<p class="serr">' + esc(conn.error) + '</p>' : '') +
         (conn.note ? '<p class="cnote">' + esc(conn.note) + '</p>' : '') +
         '<div class="cactions">' +
@@ -4641,7 +4700,12 @@
   /* ---------------- router ---------------- */
   /* One profile per university: which one this device is showing. */
   function renderIdentity() {
-    var rows = PROFILE_ORDER.map(function (id) {
+    /* A profile a build keeps only for the devices already on it is not offered
+       to a new install: the neutral product build carries the university's
+       profile for phones that already use it, and shows only its own row. */
+    var rows = PROFILE_ORDER.filter(function (id) {
+      return id === PROFILE_ID || !(PROFILES[id] && PROFILES[id].hidden);
+    }).map(function (id) {
       var p = PROFILES[id] || {};
       var on = id === PROFILE_ID;
       /* The faculty row leads with both marks: the faculty's badge and the

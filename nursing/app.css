@@ -822,6 +822,9 @@ body { display: block; background: #fff; }
 .sheetbox h2 { margin: 0 0 calc(10 * var(--k)); font-size: calc(46 * var(--k)); font-weight: 700; }
 .sheetbox p.sub { margin: 0 0 calc(34 * var(--k)); font-size: max(12px, calc(30 * var(--k))); color: var(--muted); }
 .sheetbox label { display: block; font-size: max(12px, calc(28 * var(--k))); font-weight: 600; color: var(--label); letter-spacing: calc(1.2 * var(--k)); margin: calc(26 * var(--k)) 0 calc(12 * var(--k)); }
+/* A label the dialog switches off must actually leave: the rule above sets
+   display, which would otherwise beat the hidden attribute. */
+.sheetbox label[hidden] { display: none; }
 .sheetbox input {
   width: 100%; height: calc(116 * var(--k)); border-radius: calc(30 * var(--k));
   border: calc(2 * var(--k)) solid #E3E7EC; padding: 0 calc(28 * var(--k));
@@ -863,6 +866,7 @@ html[data-theme="dark"] .typecounts .tc b { color: #E7EDF0; }
   padding: calc(8 * var(--k));
 }
 .leclist[hidden] { display: none; }
+.lecseg[hidden], .lecsel[hidden] { display: none; }
 .lecopt {
   width: 100%; display: flex; align-items: center; justify-content: space-between; gap: calc(14 * var(--k));
   padding: calc(22 * var(--k)); border: 0; border-radius: calc(22 * var(--k));

@@ -27,9 +27,11 @@
    wants different colours.
    --------------------------------------------------------------------------- */
 window.BRAND = {
-  active: 'bue',                    // the profile the published app opens with
+  active: 'sigma',                  // the profile the published app opens with
   profiles: {
-    /* The neutral product profile: no institution's name or logo. */
+    /* The neutral product profile: no institution's name or logo, and no
+       type/number control in the start dialog (the lecture name is typed by
+       hand). This is the profile the public SigmaTrack link opens with. */
     sigma: {
       name: 'SigmaTrack',
       short: 'S',
@@ -47,6 +49,15 @@ window.BRAND = {
     /* One institution. A doctor who signs in under it sees this name and mark. */
     bue: {
       name: 'The British University in Egypt',
+      /* Numbered lectures, sections, labs and practicals: the start dialog asks
+         for the type and the number instead of a typed name, and a number the
+         lecturer has already recorded cannot be recorded twice. */
+      lectureTypes: true,
+      /* Kept for phones that already run this profile (their lectures and
+         students stay readable), never offered to a new install: the public
+         build opens as SigmaTrack and its identity screen lists SigmaTrack
+         alone. */
+      hidden: true,
       short: 'N',
       mark: '',
       logo: 'bue-logo.png',
@@ -81,11 +92,21 @@ window.BRAND = {
     /* The version shown inside the app. */
     version: 'V.01'
   },
-  /* The Google Sheets Web App the app talks to by default. A device can still
-     point at another deployment from Attendance sheets -> Google Sheets; this
-     is only the address a fresh install starts with. */
+  /* =========================================================================
+     SIGMATRACK SHEET - THE SHEET LINK LIVES HERE.
+       exec: the deployment URL of the SigmaTrack Web App, .../macros/s/<ID>/exec
+       key:  left empty on purpose. Anything in this file is visible to anyone
+             who opens the app, so a key here would be a public key. Each doctor
+             types the App Key once on their own device and it stays there; the
+             connect screen says exactly that.
+     A device can still point at another deployment from Attendance sheets ->
+     Google Sheets; this is only the address a fresh install starts with. With
+     exec empty the app runs on the device alone and the sheets screen asks for
+     a link.
+     ========================================================================= */
   cloud: {
-    exec: 'https://script.google.com/macros/s/AKfycbxWE6Uc6umnFtK_dWYGZsj8_sg41IXgeCG4cHNpuEFCMyqP-IyUy9qnFQTNnXzgiLs/exec'
+    exec: 'https://script.google.com/macros/s/AKfycbzjbX0gB9SGhqzJdix-k-Qo82JYZMqsc5aWC8I0EsxXx5Ne4lW4LoBA62M1RpXBIKhyjA/exec',
+    key: ''
   },
   colors: {
     ink: '#1F4E5F',

@@ -22,16 +22,17 @@
   <form class="sheetbox" id="startForm">
     <h2>Start a lecture</h2>
     <p class="sub" id="startDate"></p>
-    <label id="lecTypeLabel">TYPE</label>
-    <div class="lecseg" id="lecSeg" role="group"></div>
-    <label id="lecNumLabel" for="fLectureBtn">NUMBER</label>
-    <div class="lecsel">
+    <label id="lecNameLabel" for="fLecture">NAME LECTURE</label>
+    <input id="fLecture" name="lecture" type="text" placeholder="e.g. week 3 lecture" autocomplete="off" required>
+    <label id="lecTypeLabel" hidden>TYPE</label>
+    <div class="lecseg" id="lecSeg" role="group" hidden></div>
+    <label id="lecNumLabel" for="fLectureBtn" hidden>NUMBER</label>
+    <div class="lecsel" id="lecSel" hidden>
       <button type="button" class="lecbtn" id="fLectureBtn" aria-haspopup="listbox" aria-expanded="false">
         <span id="fLectureVal"></span>
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
       </button>
       <div class="leclist" id="fLectureList" role="listbox" hidden></div>
-      <input id="fLecture" name="lecture" type="hidden" value="">
     </div>
     <label for="fRoster">ROSTER</label>
     <select id="fRoster" name="roster"></select>
