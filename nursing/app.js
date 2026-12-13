@@ -29,6 +29,32 @@
   var DEFAULT_PROFILE = (BRAND.active && PROFILES[BRAND.active])
     ? BRAND.active : (PROFILE_ORDER[0] || 'default');
 
+  /* One-time move. The root build used to carry the university as `bue`; it is
+     `nursing` now, the same key the faculty's own build uses. A phone that
+     recorded lectures under the old key gets them under the new one, once.
+     Nothing is deleted, and nothing is overwritten: a key that already holds a
+     value under the new name is left exactly as it is, so a device that has
+     records under both names keeps both and simply sees the new one. */
+  function moveLegacyProfile() {
+    var FROM = 'bue', TO = 'nursing';
+    var DONE = 'att.moved.v1.' + FROM;
+    if (!PROFILES[TO]) return;
+    try { if (localStorage.getItem(DONE)) return; } catch (e) { return; }
+    var PREFIXES = ['att.db.v1.', 'att.imports.v1.', 'att.doctor.', 'att.me.v1.', 'att.settings.v1.',
+      'att.groups.v1.', 'att.messages.v1.', 'att.rosters.v1.', 'att.lastroster.v1.',
+      'att.cancelled.v1.', 'att.cloud.v1.', 'att.queue.v1.', 'att.delstudents.v1.'];
+    PREFIXES.forEach(function (pre) {
+      var old = null, cur = null;
+      try { old = localStorage.getItem(pre + FROM); cur = localStorage.getItem(pre + TO); } catch (e) { return; }
+      if (old == null || cur != null) return;
+      try { localStorage.setItem(pre + TO, old); } catch (e) { }
+    });
+    /* A phone that was pinned to the old name opens the same institution. */
+    try { if (localStorage.getItem('att.profile') === FROM) localStorage.setItem('att.profile', TO); } catch (e) { }
+    try { localStorage.setItem(DONE, '1'); } catch (e) { }
+  }
+  moveLegacyProfile();
+
   function savedProfileId() {
     try { return localStorage.getItem('att.profile') || ''; } catch (e) { return ''; }
   }
@@ -412,9 +438,18 @@
   var LS_QUEUE = 'att.queue.v1.' + PROFILE_ID;
   var CLOUD_TIMEOUT = 12000;
 
+  /* The sheet this institution talks to: the profile's own when it has one, the
+     build's otherwise. Two institutions on one phone never share a sheet. */
+  function sheetExec() {
+    return String((PROFILE.cloud && PROFILE.cloud.exec) || (BRAND.cloud && BRAND.cloud.exec) || '').trim();
+  }
+  function sheetKeySeed() {
+    return String((PROFILE.cloud && PROFILE.cloud.key) || (BRAND.cloud && BRAND.cloud.key) || '').trim();
+  }
+
   var cloud = {
     cfg: lsGet(LS_CLOUD, {
-      url: (BRAND.cloud && BRAND.cloud.exec) || '',
+      url: sheetExec(),
       key: '', connected: false, lastSync: 0, lastError: '', keyError: false, students: 0
     }),
     sending: false,
@@ -428,8 +463,8 @@
      so a fresh install starts with the key already in place. A key typed on the
      device always wins, and nothing counts as connected until the sheet
      answers: this only fills the field on the connect screen. */
-  if (BRAND.cloud && BRAND.cloud.key && !cloud.cfg.key) {
-    cloud.cfg.key = String(BRAND.cloud.key);
+  if (sheetKeySeed() && !cloud.cfg.key) {
+    cloud.cfg.key = sheetKeySeed();
     cloudSave();
   }
   function cloudUrl() { return String(cloud.cfg.url || '').trim(); }
@@ -3706,7 +3741,7 @@
      a fresh install is expected, not broken: one short line says where the key
      comes from. It stays out of the way once this phone has a key. */
   function keyNotInBuildLine() {
-    if (String((BRAND.cloud && BRAND.cloud.key) || '').trim()) return '';
+    if (sheetKeySeed()) return '';
     if (cloudKeyVal()) return '';
     return '<p class="cnote keynote">' + esc(ui(
       'The app does not carry the key. Type it once on this phone and it stays here.',
@@ -3717,7 +3752,7 @@
     /* The faculty's own Sheet link is in the build, so the doctor never types
        it: the field opens already filled and only the key is missing. */
     var url = conn.url != null ? conn.url
-      : (cloudUrl() || (BRAND.cloud && BRAND.cloud.exec) || '');
+      : (cloudUrl() || sheetExec());
     var key = conn.key != null ? conn.key : cloudKeyVal();
     var back = isAdmin() ? 'settings' : (db.me ? 'home' : 'signin');
     app.innerHTML =
@@ -3756,6 +3791,15 @@
       var k = String(keyEl.value || '').trim();
       if (!u) { conn.error = 'Paste the Web App link first'; conn.url = u; conn.key = k; return renderConnect(); }
       if (!/^https?:\/\//i.test(u)) { conn.error = 'The link must start with https://'; conn.url = u; conn.key = k; return renderConnect(); }
+      /* An empty key is not a sheet problem, so it never reaches the network:
+         the screen says what is missing, and the wrong-key message stays for a
+         key that was actually typed. */
+      if (!k) {
+        conn.error = ui('Enter the App Key first; your admin has it.',
+          '\u0627\u0643\u062a\u0628 \u0645\u0641\u062a\u0627\u062d \u0627\u0644\u062a\u0637\u0628\u064a\u0642 \u0627\u0644\u0623\u0648\u0644\u060c \u0647\u062a\u0644\u0627\u0642\u064a\u0647 \u0639\u0646\u062f \u0627\u0644\u0623\u062f\u0645\u0646.');
+        conn.url = u; conn.key = k;
+        return renderConnect();
+      }
       connectSheet(u, k).catch(function () { });
     });
 
@@ -4215,7 +4259,7 @@
           '<li><a class="rowcard" data-nav="report" href="#"><span class="chip">' + ICON_DOC + '</span>' +
             '<div class="txt"><h2>Term report</h2><p>Compare recorded attendance by roster on this device. Cancelled and unrecorded lectures are listed separately. There is no date filter.</p></div>' + ICON_CHEV + '</a></li>' +
           '<li><a class="rowcard" data-nav="identity" href="#"><span class="chip">' + ICON_DOC + '</span>' +
-            '<div class="txt"><h2>University identity</h2><p>' + datum(facultyName() + (universityName() ? ' \u00b7 ' + universityName() : '')) + ui(' · view profiles',' · عرض الجهات') + '</p></div>' + ICON_CHEV + '</a></li></ul>' +
+            '<div class="txt"><h2>Institutions</h2><p>' + datum(facultyName() + (universityName() ? ' \u00b7 ' + universityName() : '')) + ui(' · view profiles',' · عرض الجهات') + '</p></div>' + ICON_CHEV + '</a></li></ul>' +
         downloadCard() +
         '<p class="cnote">' + esc(PRODUCT.name || 'SigmaTrack') +
           (PRODUCT.version ? ' ' + esc(PRODUCT.version) : '') + '</p>' +
@@ -4700,12 +4744,10 @@
   /* ---------------- router ---------------- */
   /* One profile per university: which one this device is showing. */
   function renderIdentity() {
-    /* A profile a build keeps only for the devices already on it is not offered
-       to a new install: the neutral product build carries the university's
-       profile for phones that already use it, and shows only its own row. */
-    var rows = PROFILE_ORDER.filter(function (id) {
-      return id === PROFILE_ID || !(PROFILES[id] && PROFILES[id].hidden);
-    }).map(function (id) {
+    /* Every institution this build carries, the one showing now marked. Tapping
+       another switches the app to it: its own name, its own sheet, and its own
+       lectures and students on this phone. */
+    var rows = PROFILE_ORDER.map(function (id) {
       var p = PROFILES[id] || {};
       var on = id === PROFILE_ID;
       /* The faculty row leads with both marks: the faculty's badge and the
@@ -4730,7 +4772,7 @@
       '<main class="screen sheets identity">' +
         '<div class="topbar">' +
           '<a class="back" data-nav="sheets" href="#" aria-label="Back">' + ICON_BACK + '</a>' +
-          '<div class="head-text"><h1>University identity</h1><p>Name and logo per university</p></div>' +
+          '<div class="head-text"><h1>Institutions</h1><p>Name and logo per university</p></div>' +
         '</div>' +
         '<ul class="list">' + rows + '</ul>' +
         '<p class="idnote">Each institution keeps its own lectures, students and imported sheets on this device. Switching shows that institution\u2019s records only.</p>' +
@@ -4885,7 +4927,7 @@
       toast('That link is for another faculty. Ask your admin for this faculty\u2019s link.', 'err');
       return Promise.resolve(false);
     }
-    var url = cloud.cfg.url || (BRAND.cloud && BRAND.cloud.exec) || '';
+    var url = cloud.cfg.url || sheetExec();
     var k = String(f.key || '').trim();
     if (!url || !k) {
       toast('This build has no sheet link yet. Ask your admin.', 'err');

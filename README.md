@@ -17,10 +17,10 @@ only thing that sends data, and it sends only the student list and check-ins.
     none.
 - `active`: the profile the app opens with. `sigma` is the default: the
   neutral SigmaTrack profile, no institution's name or logo.
-- `hidden`: `true` keeps a profile off the identity screen for a new install.
-  A phone already on that profile still opens it, so its records stay
-  readable; the published SigmaTrack build uses this for the university
-  profile it still carries.
+- `cloud`: a profile's own Google Sheets Web App, `{ exec: '...' }`. The
+  identity screen switches between the institutions this build carries, and
+  each one keeps its own records and its own sheet; a profile without `cloud`
+  uses the build-wide one below.
 - `lectureTypes`: numbered lectures, sections, labs and practicals. On, the
   start dialog asks for the type and the number and a number the lecturer has
   already recorded cannot be recorded twice. Off (the `sigma` profile), the

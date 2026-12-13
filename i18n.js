@@ -392,7 +392,7 @@
     'Set the groups': 'ظبط الفرق',
     'Merge sheets': 'دمج الكشوف',
     'Import the files other doctors send you': 'استورد الملفات اللي الدكاترة التانيين يبعتوها',
-    'University identity': 'هوية الجامعة',
+    'Institutions': 'الجهات',
     'Keep a copy': 'خد نسخة',
     'Download everything': 'نزّل كل حاجة',
     'Language': 'اللغة',

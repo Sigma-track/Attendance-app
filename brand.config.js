@@ -46,18 +46,17 @@ window.BRAND = {
       logo: 'sigmatrack-logo.png',
       logoDark: 'assets/sigmatrack-full-dark.png'
     },
-    /* One institution. A doctor who signs in under it sees this name and mark. */
-    bue: {
+    /* The Faculty of Nursing, reachable from inside the app: the identity
+       screen switches between this institution and SigmaTrack on the same
+       phone, and each keeps its own lectures, students and sheet. The key is
+       the same one the faculty's own build uses, so a doctor who has used
+       /nursing/ on this phone finds those lectures here too. */
+    nursing: {
       name: 'The British University in Egypt',
       /* Numbered lectures, sections, labs and practicals: the start dialog asks
          for the type and the number instead of a typed name, and a number the
          lecturer has already recorded cannot be recorded twice. */
       lectureTypes: true,
-      /* Kept for phones that already run this profile (their lectures and
-         students stay readable), never offered to a new install: the public
-         build opens as SigmaTrack and its identity screen lists SigmaTrack
-         alone. */
-      hidden: true,
       short: 'N',
       mark: '',
       logo: 'bue-logo.png',
@@ -79,7 +78,12 @@ window.BRAND = {
          dark theme it is the bare cut, with no plate behind it, so the flag's
          black band and the shield's lower edge sit on the dark card. */
       uniLogo: 'assets/university-mark.png',
-      uniLogoDark: 'assets/university-mark-dark.png'
+      uniLogoDark: 'assets/university-mark-dark.png',
+      /* This institution's own Google Sheets Web App. A profile without one
+         falls back to `cloud` below. */
+      cloud: {
+        exec: 'https://script.google.com/macros/s/AKfycbynhoqK6Y_FmooqenEqboYD3pM85PfLIzvI04Rytd4mLJSRKuW_kwViD8A4vupLg2IW-Q/exec'
+      }
     }
   },
   /* The product identity. Transparent light and dark footer artworks.
