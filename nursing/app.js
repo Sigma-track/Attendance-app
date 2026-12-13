@@ -88,6 +88,11 @@
      number. A build without it (the SigmaTrack product copy) types the lecture
      name by hand. One codebase and one dialog, no second copy to keep in step. */
   var LECTURE_TYPES_ON = !!PROFILE.lectureTypes;
+  /* Only an institution whose profile says so may show the institutions list
+     and switch to another one. A faculty build leaves the flag out, so it opens
+     on itself with no list, no row in Settings and no route to that screen: the
+     rule lives in the config, never in a name in the code. */
+  var CAN_SWITCH = !!PROFILE.canSwitch;
   var PROFILE_SHORT = PROFILE.short || PROFILE_NAME;
 
   /* The layout is sized from the real client width, not 100vw, so a visible
@@ -4258,8 +4263,10 @@
             '<div class="txt"><h2>Rosters</h2><p>A lecture uses its saved roster. With no roster, it uses the student list on this device.</p></div>' + ICON_CHEV + '</a></li>' +
           '<li><a class="rowcard" data-nav="report" href="#"><span class="chip">' + ICON_DOC + '</span>' +
             '<div class="txt"><h2>Term report</h2><p>Compare recorded attendance by roster on this device. Cancelled and unrecorded lectures are listed separately. There is no date filter.</p></div>' + ICON_CHEV + '</a></li>' +
-          '<li><a class="rowcard" data-nav="identity" href="#"><span class="chip">' + ICON_DOC + '</span>' +
-            '<div class="txt"><h2>Institutions</h2><p>' + datum(facultyName() + (universityName() ? ' \u00b7 ' + universityName() : '')) + ui(' · view profiles',' · عرض الجهات') + '</p></div>' + ICON_CHEV + '</a></li></ul>' +
+          (CAN_SWITCH
+            ? '<li><a class="rowcard" data-nav="identity" href="#"><span class="chip">' + ICON_DOC + '</span>' +
+              '<div class="txt"><h2>Institutions</h2><p>' + datum(facultyName() + (universityName() ? ' \u00b7 ' + universityName() : '')) + ui(' · view profiles',' · عرض الجهات') + '</p></div>' + ICON_CHEV + '</a></li>'
+            : '') + '</ul>' +
         downloadCard() +
         '<p class="cnote">' + esc(PRODUCT.name || 'SigmaTrack') +
           (PRODUCT.version ? ' ' + esc(PRODUCT.version) : '') + '</p>' +
@@ -4744,6 +4751,9 @@
   /* ---------------- router ---------------- */
   /* One profile per university: which one this device is showing. */
   function renderIdentity() {
+    /* Belt and braces: the route above already refuses, and this makes the
+       screen impossible to draw even if something calls it directly. */
+    if (!CAN_SWITCH) return renderSettings();
     /* Every institution this build carries, the one showing now marked. Tapping
        another switches the app to it: its own name, its own sheet, and its own
        lectures and students on this phone. */
@@ -4781,6 +4791,7 @@
 
     [].forEach.call(app.querySelectorAll('[data-pick]'), function (b) {
       b.addEventListener('click', function () {
+        if (!CAN_SWITCH) return;
         var id = b.getAttribute('data-pick');
         if (id === PROFILE_ID) { go({ name: 'sheets' }); return; }
         try { localStorage.setItem('att.profile', id); } catch (e) { }
@@ -4804,7 +4815,7 @@
       }
       return renderAdmin();
     }
-    if (r.name === 'identity') return renderIdentity();
+    if (r.name === 'identity') return CAN_SWITCH ? renderIdentity() : renderSettings();
     if (r.name === 'connect') return renderConnect();
     if (r.name === 'students') {
       if (!isAdmin()) {

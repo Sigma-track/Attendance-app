@@ -17,6 +17,12 @@ only thing that sends data, and it sends only the student list and check-ins.
     none.
 - `active`: the profile the app opens with. `sigma` is the default: the
   neutral SigmaTrack profile, no institution's name or logo.
+- `canSwitch`: `true` lets that institution show the institutions list and
+  switch to another one. In the hub build (the root `brand.config.js`) every
+  institution it carries sets it, so a doctor who moves between them can move
+  back. A faculty's own build uses its own config in `faculties/<id>/`, which
+  leaves the flag out: no row in Settings, no institutions screen, and the
+  route refuses to draw it, so that build opens on itself alone.
 - `cloud`: a profile's own Google Sheets Web App, `{ exec: '...' }`. The
   identity screen switches between the institutions this build carries, and
   each one keeps its own records and its own sheet; a profile without `cloud`

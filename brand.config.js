@@ -34,6 +34,10 @@ window.BRAND = {
        hand). This is the profile the public SigmaTrack link opens with. */
     sigma: {
       name: 'SigmaTrack',
+      /* The only institution allowed to show the institutions list and switch
+         to another one. Every other profile leaves this out, so its build opens
+         on itself with no list and no route to it. */
+      canSwitch: true,
       short: 'S',
       mark: '',
       /* The product's own mark in the badge slot: the sigma and its ring cut
@@ -53,6 +57,11 @@ window.BRAND = {
        /nursing/ on this phone finds those lectures here too. */
     nursing: {
       name: 'The British University in Egypt',
+      /* Inside the hub every institution the hub carries can switch, so a
+         doctor who moves to this one can move back. The faculty's own build
+         uses its own config in faculties/nursing/, which leaves this out, and
+         that build stays locked to itself. */
+      canSwitch: true,
       /* Numbered lectures, sections, labs and practicals: the start dialog asks
          for the type and the number instead of a typed name, and a number the
          lecturer has already recorded cannot be recorded twice. */
