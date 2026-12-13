@@ -467,6 +467,8 @@
   "Close the camera": "اقفل الكاميرا",
   "Close": "اقفل",
   "Type the ID instead": "اكتب الرقم بدل المسح",
+  "Type ID": "اكتب الرقم",
+  "Torch": "الكشاف",
   "Type the student ID instead.": "اكتب رقم الطالب بدل المسح.",
   "Type the Doctor ID instead": "اكتب رقم الدكتور بدل المسح",
   "Point the camera at the QR code on the card": "وجّه الكاميرا للكود اللي على الكارت",

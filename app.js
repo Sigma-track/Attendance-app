@@ -1329,7 +1329,11 @@
       return Promise.reject(new Error('Not on this lecture\u2019s roster'));
     }
     var dup = attendanceFor(s.Id).filter(function (a) { return String(a.field_1).trim() === id; });
-    if (dup.length) return Promise.reject(new Error(student.Title + ' is already checked in'));
+    if (dup.length) {
+      var dupErr = new Error(student.Title + ' is already checked in');
+      dupErr.code = 'DUPLICATE';
+      return Promise.reject(dupErr);
+    }
 
     var body = {
       '__metadata': { 'type': 'SP.Data.AttendanceListItem' },
@@ -2321,8 +2325,19 @@
      be added by naming it in SCAN_FORMATS (jsQR itself is QR only). */
   var SCAN_FORMATS = ['qr_code'];
   var SCAN_EVERY_MS = 140;
-  var scan = { el: null, video: null, canvas: null, ctx: null, stream: null, raf: 0, active: false, detector: null, last: 0, warned: false, session: null,
-    onCode: null, pick: null, title: '', hint: '', manualLabel: '', manualTarget: '', unknownMsg: '' };
+  var SCAN_NEED = 3;        /* the same code this many times ... */
+  var SCAN_WINDOW = 5;      /* ... out of the last this many frames read */
+  var SCAN_DUP_MS = 3500;   /* the same card again inside this is ignored */
+  var SCAN_JSQR_MAX = 640;  /* jsQR works on at most this many pixels a side */
+  var SCAN_JSQR_MIN = 240;  /* below this a crop is enlarged for jsQR */
+  var SCAN_PAD = 0.25;      /* the read box, plus a quarter again on each side */
+  /* A card that is already in this lecture: the mark says "read again", so the
+     state is not carried by colour alone. */
+  var ICON_AGAIN = '<svg viewBox="0 0 40 40" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"><path d="M8.5 20a11.5 11.5 0 0 1 19.6-8.1L33 16.6"/><path d="M33 6.5v10.1H22.9"/><path d="M31.5 20a11.5 11.5 0 0 1-19.6 8.1L7 23.4"/><path d="M7 33.5V23.4h10.1"/></g></svg>';
+  var ICON_TORCH = '<svg viewBox="0 0 40 40" aria-hidden="true"><path d="M22 4 10 22h7l-1 14 12-18h-7l1-14z" fill="currentColor"/></svg>';
+  var scan = { el: null, video: null, canvas: null, ctx: null, stream: null, track: null, raf: 0, active: false,
+    detector: null, last: 0, warned: false, session: null, busy: false, reads: [], torch: false, torchable: false,
+    onCode: null, pick: null, title: '', hint: '', manualLabel: '', manualShort: 'Type ID', manualTarget: '', unknownMsg: '' };
 
   function makeDetector() {
     if (!('BarcodeDetector' in window) || !window.BarcodeDetector.getSupportedFormats) return Promise.resolve(null);
@@ -2332,24 +2347,88 @@
     }).catch(function () { return null; });
   }
 
+  /* Only the square in the middle of the screen is read. The video fills the
+     stage with object-fit: cover, so the square on screen is mapped back to
+     video pixels here; without that mapping a wide frame in a tall stage would
+     be read in the wrong place. A poster or a second card outside the square
+     never reaches the decoder. */
+  function scanRegion() {
+    var v = scan.video, stage = scan.el && scan.el.querySelector('.scanner-stage');
+    var frame = scan.el && scan.el.querySelector('.scanner-frame');
+    if (!v || !stage || !frame) return null;
+    var vw = v.videoWidth, vh = v.videoHeight;
+    if (!vw || !vh) return null;
+    var s = stage.getBoundingClientRect(), f = frame.getBoundingClientRect();
+    if (!s.width || !s.height || !f.width || !f.height) return null;
+    var scale = Math.max(s.width / vw, s.height / vh);
+    var offX = (s.width - vw * scale) / 2, offY = (s.height - vh * scale) / 2;
+    var x = (f.left - s.left - offX) / scale;
+    var y = (f.top - s.top - offY) / scale;
+    var x0 = Math.max(0, Math.min(vw, x)), y0 = Math.max(0, Math.min(vh, y));
+    var x1 = Math.max(0, Math.min(vw, x + f.width / scale)), y1 = Math.max(0, Math.min(vh, y + f.height / scale));
+    if (x1 - x0 < 32 || y1 - y0 < 32) return null;
+    return { x: Math.round(x0), y: Math.round(y0), w: Math.round(x1 - x0), h: Math.round(y1 - y0) };
+  }
+
+  /* The box is the read area, but a card held a little too close still counts:
+     the crop keeps a quarter of the box again on every side, which is nowhere
+     near a poster at the edge of the screen. Both decoders use this, so a card
+     behaves the same on Android and on an iPhone. */
+  function scanCrop() {
+    var v = scan.video;
+    var r = scanRegion();
+    if (!r || !v) return null;
+    var px = Math.round(r.w * SCAN_PAD), py = Math.round(r.h * SCAN_PAD);
+    var x0 = Math.max(0, r.x - px), y0 = Math.max(0, r.y - py);
+    var x1 = Math.min(v.videoWidth, r.x + r.w + px), y1 = Math.min(v.videoHeight, r.y + r.h + py);
+    return { x: x0, y: y0, w: Math.max(32, x1 - x0), h: Math.max(32, y1 - y0) };
+  }
+
   function decodeWithJsQR(v) {
     if (!window.jsQR) return '';
-    var w = v.videoWidth, h = v.videoHeight;
-    if (!w || !h) return '';
-    if (scan.canvas.width !== w) scan.canvas.width = w;
-    if (scan.canvas.height !== h) scan.canvas.height = h;
-    scan.ctx.drawImage(v, 0, 0, w, h);
-    var img = scan.ctx.getImageData(0, 0, w, h);
-    var res = window.jsQR(img.data, w, h, { inversionAttempts: 'dontInvert' });
+    var vw = v.videoWidth, vh = v.videoHeight;
+    if (!vw || !vh) return '';
+    var r = scanCrop() || { x: 0, y: 0, w: vw, h: vh };
+    var scale = Math.min(1, SCAN_JSQR_MAX / Math.max(r.w, r.h));
+    /* A small crop (a low-resolution camera, or a 4:3 frame in a tall screen)
+       gives jsQR too few pixels per module, so it is enlarged instead of
+       shrunk. Only ever up to twice the crop, never beyond the frame. */
+    var small = Math.max(r.w, r.h) * scale;
+    if (small < SCAN_JSQR_MIN) scale = Math.min(2, SCAN_JSQR_MIN / small) * scale;
+    var cw = Math.max(32, Math.round(r.w * scale)), ch = Math.max(32, Math.round(r.h * scale));
+    if (scan.canvas.width !== cw) scan.canvas.width = cw;
+    if (scan.canvas.height !== ch) scan.canvas.height = ch;
+    scan.ctx.drawImage(v, r.x, r.y, r.w, r.h, 0, 0, cw, ch);
+    var img = scan.ctx.getImageData(0, 0, cw, ch);
+    var res = window.jsQR(img.data, cw, ch, { inversionAttempts: 'dontInvert' });
     return res && res.data ? String(res.data) : '';
   }
 
+  /* The native detector reads the whole frame, so its answers are filtered to
+     the codes whose centre sits inside the same square. The largest one wins,
+     which is the card in front rather than a poster behind it. */
   function decodeFromVideo() {
     var v = scan.video;
     if (!v || !v.videoWidth) return Promise.resolve('');
     if (scan.detector) {
       return scan.detector.detect(v).then(function (codes) {
-        return codes && codes.length ? String(codes[0].rawValue || '') : '';
+        if (!codes || !codes.length) return '';
+        var list = codes;
+        var r = scanCrop();
+        if (r) {
+          list = codes.filter(function (c) {
+            var b = c.boundingBox || {};
+            var cx = (b.x || 0) + (b.width || 0) / 2, cy = (b.y || 0) + (b.height || 0) / 2;
+            return cx >= r.x && cx <= r.x + r.w && cy >= r.y && cy <= r.y + r.h;
+          });
+          if (!list.length) return '';
+        }
+        list = list.slice().sort(function (a, b) {
+          var aa = (a.boundingBox ? a.boundingBox.width * a.boundingBox.height : 0);
+          var bb = (b.boundingBox ? b.boundingBox.width * b.boundingBox.height : 0);
+          return bb - aa;
+        });
+        return String(list[0].rawValue || '');
       }).catch(function () { scan.detector = null; return decodeWithJsQR(v); });
     }
     return Promise.resolve(decodeWithJsQR(v));
@@ -2500,6 +2579,10 @@
 
   function stopScanner() {
     scan.active = false;
+    scan.busy = false;
+    scan.reads = [];
+    scan.track = null;
+    scan.torch = false;
     if (scan.onPop) { try { window.removeEventListener('popstate', scan.onPop); } catch (e) { } scan.onPop = null; }
     if (scan.raf) { cancelAnimationFrame(scan.raf); scan.raf = 0; }
     stopStream();
@@ -2524,25 +2607,7 @@
     }
     stopStream();
     setScanMsg(msg);
-    addManualButton();
     toast(msg, 'err');
-  }
-
-  /* When the camera cannot be used, give a way straight back to typing. */
-  function addManualButton() {
-    if (!scan.el || scan.el.querySelector('.scanner-manual')) return;
-    var stage = scan.el.querySelector('.scanner-stage');
-    if (!stage) return;
-    var b = document.createElement('button');
-    b.type = 'button';
-    b.className = 'scanner-manual';
-    b.textContent = scan.manualLabel || 'Type the ID instead';
-    b.addEventListener('click', function () {
-      stopScanner();
-      var i = document.getElementById(scan.manualTarget || 'cid');
-      if (i) i.focus();
-    });
-    stage.appendChild(b);
   }
 
   /* A short tone on every read, so the student standing in front of the phone
@@ -2551,14 +2616,19 @@
   var audioCtx = null;
   function beep(kind) {
     try {
-      if (navigator.vibrate) navigator.vibrate(kind === 'ok' ? 45 : [35, 70, 35]);
+      /* Three patterns a doctor learns in a minute: one short high note for a
+         new check-in, two even notes for a student who is already in, one low
+         note for a refusal. The vibration follows the same three shapes. */
+      if (navigator.vibrate) {
+        navigator.vibrate(kind === 'ok' ? 45 : kind === 'dup' ? [18, 55, 18] : [35, 70, 35]);
+      }
       var AC = window.AudioContext || window.webkitAudioContext;
       if (!AC) return;
       if (!audioCtx) audioCtx = new AC();
       if (audioCtx.state === 'suspended') audioCtx.resume();
       var t0 = audioCtx.currentTime;
       var notes = kind === 'ok' ? [[1046, 0, 0.10]]
-        : kind === 'dup' ? [[466, 0, 0.09], [466, 0.13, 0.09]]
+        : kind === 'dup' ? [[622, 0, 0.08], [622, 0.12, 0.08]]
           : [[233, 0, 0.20]];
       notes.forEach(function (n) {
         var o = audioCtx.createOscillator(), g = audioCtx.createGain();
@@ -2581,69 +2651,117 @@
     if (!b) return;
     b.hidden = false;
     b.className = 'scan-banner ' + (kind || '');
+    /* The message line sits above the banner instead of under it, so the two
+       never write over each other on a small screen. */
+    var stage = scan.el.querySelector('.scanner-stage');
+    if (stage) stage.classList.add('has-banner');
     var n = b.querySelector('.scan-name');
     if (n) n.textContent = I18N.t(text);
     var c = b.querySelector('.scan-count');
-    if (c) c.textContent = String(scan.count || 0);
+    if (c) { c.textContent = String(scan.count || 0); c.hidden = (kind !== 'ok'); }
+    var ico = b.querySelector('.scan-ico');
+    if (ico) ico.hidden = (kind !== 'dup');
+  }
+
+  /* A code is accepted only when the same text has been read on several
+     frames in a row. Every frame counts, including the ones that read nothing:
+     a card that flashes past once a second never fills the window, and a frame
+     with a smudge, a reflection or half a code starts the count again. */
+  function noteRead(text) {
+    var key = text ? (normText(text) || String(text).trim()) : '';
+    scan.reads.push(key);
+    while (scan.reads.length > SCAN_WINDOW) scan.reads.shift();
+    if (!key) return false;
+    var n = 0;
+    for (var i = 0; i < scan.reads.length; i++) if (scan.reads[i] === key) n++;
+    return n >= SCAN_NEED;
+  }
+
+  function scanFeedback(text, kind) {
+    if (kind === 'ok') scan.count = (scan.count || 0) + 1;
+    beep(kind);
+    scanBanner(text, kind);
+  }
+
+  function handleCode(text) {
+    var pick = scan.pick || idFromCode;
+    var id = pick(text);
+    scan.reads = [];
+    if (!id) {
+      if (!scan.warned) {
+        scan.warned = true;
+        /* One state, one bar: the reason goes in the banner itself instead of
+           a second line under it. */
+        scanFeedback(scan.unknownMsg || (db.students.length
+          ? 'Unknown ID. That code does not match a student on the list.'
+          : 'Import the students list first.'), 'err');
+      }
+      return;
+    }
+    var cb = scan.onCode;
+    if (!scan.continuous) {
+      stopScanner();
+      if (cb) cb(id);
+      return;
+    }
+    var now = Date.now();
+    if (scan.lastId === id && now - scan.lastIdAt < SCAN_DUP_MS) return;
+    scan.lastId = id;
+    scan.lastIdAt = now;
+    var out = cb ? cb(id) : null;
+    if (out && out.then) {
+      out.then(function (msg) {
+        scanFeedback(msg || 'Checked in', 'ok');
+      }, function (e) {
+        var msg = (e && e.message) || 'Not checked in';
+        /* Already in this lecture is not a failure: it answers with its own
+           neutral state, and the card keeps working. */
+        var dup = (e && e.code === 'DUPLICATE') || /already/i.test(msg);
+        /* A refused check-in must not lock the same card out of a retry. */
+        if (!dup) { scan.lastId = ''; scan.lastIdAt = 0; }
+        scanFeedback(msg, dup ? 'dup' : 'err');
+      });
+    } else {
+      scanFeedback('Scanned ' + id, 'ok');
+    }
   }
 
   function scanLoop(ts) {
     if (!scan.active) return;
     var v = scan.video;
-    if (v && v.readyState >= 2 && (!ts || ts - scan.last >= SCAN_EVERY_MS)) {
+    if (v && v.readyState >= 2 && !scan.busy && (!ts || ts - scan.last >= SCAN_EVERY_MS)) {
       scan.last = ts || 0;
+      scan.busy = true;
       decodeFromVideo().then(function (text) {
+        scan.busy = false;
         if (!scan.active) return;
-        if (text) {
-          var pick = scan.pick || idFromCode;
-          var id = pick(text);
-          if (id) {
-            var cb = scan.onCode;
-            if (scan.continuous) {
-              /* One card after another: the camera stays open, the same card is
-                 ignored for a few seconds, and every read answers with a tone. */
-              var now = Date.now();
-              if (scan.lastId === id && now - scan.lastIdAt < 3500) {
-                scan.raf = requestAnimationFrame(scanLoop);
-                return;
-              }
-              scan.lastId = id;
-              scan.lastIdAt = now;
-              var out = cb ? cb(id) : null;
-              if (out && out.then) {
-                out.then(function (msg) {
-                  scan.count = (scan.count || 0) + 1;
-                  beep('ok');
-                  scanBanner(msg || 'Checked in', 'ok');
-                }, function (e) {
-                  var m = (e && e.message) || 'Not checked in';
-                  beep(/already/i.test(m) ? 'dup' : 'err');
-                  scanBanner(m, /already/i.test(m) ? 'dup' : 'err');
-                });
-              } else {
-                scan.count = (scan.count || 0) + 1;
-                beep('ok');
-                scanBanner('Scanned ' + id, 'ok');
-              }
-              scan.raf = requestAnimationFrame(scanLoop);
-              return;
-            }
-            stopScanner();
-            if (cb) cb(id);
-            return;
-          }
-          if (!scan.warned) {
-            scan.warned = true;
-            setScanMsg(scan.unknownMsg || (db.students.length
-              ? 'Unknown ID. That code does not match a student on the list.'
-              : 'Import the students list first.'));
-          }
-        }
+        if (noteRead(text)) handleCode(text);
         scan.raf = requestAnimationFrame(scanLoop);
-      }).catch(function () { scan.raf = requestAnimationFrame(scanLoop); });
+      }).catch(function () {
+        scan.busy = false;
+        scan.raf = requestAnimationFrame(scanLoop);
+      });
       return;
     }
     scan.raf = requestAnimationFrame(scanLoop);
+  }
+
+  /* Continuous autofocus where the browser exposes it, and the torch button
+     only on a camera that has one. Both are best effort: a browser that says
+     nothing keeps its own focus, which is what it did before. */
+  function tuneCamera() {
+    var t = scan.track;
+    if (!t) return;
+    var caps = null;
+    try { caps = t.getCapabilities ? t.getCapabilities() : null; } catch (e) { caps = null; }
+    scan.torchable = !!(caps && caps.torch);
+    var torchBtn = scan.el && scan.el.querySelector('#scanTorch');
+    if (torchBtn) torchBtn.hidden = !scan.torchable;
+    var modes = caps && caps.focusMode;
+    if (typeof modes === 'string') modes = [modes];
+    if (modes && modes.indexOf && modes.indexOf('continuous') > -1 && t.applyConstraints) {
+      t.applyConstraints({ advanced: [{ focusMode: 'continuous' }] }).catch(function () { });
+    }
   }
 
   /* The scanner serves two cards now: a student's, which checks the student
@@ -2665,6 +2783,7 @@
     scan.title = p.title || 'Scan student ID';
     scan.hint = p.hint || 'Point the camera at the QR code on the card';
     scan.manualLabel = instead;
+    scan.manualShort = p.manualShort || 'Type ID';
     scan.manualTarget = p.manualTarget || 'cid';
     scan.unknownMsg = p.unknownMsg || '';
     scan.pick = p.pick || idFromCode;
@@ -2681,6 +2800,11 @@
     scan.active = true;
     scan.warned = false;
     scan.last = 0;
+    scan.busy = false;
+    scan.reads = [];
+    scan.torch = false;
+    scan.torchable = false;
+    scan.track = null;
     scan.el = document.createElement('div');
     scan.el.className = 'scanner';
     scan.el.innerHTML =
@@ -2688,11 +2812,17 @@
         '<button type="button" class="scanner-close" aria-label="Close the camera">' + ICON_CLOSE +
           '<span class="scanner-closetext">Close</span></button>' +
         '<div class="scanner-title"><h1>' + esc(scan.title) + '</h1><p>' + esc(scan.hint) + '</p></div>' +
+        '<button type="button" class="scanner-torch" id="scanTorch" aria-label="Torch" hidden>' + ICON_TORCH + '</button>' +
+        '<button type="button" class="scanner-manual" id="scanManual">' +
+          '<span class="scanner-manualtext">' + esc(scan.manualShort) + '</span></button>' +
       '</div>' +
       '<div class="scanner-stage">' +
         '<video class="scanner-video" playsinline muted autoplay></video>' +
         '<div class="scanner-frame"></div>' +
-        '<div class="scan-banner" hidden><span class="scan-count">0</span><span class="scan-name"></span></div>' +
+        '<div class="scan-banner" hidden>' +
+          '<span class="scan-count">0</span>' +
+          '<span class="scan-ico" hidden>' + ICON_AGAIN + '</span>' +
+          '<span class="scan-name"></span></div>' +
         '<p class="scanner-msg" hidden></p>' +
       '</div>';
     document.body.appendChild(scan.el);
@@ -2701,20 +2831,63 @@
     scan.canvas = document.createElement('canvas');
     scan.ctx = scan.canvas.getContext('2d', { willReadFrequently: true });
     scan.el.querySelector('.scanner-close').addEventListener('click', function () { closeScanner(); });
+    /* Typing is always one tap away, whether or not the camera ever opens. */
+    scan.el.querySelector('#scanManual').addEventListener('click', function () {
+      var target = scan.manualTarget || 'cid';
+      stopScanner();
+      var i = document.getElementById(target);
+      if (i) { try { i.focus(); } catch (e) { } }
+    });
+    var torchBtn = scan.el.querySelector('#scanTorch');
+    if (torchBtn) torchBtn.addEventListener('click', function () {
+      if (!scan.track || !scan.track.applyConstraints) return;
+      var want = !scan.torch;
+      scan.track.applyConstraints({ advanced: [{ torch: want }] }).then(function () {
+        scan.torch = want;
+        torchBtn.classList.toggle('on', want);
+      }).catch(function () { });
+    });
+    /* The first touch unlocks the audio context on iOS, so the tone is there
+       from the first card rather than from the second one. */
+    scan.el.addEventListener('pointerdown', function () {
+      try {
+        var AC = window.AudioContext || window.webkitAudioContext;
+        if (!AC) return;
+        if (!audioCtx) audioCtx = new AC();
+        if (audioCtx.state === 'suspended') audioCtx.resume();
+      } catch (e) { }
+    });
     /* The phone's own back gesture closes the camera too, instead of walking
        out of the app with the camera still on. */
     scan.onPop = function () { if (scan.active) { stopScanner(); if (history.state && history.state.scan) history.back(); } };
     try { history.pushState({ scan: 1 }, ''); window.addEventListener('popstate', scan.onPop); } catch (e) { }
 
+    /* The highest resolution the device will give, then a lower one, then the
+       camera's own default. Nothing is asked for with `exact`, so a phone that
+       cannot do the top size still opens instead of failing. */
+    var wants = [
+      { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } },
+      { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } },
+      { facingMode: { ideal: 'environment' } }
+    ];
+    var lastErr = null;
+    function openAt(i) {
+      if (i >= wants.length) return Promise.reject(lastErr || new Error('No camera'));
+      return navigator.mediaDevices.getUserMedia({ audio: false, video: wants[i] })
+        .catch(function (e) {
+          lastErr = e;
+          if (e && (e.name === 'NotAllowedError' || e.name === 'SecurityError')) throw e;
+          return openAt(i + 1);
+        });
+    }
     makeDetector().then(function (d) {
       scan.detector = d;
-      return navigator.mediaDevices.getUserMedia({
-        audio: false,
-        video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } }
-      });
+      return openAt(0);
     }).then(function (stream) {
       if (!scan.active) { stream.getTracks().forEach(function (t) { t.stop(); }); return; }
       scan.stream = stream;
+      scan.track = stream.getVideoTracks()[0] || null;
+      tuneCamera();
       scan.video.srcObject = stream;
       var playing = scan.video.play();
       if (playing && playing.catch) playing.catch(function () { });
