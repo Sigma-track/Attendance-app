@@ -5,7 +5,7 @@
    Attendance data stays on the device unless the doctor connects a Google
    Sheets Web App link on the Cloud sync screen; only then are students and
    check-ins sent to that link. */
-var CACHE = 'attendance-shell-v66';
+var CACHE = 'attendance-shell-v67';
 var SHELL = ['./index.html', './app.css',
   './fonts/el-messiri.css',
   './fonts/el-messiri/arabic-400.woff2',
@@ -22,9 +22,18 @@ self.addEventListener('install', function (e) {
     .then(function () { return self.skipWaiting(); }));
 });
 
+/* Every faculty link lives on the same origin, and caches are shared across
+   all of them. Only caches that belong to this app are ours to delete: wiping
+   another app's cache would break its offline copy the next time it is opened.
+   CACHE is `attendance-<id>-vNN`, so its own family is the same name without
+   the version. */
+var CACHE_FAMILY = CACHE.replace(/-v\d+$/, '-');
+
 self.addEventListener('activate', function (e) {
   e.waitUntil(caches.keys().then(function (ks) {
-    return Promise.all(ks.map(function (k) { return k === CACHE ? null : caches.delete(k); }));
+    return Promise.all(ks.map(function (k) {
+      return (k === CACHE || k.indexOf(CACHE_FAMILY) !== 0) ? null : caches.delete(k);
+    }));
   }).then(function () { return self.clients.claim(); })
     .then(function () { return self.clients.matchAll({ type: 'window' }); })
     .then(function (cs) { cs.forEach(function (c) { c.postMessage({ type: 'NEW_VERSION' }); }); }));

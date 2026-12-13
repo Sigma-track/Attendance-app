@@ -108,9 +108,17 @@
   function uniMarkup(cls) {
     if (PROFILE.logo) return themedLogo(PROFILE, cls, PROFILE_NAME);
     var uni = universityName();
-    return '<span class="uniname" data-noi18n>' +
+    /* The faculty's own mark sits above the two lines, not beside them: the
+       names swap between Arabic and English, and a side-by-side lockup would
+       need re-balancing for every language. */
+    var badge = PROFILE.badgeLogo
+      ? '<img class="unibadge" src="' + esc(PROFILE.badgeLogo) + '" alt="">'
+      : '';
+    return '<span class="unibrand">' + badge +
+      '<span class="uniname" data-noi18n>' +
       '<span class="uniname1">' + esc(facultyName()) + '</span>' +
-      (uni ? '<span class="uniname2">' + esc(uni) + '</span>' : '') + '</span>';
+      (uni ? '<span class="uniname2">' + esc(uni) + '</span>' : '') +
+      '</span></span>';
   }
 
   /* The institution in the header: a small square mark, then its name. A
@@ -383,7 +391,8 @@
     }),
     sending: false,
     retryTimer: null,
-    retryDelay: 0
+    retryDelay: 0,
+    staleShown: false
   };
 
   function cloudSave() { lsSet(LS_CLOUD, cloud.cfg); }
@@ -428,6 +437,26 @@
     return '<button class="syncnote" id="syncNote" type="button">' +
       n + ' check-in' + (n === 1 ? '' : 's') + ' waiting to sync' + why + ' \u00b7 Tap to retry</button>';
   }
+  /* Connected, but the sheet has not answered since. The device keeps working;
+     the warning stays on Home until an answer actually comes back, so a doctor
+     never believes a lecture reached a sheet that is refusing every call. */
+  function cloudStale() { return !!(cloudOn() && cloud.cfg.lastError); }
+  function cloudStaleNote() {
+    cloud.staleShown = cloudStale();
+    if (!cloudStale()) return '';
+    return '<p class="cloudstale">' +
+      esc('The sheet is not answering. Check-ins stay on this phone and go up when it does.') + '</p>';
+  }
+
+  /* A doctor should never have to leave Home to find out the sheet stopped
+     answering, so the line is redrawn the moment its state changes. */
+  function cloudStaleSync() {
+    var now = cloudStale();
+    if (now === cloud.staleShown) return;
+    cloud.staleShown = now;
+    if (route.name === 'home') go({ name: 'home' });
+  }
+
   function cloudBindNote() {
     var el = document.getElementById('syncNote');
     if (el) el.addEventListener('click', function () { cloudFlush(); toast('Trying to sync\u2026'); });
@@ -473,6 +502,12 @@
   function cloudJson(res) {
     var j = parseSheetJson(res);
     if (j.ok === false) throw new Error(j.error || 'The sheet refused the request');
+    /* It answered: whatever was wrong before is over, and the warning goes. */
+    if (cloud.cfg.lastError) {
+      cloud.cfg.lastError = '';
+      cloudSave();
+      cloudStaleSync();
+    }
     return j;
   }
 
@@ -526,6 +561,7 @@
       cloud.cfg.students = fromSheet.length;
       cloud.cfg.lastError = '';
       cloudSave();
+      cloudStaleSync();
       return fromSheet.length;
     });
   }
@@ -594,6 +630,7 @@
       cloud.sending = false;
       cloud.retryDelay = 0;
       cloudRefreshNote();
+      cloudStaleSync();
       if (refused.length) toast(cloud.cfg.lastError, 'err');
       if (left.length) cloudScheduleRetry();
     }).catch(function (e) {
@@ -602,6 +639,7 @@
       cloudSave();
       cloudScheduleRetry();
       cloudRefreshNote();
+      cloudStaleSync();
     });
   }
 
@@ -658,6 +696,7 @@
     }).catch(function (e) {
       cloud.cfg.lastError = (e && e.message) || 'Could not reach the sheet';
       cloudSave();
+      cloudStaleSync();
     }).then(function () { cloudFlush(); });
   }
 
@@ -981,65 +1020,50 @@
   /* ---------------- help screens ----------------
      Two reference screens a doctor can read on the phone, offline: what to
      check before a lecture, and the fix for each message the app can show. */
+  /* Two lines each: what it looks like, and what to do. The rest of the
+     troubleshooting moved to the printed guide, because a doctor standing in a
+     lecture hall cannot read eight cards of the same weight. */
   var HELP_BEFORE = [
-    { t: "Set up on your phone", items: [
-      "Open the link from your admin in Chrome or Safari, not a private tab.",
-      "For a connected sheet, open Settings or Connection and use the Web App link and App Key from your admin.",
-      "Sign in with your Doctor ID. If asked, set or enter your four-digit PIN. If manual sign-in is available, you can work locally under your name.",
-      "To add the app to Home, use Chrome’s install menu or Safari’s Share menu. The name of the option can vary."
+    { t: "Check before you start", items: [
+      "Settings: Google Sheets is connected, and Sync students now was tapped today.",
+      "Start Lecture: the roster is the right one, and its expected count is the class.",
+      "Camera allowed, phone charged, screen lock long enough."
     ] },
-    { t: "Check the list", items: [
-      "Open Settings to see whether Google Sheets is connected. For a connected sheet, use Sync students now to refresh the device list.",
-      "Without a connection, attendance stays on this device. Check the roster and its expected count in Start Lecture."
-    ] },
-    { t: "Get ready to scan", items: [
-      "Allow camera access when asked. If the camera does not open, check this site’s permissions or type the student ID.",
-      "Charge the phone and check its screen lock time. If it locks, reopen Scan."
-    ] },
-    { t: "Start and check in", items: [
-      "Tap Start Lecture, name it and choose its roster. All students on this device is a separate option.",
-      "In the LIVE screen, scan the card or enter the student ID. Check the name and the count; the sound can be off.",
-      "Already checked in means the student is recorded for this lecture. Do not scan again to add another record."
+    { t: "The first minute", items: [
+      "Name the lecture, choose its roster, start.",
+      "Scan the card or type the ID. Check the name and the count after each one."
     ] }
   ];
 
   var HELP_ISSUES = [
-    { t: "Cannot check in or end a lecture", items: [
-      "Ended lectures are read-only. Open Attendance sheets to view or export the record.",
-      "Cancelled by mistake? Open the lecture and tap Restore lecture."
+    { t: "Camera does not open", items: [
+      "The screen stays black, or the app says the camera is blocked.",
+      "Allow the camera for this site, close other apps using it, then open Scan again."
     ] },
-    { t: "The count looks wrong", items: [
-      "Each lecture uses its saved roster. Without a roster, it uses the student list on this device.",
-      "Home counts each person once today. The summary’s attendance rate counts expected places across lectures, so one person can count in two lectures. Cancelled lectures are left out of the rate.",
-      "The strip is hidden if there are no lectures today. If a lecture is missing, tap View all and check the phone date. Lectures from another phone do not appear here."
+    { t: "The code is not reading", items: [
+      "The camera is on, but the card is not picked up.",
+      "Keep the whole code inside the box, steady, with enough light. If it still fails, type the student ID."
     ] },
-    { t: "Camera or QR trouble", items: [
-      "Check the site’s camera permission and close other apps using the camera. If the phone locked, open Scan again.",
-      "Keep the full code inside the frame and steady, with enough light. You can type the student ID instead.",
-      "Unknown ID? Check that the correct student is on the device. If the student is not on this lecture’s roster, check that you picked the right roster.",
-      "No sound? Check the name and count. A check-in can succeed without a beep."
+    { t: "No sound or vibration", items: [
+      "A student is added and you hear nothing.",
+      "Check the name and the count on screen. Tap the screen once, and check the phone\u2019s silent switch."
     ] },
-    { t: "Missing students", items: [
-      "First check the lecture’s roster. If Google Sheets is connected, try Settings, then Sync students now.",
-      "A non-empty list from the sheet replaces the device list. An empty reply does not erase the list already on the phone.",
-      "Without a sheet, an admin can import a student list on the device."
+    { t: "Blank screen", items: [
+      "The app opens to an empty screen.",
+      "Open the link in a normal browser tab. If a new-version bar appears, tap it. Do not clear site data: it deletes the lectures on the phone."
     ] },
-    { t: "Check-ins waiting or refused", items: [
-      "While connected, the app queues new check-ins if the sheet does not answer. Tap the waiting strip to retry, or use the send button in Settings.",
-      "If the sheet rejects check-ins, read the error and ask the admin. A refused entry may leave the queue, but remains in the local lecture.",
-      "Wrong App Key? Ask the admin for the current key and update it in Connection settings. Never share it in a group."
+    { t: "Check-ins waiting to sync", items: [
+      "A strip says check-ins are waiting.",
+      "Tap the strip to retry. They stay on the phone until the sheet answers."
     ] },
-    { t: "Language, theme and the logo", items: [
-      "On Home, tap EN or ع to switch the app’s language. Names and lecture titles do not change.",
-      "Tap the moon or sun to switch themes. In Settings, you can also choose Follow the phone.",
-      "The SigmaTrack logo at the bottom changes with the theme. The university name at the top stays the same."
-    ] },
-    { t: "Blank screen or Home icon", items: [
-      "Open the app link in a normal browser. If you see the new-version bar, tap it to reload.",
-      "If only the Home icon fails, add it again from the browser’s install or Share menu.",
-      "Do not clear site data as a first step. It deletes local lectures and check-ins. Export what you can first."
+    { t: "Fewer students than the class", items: [
+      "The count is lower than the roster.",
+      "Check the lecture\u2019s roster. If the sheet is connected, open Settings and tap Sync students now."
     ] }
   ];
+
+  /* One line to the guide and the admin, instead of a card of instructions. */
+  var HELP_ISSUES_TAIL = "Anything else: the printed guide, or ask your admin.";
 
   var HELP_AFTER = [
     "Tap End Lecture when attendance is finished. The lecture stays available to view or export.",
@@ -1057,22 +1081,10 @@
 
     var tail = isBefore
       ? '<section class="hcard">' +
-          '<p class="hstep"><span class="hnum">&#10003;</span>After the lecture</p>' +
+          '<p class="hstep"><span class="hnum">' + (HELP_BEFORE.length + 1) + '</span>After the lecture</p>' +
           '<ol class="hlist">' + HELP_AFTER.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ol>' +
         '</section>'
-      : '<section class="hcard">' +
-          '<p class="hstep"><span class="hnum">?</span>If the fix does not work</p>' +
-          '<ol class="hlist">' +
-            '<li>The lecture name, the date and the time.</li>' +
-            '<li>When the problem happened, to the minute.</li>' +
-            '<li>The message on the screen, exactly as it shows.</li>' +
-            '<li>A screenshot with student details hidden.</li>' +
-            '<li>The phone and the browser: Safari or Chrome.</li>' +
-            '<li>Is the sheet connected, and how many check-ins are waiting?</li>' +
-            '<li>The lecture’s roster count and what you already tried.</li>' +
-          '</ol>' +
-          '<p class="hwarn">Send this to the admin in a private message. Do not post student names, IDs or photos of the sheet in a group.</p>' +
-        '</section>';
+      : '<p class="hnote">' + esc(HELP_ISSUES_TAIL) + '</p>';
 
     app.innerHTML =
       '<main class="screen sheets help">' +
@@ -1210,6 +1222,7 @@
           '<a class="viewall" data-nav="sheets" href="#">View all</a></div>' +
         '<ul class="lectures">' + cards + empty + '</ul>' +
         homeDaySummary(today, dayCounts) +
+        cloudStaleNote() +
         cloudNote() +
         '<div class="helprow three">' +
           '<a class="helptile" data-nav="help:before" href="#">' +
@@ -3377,8 +3390,92 @@
   }
 
   /* The setup screen: the Web App link and the App Key the admin handed out. */
+  /* Apps Script always answers HTTP 200, even when it refuses, so the body is
+     the only thing worth reading. Three shapes, three different meanings:
+       {ok:true, ...}                      the sheet answered
+       {ok:false, code:'BAD_KEY', ...}     the key is wrong, and only this is
+       {ok:false, error:...}               the backend failed (no code, no status)
+     An HTML or non-JSON answer is not a wrong key either: the deployment is
+     unauthorised or the URL is wrong, and it reads as "cannot reach the sheet". */
+  function sheetFailure(j) {
+    if (j && j.code === 'BAD_KEY') {
+      var k = new Error('The App Key is wrong. Ask the admin for the current key.');
+      k.code = 'BAD_KEY';
+      return k;
+    }
+    var e = new Error((j && j.error) || 'The sheet did not answer');
+    e.code = 'BACKEND';
+    return e;
+  }
+
+  function connectSheet(u, k) {
+    conn.busy = true;
+    conn.error = '';
+    conn.note = '';
+    conn.url = u;
+    conn.key = k;
+    renderConnect();
+    /* The key is stored before the check so the request itself carries it. */
+    cloud.cfg.url = u;
+    cloud.cfg.key = k;
+    cloud.cfg.keyError = false;
+    cloudSave();
+    /* ping answers without a key and says whether this Web App wants one at
+       all, so an older Code.gs still connects. */
+    return cloudAsk('ping').then(function (p) {
+      if (!p) return { ok: true };
+      if (p.code === 'BAD_KEY') throw sheetFailure(p);
+      if (p.ok === false) throw sheetFailure(p);
+      if (p.keyRequired !== true) return { ok: true };
+      if (!k) throw new Error('Enter the App Key from your admin');
+      /* verify is the test that means something: it answers ok only when the
+         key and the sheet behind it are both good. */
+      return cloudAsk('verify').then(function (j) {
+        if (j && j.ok === true && j.keyOk !== false) return j;
+        throw sheetFailure(j);
+      });
+    }).then(function () {
+      cloud.cfg.connected = true;
+      cloud.cfg.lastError = '';
+      cloudSave();
+      cloudStaleSync();
+      return cloudSettings().then(function () { return cloudPullStudents().catch(function () { return 0; }); });
+    }).then(function (n) {
+      conn.busy = false;
+      cloudFlush();
+      if (db.me && meVerified()) { go({ name: 'home' }); toast('Connected \u00b7 ' + n + ' students', 'ok'); return n; }
+      conn.note = 'Connected \u00b7 ' + n + ' students in the sheet. Sign in with your Doctor ID.';
+      renderConnect();
+      return n;
+    }).catch(function (e) {
+      conn.busy = false;
+      var msg = (e && e.message) || 'Could not connect';
+      if (e && e.code === 'BAD_KEY') {
+        /* The one case that is about the key, and it stops here. */
+        cloud.cfg.connected = false;
+        cloud.cfg.keyError = true;
+        cloudSave();
+        conn.error = msg;
+        renderConnect();
+        throw e;
+      }
+      /* Anything else is the sheet, not the key: the phone keeps working on
+         its own and the screen says exactly that. */
+      cloud.cfg.connected = true;
+      cloud.cfg.lastError = msg;
+      cloudSave();
+      cloudStaleSync();
+      conn.note = 'The sheet is not answering right now. The app works on this phone, and check-ins go up when it answers.';
+      renderConnect();
+      return 0;
+    });
+  }
+
   function renderConnect() {
-    var url = conn.url != null ? conn.url : cloudUrl();
+    /* The faculty's own Sheet link is in the build, so the doctor never types
+       it: the field opens already filled and only the key is missing. */
+    var url = conn.url != null ? conn.url
+      : (cloudUrl() || (BRAND.cloud && BRAND.cloud.exec) || '');
     var key = conn.key != null ? conn.key : cloudKeyVal();
     var back = isAdmin() ? 'settings' : (db.me ? 'home' : 'signin');
     app.innerHTML =
@@ -3416,46 +3513,7 @@
       var k = String(keyEl.value || '').trim();
       if (!u) { conn.error = 'Paste the Web App link first'; conn.url = u; conn.key = k; return renderConnect(); }
       if (!/^https?:\/\//i.test(u)) { conn.error = 'The link must start with https://'; conn.url = u; conn.key = k; return renderConnect(); }
-      conn.busy = true;
-      conn.error = '';
-      conn.note = '';
-      conn.url = u;
-      conn.key = k;
-      renderConnect();
-      /* The key is stored before the check so the request itself carries it. */
-      cloud.cfg.url = u;
-      cloud.cfg.key = k;
-      cloud.cfg.keyError = false;
-      cloudSave();
-      /* ping is the one action that answers without a key, and it says whether
-         this Web App wants one at all, so an older Code.gs still connects. */
-      cloudAsk('ping').then(function (p) {
-        /* No answer, or a script that does not ask for a key: let it connect.
-           The app works offline, so an unreachable ping must not block setup. */
-        if (!p || p.keyRequired !== true) return { ok: true };
-        if (!k) throw new Error('Enter the App Key from your admin');
-        return cloudAsk('verify').then(function (j) {
-          if (!j || !j.ok) throw new Error((j && j.error) || 'The sheet refused the key');
-          return j;
-        });
-      }).then(function () {
-        cloud.cfg.connected = true;
-        cloud.cfg.lastError = '';
-        cloudSave();
-        return cloudSettings().then(function () { return cloudPullStudents().catch(function () { return 0; }); });
-      }).then(function (n) {
-        conn.busy = false;
-        cloudFlush();
-        if (db.me && meVerified()) { go({ name: 'home' }); toast('Connected \u00b7 ' + n + ' students', 'ok'); return; }
-        conn.note = 'Connected \u00b7 ' + n + ' students in the sheet. Sign in with your Doctor ID.';
-        renderConnect();
-      }).catch(function (e) {
-        conn.busy = false;
-        cloud.cfg.connected = false;
-        cloudSave();
-        conn.error = (e && e.message) || 'Could not connect';
-        renderConnect();
-      });
+      connectSheet(u, k).catch(function () { });
     });
 
     var offBtn = document.getElementById('cOff');
@@ -3978,6 +4036,7 @@
       }).catch(function (e) {
         cloud.cfg.lastError = (e && e.message) || 'Could not reach the sheet';
         cloudSave();
+        cloudStaleSync();
         syncBtn.disabled = false;
         toast('Sync failed: ' + cloud.cfg.lastError, 'err');
         renderSettings();
@@ -4537,6 +4596,55 @@
     return inApp ? { name: 'home' } : { name: 'signin' };
   }
 
+  /* A faculty link may carry its Sheet key in the fragment:
+     /nursing/#key=XXXX . A fragment never travels to the server and is not sent
+     as a referrer, so it is the right place for it; it is read once here and
+     then removed from the address bar so it does not sit in the doctor's
+     history or get copied by accident. */
+  function keyFromHash() {
+    var h = String(location.hash || '').replace(/^#/, '');
+    if (!h) return null;
+    var out = {};
+    h.split('&').forEach(function (pair) {
+      var i = pair.indexOf('=');
+      if (i < 1) return;
+      try {
+        out[decodeURIComponent(pair.slice(0, i))] = decodeURIComponent(pair.slice(i + 1));
+      } catch (e) { }
+    });
+    return out.key ? out : null;
+  }
+
+  function stripHash() {
+    try { history.replaceState(null, '', location.pathname + location.search); } catch (e) { }
+  }
+
+  function applyKeyFragment() {
+    var f = keyFromHash();
+    if (!f) return Promise.resolve(false);
+    stripHash();
+    /* A link made for another faculty is refused before anything is sent. */
+    if (f.f && String(f.f) !== PROFILE_ID) {
+      toast('That link is for another faculty. Ask your admin for this faculty\u2019s link.', 'err');
+      return Promise.resolve(false);
+    }
+    var url = cloud.cfg.url || (BRAND.cloud && BRAND.cloud.exec) || '';
+    var k = String(f.key || '').trim();
+    if (!url || !k) {
+      toast('This build has no sheet link yet. Ask your admin.', 'err');
+      return Promise.resolve(false);
+    }
+    return connectSheet(url, k).then(function () { return true; }, function (e) {
+      /* A key from another faculty is not a wrong password to keep trying: it
+         is the wrong faculty, and the doctor needs to hear exactly that. */
+      var msg = (e && e.code === 'BAD_KEY')
+        ? 'That key is not for ' + facultyName() + '. Ask your admin for this faculty\u2019s link.'
+        : ((e && e.message) || 'Could not connect with that link');
+      toast(msg, 'err');
+      return false;
+    });
+  }
+
   function boot() {
     fitWidth();
     window.addEventListener('resize', fitWidth);
@@ -4559,6 +4667,10 @@
       }
       go(entryRoute());
       cloudInit();
+      applyKeyFragment();
+      /* A link tapped while the app is already open only changes the fragment,
+         so the same reader runs on hashchange too. */
+      window.addEventListener('hashchange', function () { applyKeyFragment(); });
     }).catch(function (e) {
       app.innerHTML = '<main class="screen home"><div style="padding:32px;font:15px system-ui;color:var(--red)">' +
         'Could not read the attendance data.<br><br>' + esc(e.message) + '</div></main>';
