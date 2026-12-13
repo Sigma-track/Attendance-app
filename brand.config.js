@@ -15,6 +15,11 @@
      short  the letter(s) in the mark when there is no image
      mark   optional square image for the mark (a crest or a monogram);
             leave it '' to show `short` as a letter
+     badgeLogo optional square badge for the faculty row and the header mark;
+            badgeLogoDark optional dark artwork for that same badge
+     uniLogo optional mark for the university the faculty belongs to; the
+            faculty row shows it beside badgeLogo as one lockup
+     uniLogoDark optional dark artwork for that same crest
      logo   optional wide logo for identity and sign-in
      logoDark optional dark artwork for those same places
 
@@ -29,6 +34,11 @@ window.BRAND = {
       name: 'SigmaTrack',
       short: 'S',
       mark: '',
+      /* The product's own mark in the badge slot: the sigma and its ring cut
+         out of the logo, square and transparent. The letter S stays as the
+         fallback for a profile that has no artwork. */
+      badgeLogo: 'assets/sigmatrack-badge.png',
+      badgeLogoDark: 'assets/sigmatrack-badge-dark.png',
       /* The wordmark on the auth screens: the real logo, never the name set
          as text. Sized by .screen.signin .slogo, so it never stretches. */
       logo: 'sigmatrack-logo.png',
@@ -50,7 +60,15 @@ window.BRAND = {
       /* The badge beside the name: a square PNG for this faculty, transparent
          background, drawn at the same box as the letter. Empty falls back to
          the letter in `short`. */
-      badgeLogo: 'assets/faculty-badge.png'
+      badgeLogo: 'assets/faculty-badge.png',
+      /* The university's crest, drawn beside the faculty badge in the faculty
+         row so the row carries both marks as one lockup. The official crest,
+         cut to its own shield silhouette. On a white row the cut sits on a
+         white plate in the same silhouette, which is invisible there; on the
+         dark theme it is the bare cut, with no plate behind it, so the flag's
+         black band and the shield's lower edge sit on the dark card. */
+      uniLogo: 'assets/university-mark.png',
+      uniLogoDark: 'assets/university-mark-dark.png'
     }
   },
   /* The product identity. Transparent light and dark footer artworks.

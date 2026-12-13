@@ -91,6 +91,26 @@
     return '<img' + (cls ? ' class="' + cls + '"' : '') + ' src="' + esc(identity.logo) + '"' + attr;
   }
 
+  /* An institution's two marks: the faculty's own badge, and the university's
+     crest beside it. Either may have a dark artwork, and the theme picks one,
+     the same way the wide logos do. A profile with no badge has no lockup. */
+  function badgeImg(p, cls) {
+    if (!p.badgeLogo) return '';
+    if (p.badgeLogoDark) {
+      return '<img class="' + cls + ' plight" src="' + esc(p.badgeLogo) + '" alt="">' +
+             '<img class="' + cls + ' pdark" src="' + esc(p.badgeLogoDark) + '" alt="">';
+    }
+    return '<img class="' + cls + '" src="' + esc(p.badgeLogo) + '" alt="">';
+  }
+  function crestImg(p) {
+    if (!p.uniLogo) return '';
+    if (p.uniLogoDark) {
+      return '<img class="lgcrest plight" src="' + esc(p.uniLogo) + '" alt="">' +
+             '<img class="lgcrest pdark" src="' + esc(p.uniLogoDark) + '" alt="">';
+    }
+    return '<img class="lgcrest" src="' + esc(p.uniLogo) + '" alt="">';
+  }
+
   /* The name a build shows is the faculty's, with the university under it. Both
      come from the profile in brand.config.js, in the language the app is in. */
   function nameIn(ar, en) {
@@ -131,8 +151,11 @@
        square logo when a build has one. */
     var letter = String(PROFILE.short || faculty || '?').trim().slice(0, 2).toUpperCase();
     var badge = PROFILE.badgeLogo || PROFILE.mark;
+    var art = PROFILE.badgeLogo
+      ? badgeImg(PROFILE, 'imk')
+      : '<img src="' + esc(badge) + '" alt="">';
     var mark = badge
-      ? '<span class="imark onimg"><img src="' + esc(badge) + '" alt=""></span>'
+      ? '<span class="imark onimg">' + art + '</span>'
       : '<span class="imark">' + esc(letter) + '</span>';
     return '<header class="instbar">' + mark +
       '<span class="iname" data-noi18n>' +
@@ -4460,9 +4483,18 @@
     var rows = PROFILE_ORDER.map(function (id) {
       var p = PROFILES[id] || {};
       var on = id === PROFILE_ID;
-      var lead = p.logo
-        ? '<span class="idlogo">' + themedLogo(p, '', '') + '</span>'
-        : '<span class="chip">' + esc((p.short || p.name || '?').slice(0, 2).toUpperCase()) + '</span>';
+      /* The faculty row leads with both marks: the faculty's badge and the
+         university's crest beside it, one lockup rather than two pictures. A
+         profile with no badge keeps its wide logo; one with neither keeps its
+         initials. */
+      var lead;
+      if (p.badgeLogo) {
+        lead = '<span class="idlock">' + badgeImg(p, 'lgfac') + crestImg(p) + '</span>';
+      } else if (p.logo) {
+        lead = '<span class="idlogo">' + themedLogo(p, '', '') + '</span>';
+      } else {
+        lead = '<span class="chip">' + esc((p.short || p.name || '?').slice(0, 2).toUpperCase()) + '</span>';
+      }
       return '<li><button class="rowcard" data-pick="' + esc(id) + '" type="button">' + lead +
         '<div class="txt"><h2>' + esc(facultyName(p) || id) + '</h2>' +
         '<p>' + (on ? 'Showing now' : 'Tap to switch') + '</p></div>' +
@@ -4634,7 +4666,13 @@
       toast('This build has no sheet link yet. Ask your admin.', 'err');
       return Promise.resolve(false);
     }
-    return connectSheet(url, k).then(function () { return true; }, function (e) {
+    return connectSheet(url, k).then(function () {
+      /* A doctor who scanned a code goes straight to the door: the connection
+         screen was a step he never asked for, and pressing back there looked
+         like the link had not worked. */
+      if (!cloud.cfg.keyError) go(entryRoute());
+      return true;
+    }, function (e) {
       /* A key from another faculty is not a wrong password to keep trying: it
          is the wrong faculty, and the doctor needs to hear exactly that. */
       var msg = (e && e.code === 'BAD_KEY')

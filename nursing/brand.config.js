@@ -15,6 +15,12 @@ window.BRAND = {
       short: 'N',
       /* The badge beside the name in the header: square PNG, transparent. */
       badgeLogo: 'assets/faculty-badge.png',
+      /* The university's crest, drawn beside the badge in the faculty row so
+         the row carries both marks as one lockup: the official crest cut to
+         its shield silhouette, on a white plate in the light theme and bare
+         on the dark one. */
+      uniLogo: 'assets/university-mark.png',
+      uniLogoDark: 'assets/university-mark-dark.png',
       /* The wide logo on the sign-in screen. Empty shows the two text lines. */
       logo: '',
       logoDark: '',

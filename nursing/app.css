@@ -948,6 +948,21 @@ body { display: block; background: #fff; }
 .screen.identity .rowcard h2 { white-space: normal; }
 .screen.identity .idlogo { flex: 0 0 auto; width: calc(150 * var(--k)); height: calc(96 * var(--k)); display: flex; align-items: center; }
 .screen.identity .idlogo img { max-width: 100%; max-height: 100%; display: block; }
+/* The faculty row: the faculty's badge and the university's crest side by side,
+   one lockup. The pair takes the space the wide logo used to take, so the name
+   and the line under it keep the rest of the row. The row is a flex line, so
+   in RTL it mirrors by itself and the crest stays the mark next to the name. */
+.screen.identity .idlock {
+  flex: 0 0 auto; display: flex; align-items: center; gap: calc(18 * var(--k));
+  height: calc(96 * var(--k));
+}
+.screen.identity .idlock img {
+  display: block; height: calc(88 * var(--k)); width: auto;
+  max-width: calc(96 * var(--k)); object-fit: contain;
+}
+/* A mark that has its own dark artwork: the theme picks one of the pair. */
+html[data-theme="dark"] .screen.identity .idlock .pdark,
+html[data-theme="dark"] .home .imark .pdark { display: inline-block !important; }
 .screen.identity .tick { position: static; flex: 0 0 auto; width: calc(62 * var(--k)); height: calc(62 * var(--k)); border-radius: 50%; background: #EBF2EA; display: flex; align-items: center; justify-content: center; }
 .screen.identity .tick svg { width: calc(40 * var(--k)); height: calc(40 * var(--k)); }
 .screen.identity .idnote { margin: calc(22 * var(--k)) calc(60 * var(--k)) 0; font-size: max(12px, calc(29 * var(--k))); line-height: 1.45; color: var(--muted); }
