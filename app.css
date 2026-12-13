@@ -1058,7 +1058,10 @@ body { display: block; background: #fff; }
   height: calc(124 * var(--k)); width: auto; max-width: calc(620 * var(--k));
   display: block; object-fit: contain;
 }
-.screen.signin .uniname { font-size: max(12px, calc(34 * var(--k))); font-weight: 700; color: var(--teal); }
+.screen.signin .uniname { display: flex; flex-direction: column; align-items: center;
+  font-size: max(12px, calc(34 * var(--k))); font-weight: 700; color: var(--teal); line-height: 1.2; }
+.screen.signin .uniname2 { margin-top: calc(5 * var(--k)); font-size: max(11px, calc(25 * var(--k)));
+  font-weight: 500; opacity: .78; line-height: 1.4; }
 .screen.signin h1 { margin: 0; font-size: calc(56 * var(--k)); font-weight: 700; letter-spacing: -.01em; color: var(--teal); }
 .screen.signin .ssub { margin: calc(16 * var(--k)) 0 0; font-size: max(12px, calc(29 * var(--k))); line-height: 1.45; color: var(--muted); }
 .screen.signin .scard { margin-top: calc(40 * var(--k)); display: flex; flex-direction: column; }
@@ -1356,19 +1359,35 @@ body { display: block; background: #fff; }
   font-size: max(12px, calc(34 * var(--k))); font-weight: 700; letter-spacing: -.01em;
 }
 .home .imark img { width: 100%; height: 100%; object-fit: contain; display: block; }
+/* A faculty badge is artwork with its own colours and a transparent edge, so
+   the tile gives up its fill and its corner radius and just holds the image. */
+.home .imark.onimg { background: none; border-radius: 0; }
+html[data-theme="dark"] .home .imark.onimg { background: none; }
 /* The full institution name has to stay readable next to the night-mode and
    bell buttons, so it may take two lines instead of being cut to an ellipsis. */
+/* Two lines now: the faculty, then the university small under it. The row is
+   given a little room at the bottom so the second line never rides the edge,
+   and the hero starts a little earlier so the page does not move down. */
+.home .instbar { padding-bottom: max(6px, calc(10 * var(--k))); }
 .home .iname {
-  min-width: 0; font-size: max(12px, calc(32 * var(--k))); font-weight: 600; color: var(--teal);
-  letter-spacing: -.01em; line-height: 1.16; white-space: normal; overflow-wrap: break-word;
-  hyphens: none;
+  min-width: 0; display: flex; flex-direction: column; align-items: flex-start;
+  color: var(--teal); overflow: visible;
+}
+html[dir="rtl"] .home .iname { align-items: flex-end; }
+.home .iname1 {
+  max-width: 100%; font-size: max(12px, calc(32 * var(--k))); font-weight: 600;
+  letter-spacing: -.01em; line-height: 1.22; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.home .iname2 {
+  max-width: 100%; margin-top: max(2px, calc(4 * var(--k))); font-size: max(11px, calc(24 * var(--k)));
+  font-weight: 500; line-height: 1.42; opacity: .78; white-space: normal; overflow-wrap: break-word;
 }
 .home .hero {
   position: relative; left: auto; top: auto; width: auto; height: auto;
   overflow: visible; padding: 0 calc(60 * var(--k));
 }
 .home .cover { display: none; }
-.home .hero-body { position: static; left: auto; top: auto; width: auto; margin-top: calc(22 * var(--k)); }
+.home .hero-body { position: static; left: auto; top: auto; width: auto; margin-top: calc(16 * var(--k)); }
 .home .eyebrow { position: static; left: auto; top: auto; margin: 0; font-size: max(12px, calc(31 * var(--k))); color: var(--label); letter-spacing: .01em; }
 .home .title { position: static; left: auto; top: auto; margin: calc(8 * var(--k)) 0 0; font-size: calc(92 * var(--k)); line-height: 1.02; }
 .home .subtitle { position: static; left: auto; top: auto; margin: calc(14 * var(--k)) 0 0; font-size: calc(39 * var(--k)); line-height: 1.3; white-space: normal; }

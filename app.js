@@ -91,21 +91,46 @@
     return '<img' + (cls ? ' class="' + cls + '"' : '') + ' src="' + esc(identity.logo) + '"' + attr;
   }
 
+  /* The name a build shows is the faculty's, with the university under it. Both
+     come from the profile in brand.config.js, in the language the app is in. */
+  function nameIn(ar, en) {
+    return I18N.lang() === 'ar' ? (ar || en || '') : (en || ar || '');
+  }
+  function facultyName(p) {
+    var pr = p || PROFILE;
+    return nameIn(pr.facultyAr, pr.facultyEn) || pr.name || 'Attendance';
+  }
+  function universityName(p) {
+    var pr = p || PROFILE;
+    return nameIn(pr.universityAr, pr.universityEn);
+  }
+
   function uniMarkup(cls) {
-    return PROFILE.logo ? themedLogo(PROFILE, cls, PROFILE_NAME)
-      : '<span class="uniname">' + esc(PROFILE_NAME) + '</span>';
+    if (PROFILE.logo) return themedLogo(PROFILE, cls, PROFILE_NAME);
+    var uni = universityName();
+    return '<span class="uniname" data-noi18n>' +
+      '<span class="uniname1">' + esc(facultyName()) + '</span>' +
+      (uni ? '<span class="uniname2">' + esc(uni) + '</span>' : '') + '</span>';
   }
 
   /* The institution in the header: a small square mark, then its name. A
      profile with no mark image shows its initials instead, so a new
      institution is a config entry and never a layout change. */
   function instMarkup() {
-    var letter = String(PROFILE.short || PROFILE_NAME || '?').trim().slice(0, 2).toUpperCase();
-    var mark = PROFILE.mark
-      ? '<span class="imark"><img src="' + esc(PROFILE.mark) + '" alt=""></span>'
+    var faculty = facultyName();
+    var uni = universityName();
+    /* The badge carries the faculty, not the university: its initial now, its
+       square logo when a build has one. */
+    var letter = String(PROFILE.short || faculty || '?').trim().slice(0, 2).toUpperCase();
+    var badge = PROFILE.badgeLogo || PROFILE.mark;
+    var mark = badge
+      ? '<span class="imark onimg"><img src="' + esc(badge) + '" alt=""></span>'
       : '<span class="imark">' + esc(letter) + '</span>';
     return '<header class="instbar">' + mark +
-      '<span class="iname" data-noi18n>' + esc(PROFILE_NAME) + '</span></header>';
+      '<span class="iname" data-noi18n>' +
+        '<span class="iname1">' + esc(faculty) + '</span>' +
+        (uni ? '<span class="iname2">' + esc(uni) + '</span>' : '') +
+      '</span></header>';
   }
 
   function productMarkup(cls) {
@@ -3889,7 +3914,7 @@
           '<li><a class="rowcard" data-nav="report" href="#"><span class="chip">' + ICON_DOC + '</span>' +
             '<div class="txt"><h2>Term report</h2><p>Compare recorded attendance by roster on this device. Cancelled and unrecorded lectures are listed separately. There is no date filter.</p></div>' + ICON_CHEV + '</a></li>' +
           '<li><a class="rowcard" data-nav="identity" href="#"><span class="chip">' + ICON_DOC + '</span>' +
-            '<div class="txt"><h2>University identity</h2><p>' + datum(PROFILE_NAME) + ui(' · view profiles',' · عرض الجهات') + '</p></div>' + ICON_CHEV + '</a></li></ul>' +
+            '<div class="txt"><h2>University identity</h2><p>' + datum(facultyName() + (universityName() ? ' \u00b7 ' + universityName() : '')) + ui(' · view profiles',' · عرض الجهات') + '</p></div>' + ICON_CHEV + '</a></li></ul>' +
         downloadCard() +
         '<p class="cnote">' + esc(PRODUCT.name || 'SigmaTrack') +
           (PRODUCT.version ? ' ' + esc(PRODUCT.version) : '') + '</p>' +
@@ -4380,7 +4405,7 @@
         ? '<span class="idlogo">' + themedLogo(p, '', '') + '</span>'
         : '<span class="chip">' + esc((p.short || p.name || '?').slice(0, 2).toUpperCase()) + '</span>';
       return '<li><button class="rowcard" data-pick="' + esc(id) + '" type="button">' + lead +
-        '<div class="txt"><h2>' + esc(p.name || id) + '</h2>' +
+        '<div class="txt"><h2>' + esc(facultyName(p) || id) + '</h2>' +
         '<p>' + (on ? 'Showing now' : 'Tap to switch') + '</p></div>' +
         (on ? '<span class="tick">' + ICON_TICK + '</span>' : ICON_CHEV) + '</button></li>';
     }).join('');

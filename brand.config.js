@@ -37,9 +37,20 @@ window.BRAND = {
     /* One institution. A doctor who signs in under it sees this name and mark. */
     bue: {
       name: 'The British University in Egypt',
-      short: 'B',
+      short: 'N',
       mark: '',
-      logo: 'bue-logo.png'
+      logo: 'bue-logo.png',
+      /* The faculty this build is sold to, and the university under it. The
+         header shows the faculty large and the university small underneath.
+         Leave the university pair empty and that line disappears. */
+      facultyAr: 'كلية التمريض',
+      facultyEn: 'Faculty of Nursing',
+      universityAr: 'الجامعة البريطانية في مصر',
+      universityEn: 'British University in Egypt',
+      /* The badge beside the name: a square PNG for this faculty, transparent
+         background, drawn at the same box as the letter. Empty falls back to
+         the letter in `short`. */
+      badgeLogo: 'assets/faculty-badge.png'
     }
   },
   /* The product identity. Transparent light and dark footer artworks.
