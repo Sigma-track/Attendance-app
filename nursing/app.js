@@ -1608,6 +1608,9 @@
       return a;
     }, { expected: 0, actual: 0, recorded: 0, missing: 0, cancelled: 0 });
     var pct = tot.expected ? (tot.actual / tot.expected) * 100 : 0;
+    /* How many of the term's lectures this lecturer has recorded. The same
+       source as the lock in the lecture picker, so the two never disagree. */
+    var doneByType = recordedByType();
 
     var cards = rows.map(function (x) {
       return '<li class="lecrow"><a class="rowcard leccard" data-nav="roster:' + esc(x.roster.id) + '" href="#">' +
@@ -1624,6 +1627,14 @@
           '<a class="back" data-nav="settings" href="#" aria-label="Back">' + ICON_BACK + '</a>' +
           '<div class="head-text"><h1>Term report</h1><p>Expected against actual</p></div>' +
         '</div>' +
+        '<section class="card">' +
+          '<p class="cstat">' + esc(ui('Recorded', 'المسجّل')) + '</p>' +
+          '<div class="typecounts">' + LEC_TYPES.map(function (t) {
+            return '<div class="tc"><b>' + Object.keys(doneByType[t.id] || {}).length + '</b>' +
+              '<span>' + esc(typeName(t.id)) + '</span></div>';
+          }).join('') + '</div>' +
+          '<p class="cline">' + esc(ui('Recorded by you on this device.', 'مسجّلة باسمك على الجهاز ده.')) + '</p>' +
+        '</section>' +
         '<section class="card">' +
           '<p class="cstat">Roster totals</p>' +
           '<p class="bigpct">' + Math.round(pct) + '%</p>' +
@@ -2043,11 +2054,142 @@
     toast('Sheet exported', 'ok');
   }
 
+  /* ---------------- the term's lectures, sections, labs and practicals -------- */
+  /* A term holds 30 of each type: lecture, section, lab and practical (hospital
+     attendance). They are counted apart and locked apart. The name is picked,
+     never typed, so two doctors cannot spell the same lecture two ways, and one
+     this lecturer has already recorded cannot be recorded again. What the sheet
+     stores is always the English label with its type ("Lecture 7",
+     "Section 7"), so a lecture and a section carrying the same number stay two
+     different records. */
+  var LECTURE_COUNT = 30;
+  var ORD_F = ['الأولى', 'الثانية', 'الثالثة', 'الرابعة', 'الخامسة', 'السادسة', 'السابعة', 'الثامنة', 'التاسعة', 'العاشرة',
+    'الحادية عشرة', 'الثانية عشرة', 'الثالثة عشرة', 'الرابعة عشرة', 'الخامسة عشرة', 'السادسة عشرة', 'السابعة عشرة', 'الثامنة عشرة', 'التاسعة عشرة', 'العشرون',
+    'الحادية والعشرون', 'الثانية والعشرون', 'الثالثة والعشرون', 'الرابعة والعشرون', 'الخامسة والعشرون', 'السادسة والعشرون', 'السابعة والعشرون', 'الثامنة والعشرون', 'التاسعة والعشرون', 'الثلاثون'];
+  var ORD_M = ['الأول', 'الثاني', 'الثالث', 'الرابع', 'الخامس', 'السادس', 'السابع', 'الثامن', 'التاسع', 'العاشر',
+    'الحادي عشر', 'الثاني عشر', 'الثالث عشر', 'الرابع عشر', 'الخامس عشر', 'السادس عشر', 'السابع عشر', 'الثامن عشر', 'التاسع عشر', 'العشرون',
+    'الحادي والعشرون', 'الثاني والعشرون', 'الثالث والعشرون', 'الرابع والعشرون', 'الخامس والعشرون', 'السادس والعشرون', 'السابع والعشرون', 'الثامن والعشرون', 'التاسع والعشرون', 'الثلاثون'];
+  var LEC_TYPES = [
+    { id: 'lecture', en: 'Lecture', ar: 'محاضرة', nounAr: 'المحاضرة', ord: ORD_F },
+    { id: 'section', en: 'Section', ar: 'سيكشن', nounAr: 'السيكشن', ord: ORD_M },
+    { id: 'lab', en: 'Lab', ar: 'معمل', nounAr: 'المعمل', ord: ORD_M },
+    { id: 'practical', en: 'Practical', ar: 'عملي', nounAr: 'العملي', ord: ORD_M }
+  ];
+  var lecType = 'lecture';
+
+  function typeById(id) {
+    for (var i = 0; i < LEC_TYPES.length; i++) { if (LEC_TYPES[i].id === id) return LEC_TYPES[i]; }
+    return LEC_TYPES[0];
+  }
+  function typeName(t) { return I18N.lang() === 'ar' ? typeById(t).ar : typeById(t).en; }
+  function lectureKey(n) { return typeById(lecType).en + ' ' + n; }
+  function lectureLabel(n) {
+    var ty = typeById(lecType);
+    return I18N.lang() === 'ar' ? ty.nounAr + ' ' + (ty.ord[n - 1] || n) : ty.en + ' ' + n;
+  }
+  /* The lecturer is the Doctor ID when the device is verified, the typed name
+     otherwise: the same key decides the lock and the count. */
+  function lecturerKey() {
+    var id = String((db.me && db.me.id) || '').trim();
+    return id ? 'id:' + id : 'name:' + String(db.doctor || '').trim().toLowerCase();
+  }
+  function sessionLecturer(s) {
+    var id = String((s && s.DoctorId) || '').trim();
+    return id ? 'id:' + id : 'name:' + String((s && s.DoctorName) || '').trim().toLowerCase();
+  }
+  /* Which numbers this lecturer has recorded, per type, on this device. Read
+     from the lectures themselves, never from a stored flag: delete a lecture
+     and it is open again, with nothing else to keep in step. */
+  function recordedByType() {
+    var key = lecturerKey();
+    var out = { lecture: {}, section: {}, lab: {}, practical: {} };
+    (db.sessions || []).forEach(function (s) {
+      if (sessionLecturer(s) !== key) return;
+      var m = /^(Lecture|Section|Lab|Practical) (\d+)$/.exec(String(s.field_1 || '').trim());
+      if (m) out[m[1].toLowerCase()][parseInt(m[2], 10)] = true;
+    });
+    return out;
+  }
+  function typeDone(done, t) { return (done && done[t]) || {}; }
+  function typeAllDone(done, t) {
+    var d = typeDone(done, t);
+    for (var i = 1; i <= LECTURE_COUNT; i++) { if (!d[i]) return false; }
+    return true;
+  }
+  function firstOpen(done, t) {
+    var d = typeDone(done, t);
+    for (var i = 1; i <= LECTURE_COUNT; i++) { if (!d[i]) return i; }
+    return 1;
+  }
+  function setLecture(n) {
+    var hid = document.getElementById('fLecture');
+    if (hid) hid.value = lectureKey(n);
+    var val = document.getElementById('fLectureVal');
+    if (val) val.textContent = lectureLabel(n);
+    [].forEach.call(document.querySelectorAll('#fLectureList .lecopt'), function (o) {
+      o.setAttribute('aria-selected', o.getAttribute('data-lec') === String(n) ? 'true' : 'false');
+    });
+  }
+  function renderTypeControl() {
+    var seg = document.getElementById('lecSeg');
+    if (!seg) return;
+    seg.innerHTML = LEC_TYPES.map(function (t) {
+      return '<button type="button" data-type="' + t.id + '" aria-pressed="' + (t.id === lecType ? 'true' : 'false') + '">' +
+        esc(typeName(t.id)) + '</button>';
+    }).join('');
+  }
+  function buildLectureList(sel) {
+    var done = recordedByType();
+    var mine = typeDone(done, lecType);
+    /* A recorded number is greyed and cannot be picked again, unless all 30 of
+       this type are recorded: then that type is finished and its list opens
+       again, the smallest way to keep the app usable. */
+    var open = typeAllDone(done, lecType);
+    var html = '';
+    for (var i = 1; i <= LECTURE_COUNT; i++) {
+      var isDone = !!mine[i] && !open;
+      html += '<button type="button" class="lecopt' + (isDone ? ' done' : '') + '" role="option" data-lec="' + i + '"' +
+        (isDone ? ' aria-disabled="true"' : '') + ' aria-selected="' + (String(i) === String(sel) ? 'true' : 'false') + '">' +
+        '<span class="lecn">' + esc(lectureLabel(i)) + '</span>' +
+        (isDone ? '<span class="lecdone">' + esc(ui('Done', 'تم')) + '</span>' : '') + '</button>';
+    }
+    if (open) {
+      html += '<p class="lecnote">' + esc(ui('All 30 of this type are recorded. You can pick any of them again.',
+        'كل الـ30 من النوع ده مسجّلين. تقدر تختار أي واحد تاني.')) + '</p>';
+    }
+    var list = document.getElementById('fLectureList');
+    if (list) list.innerHTML = html;
+    return done;
+  }
+  function openLectureList(open) {
+    var list = document.getElementById('fLectureList');
+    var btn = document.getElementById('fLectureBtn');
+    if (!list || !btn) return;
+    list.hidden = !open;
+    btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+    btn.classList.toggle('open', !!open);
+  }
+  function chooseType(t) {
+    lecType = t;
+    renderTypeControl();
+    var done = buildLectureList(0);
+    setLecture(firstOpen(done, lecType));
+  }
+
   /* ---------------- start lecture ---------------- */
   function openStart() {
     var nameEl = document.getElementById('fDoctor');
     var hintEl = document.getElementById('fDoctorHint');
-    document.getElementById('fLecture').value = '';
+    /* The next number of the first type is already chosen: the first one this
+       lecturer has not recorded yet. Opening the list is a deliberate act. */
+    var tl = document.getElementById('lecTypeLabel'), nl = document.getElementById('lecNumLabel');
+    if (tl) tl.textContent = ui('TYPE', 'النوع');
+    if (nl) nl.textContent = ui('NUMBER', 'الرقم');
+    lecType = 'lecture';
+    renderTypeControl();
+    var done = buildLectureList(0);
+    setLecture(firstOpen(done, lecType));
+    openLectureList(false);
     var rsel = document.getElementById('fRoster');
     if (rsel) {
       var mine = rostersMine();
@@ -2076,7 +2218,7 @@
       hintEl.hidden = true;
     }
     modal.hidden = false;
-    setTimeout(function () { document.getElementById('fLecture').focus(); }, 60);
+    setTimeout(function () { var b = document.getElementById('fLectureBtn'); if (b) b.focus(); }, 60);
   }
   /* The expected count follows the roster picked in this dialog, so the line
      never says one number while the lecture will be counted against another. */
@@ -2093,6 +2235,25 @@
   (function () {
     var rs = document.getElementById('fRoster');
     if (rs) rs.addEventListener('change', startCount);
+    var btn = document.getElementById('fLectureBtn');
+    if (btn) btn.addEventListener('click', function () {
+      openLectureList(document.getElementById('fLectureList').hidden);
+    });
+    var seg = document.getElementById('lecSeg');
+    if (seg) seg.addEventListener('click', function (e) {
+      var b = e.target.closest ? e.target.closest('[data-type]') : null;
+      if (!b) return;
+      chooseType(b.getAttribute('data-type'));
+    });
+    var list = document.getElementById('fLectureList');
+    if (list) list.addEventListener('click', function (e) {
+      var o = e.target.closest ? e.target.closest('.lecopt') : null;
+      if (!o || o.getAttribute('aria-disabled') === 'true') return;
+      setLecture(parseInt(o.getAttribute('data-lec'), 10));
+      openLectureList(false);
+      var b = document.getElementById('fLectureBtn');
+      if (b) b.focus();
+    });
   })();
   document.getElementById('cancelStart').addEventListener('click', closeStart);
   modal.addEventListener('click', function (e) { if (e.target === modal) closeStart(); });

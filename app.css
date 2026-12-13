@@ -828,6 +828,58 @@ body { display: block; background: #fff; }
   font: inherit; font-size: calc(36 * var(--k)); color: var(--ink); background: #fff;
 }
 .sheetbox input:focus { outline: none; border-color: var(--teal); }
+/* The lecture picker: the term's 30 lectures as a list, not a text box, so the
+   same lecture cannot be named two ways and a recorded one cannot be recorded
+   again. It opens inside the sheet and pushes the fields below it down. */
+/* The type control: lecture, section, lab, practical. Each has its own 30. */
+.lecseg { display: flex; gap: calc(10 * var(--k)); flex-wrap: wrap; }
+.lecseg button {
+  flex: 1 1 0; min-width: calc(150 * var(--k)); height: calc(104 * var(--k));
+  border-radius: calc(26 * var(--k)); border: calc(2 * var(--k)) solid #E3E7EC;
+  background: #fff; color: var(--ink); font: inherit; font-weight: 600;
+  font-size: max(13px, calc(28 * var(--k))); cursor: pointer; padding: 0 calc(8 * var(--k));
+}
+.lecseg button[aria-pressed="true"] { background: var(--teal); border-color: var(--teal); color: #fff; }
+html[data-theme="dark"] .lecseg button { background: #1B242A; border-color: #2A343B; color: #E7EDF0; }
+html[data-theme="dark"] .lecseg button[aria-pressed="true"] { background: #1F4E5F; border-color: #1F4E5F; color: #fff; }
+/* The four counts on the statistics screen: numbers only, no percentage. */
+.typecounts { display: flex; gap: calc(18 * var(--k)); flex-wrap: wrap; margin: calc(6 * var(--k)) 0 0; }
+.typecounts .tc { flex: 1 1 0; min-width: calc(120 * var(--k)); display: flex; flex-direction: column; gap: calc(2 * var(--k)); }
+.typecounts .tc b { font-size: calc(56 * var(--k)); font-weight: 700; color: var(--ink); line-height: 1.1; }
+.typecounts .tc span { font-size: max(12px, calc(26 * var(--k))); color: var(--muted); }
+html[data-theme="dark"] .typecounts .tc b { color: #E7EDF0; }
+.lecbtn {
+  width: 100%; height: calc(116 * var(--k)); border-radius: calc(30 * var(--k));
+  border: calc(2 * var(--k)) solid #E3E7EC; background: #fff; color: var(--ink);
+  font: inherit; font-size: calc(36 * var(--k)); padding: 0 calc(28 * var(--k));
+  display: flex; align-items: center; justify-content: space-between; gap: calc(16 * var(--k));
+  cursor: pointer; text-align: start;
+}
+.lecbtn svg { width: calc(32 * var(--k)); height: calc(32 * var(--k)); flex: 0 0 auto; color: var(--muted); }
+.lecbtn.open svg { transform: rotate(180deg); }
+.leclist {
+  margin-top: calc(12 * var(--k)); max-height: calc(780 * var(--k)); overflow-y: auto;
+  background: #fff; border: calc(2 * var(--k)) solid #E3E7EC; border-radius: calc(30 * var(--k));
+  padding: calc(8 * var(--k));
+}
+.leclist[hidden] { display: none; }
+.lecopt {
+  width: 100%; display: flex; align-items: center; justify-content: space-between; gap: calc(14 * var(--k));
+  padding: calc(22 * var(--k)); border: 0; border-radius: calc(22 * var(--k));
+  background: transparent; color: var(--ink); font: inherit;
+  font-size: max(13px, calc(30 * var(--k))); text-align: start; cursor: pointer;
+}
+.lecopt[aria-selected="true"] { background: #EAF4F8; color: var(--teal); font-weight: 600; }
+.lecopt.done { color: var(--label); cursor: default; }
+.lecopt.done .lecn { text-decoration: line-through; }
+.lecdone { flex: 0 0 auto; font-size: max(12px, calc(26 * var(--k))); font-weight: 600; color: var(--green); }
+.lecnote { margin: calc(8 * var(--k)) 0 0; padding: 0 calc(22 * var(--k)) calc(14 * var(--k));
+  font-size: max(12px, calc(26 * var(--k))); line-height: 1.4; color: var(--muted); }
+html[data-theme="dark"] .lecbtn,
+html[data-theme="dark"] .leclist { background: #1B242A; border-color: #2A343B; color: #E7EDF0; }
+html[data-theme="dark"] .lecopt { color: #E7EDF0; }
+html[data-theme="dark"] .lecopt[aria-selected="true"] { background: #1F4E5F; color: #fff; }
+html[data-theme="dark"] .lecopt.done { color: #7C8890; }
 .sheetbox .actions { display: flex; gap: calc(20 * var(--k)); margin-top: calc(40 * var(--k)); }
 .sheetbox .actions button { flex: 1 1 0; height: calc(130 * var(--k)); border-radius: calc(38 * var(--k)); font: inherit; font-size: calc(38 * var(--k)); font-weight: 600; cursor: pointer; border: 0; }
 .sheetbox .actions .ghost { background: #F1F3F5; color: var(--ink); }
@@ -1497,7 +1549,12 @@ html[dir="rtl"] .home .iname { align-items: flex-end; }
   border-radius: calc(34 * var(--k)); background: #fff; text-decoration: none;
   color: var(--teal); font-size: max(12px, calc(30 * var(--k))); font-weight: 600; text-align: center; line-height: 1.25;
 }
-.home .helptile svg { width: calc(48 * var(--k)); height: calc(48 * var(--k)); display: block; }
+/* The three quick-action tiles carry a larger mark than the rest of the
+   row: 24.5px at 393, which is 40% over the 17.5px they were. The tile,
+   its label and the row keep their sizes; only the icon grows. */
+.home .helprow { --helpicon: 1.4; }
+.home .helptile svg { width: calc(48 * var(--k) * var(--helpicon, 1));
+  height: calc(48 * var(--k) * var(--helpicon, 1)); display: block; }
 .screen.help { display: flex; flex-direction: column; }
 .screen.help .helplist {
   flex: 1 1 auto; overflow-y: auto; -webkit-overflow-scrolling: touch;
