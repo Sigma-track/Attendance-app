@@ -2343,3 +2343,230 @@ select#fRoster { font-size: max(16px, calc(30 * var(--k))); }
 @media (pointer: coarse) {
   :root { --sab: max(env(safe-area-inset-bottom, 0px), 10px); }
 }
+
+/* =====================================================================
+   Levels, absence marks, and the accreditation report.
+   The report is a document, so it keeps its own white paper and dark ink in
+   both themes: what is on the screen is what comes out of the printer.
+   ===================================================================== */
+
+/* the absence marker on a student row */
+.absmark {
+  flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center;
+  min-width: calc(78 * var(--k)); height: calc(40 * var(--k)); padding: 0 calc(10 * var(--k));
+  border-radius: 999px; font-size: max(11px, calc(22 * var(--k))); font-weight: 700;
+  letter-spacing: 0; font-variant-numeric: tabular-nums;
+}
+.absmark.amber { background: #FFF1D6; color: #7A4E00; border: 1px solid #E9BE6F; }
+.absmark.red { background: #FDE7E7; color: #9C0F15; border: 1px solid #EFA3A3; }
+html[data-theme="dark"] .absmark.amber { background: #3A2C10; color: #FFD79A; border-color: #7A5C24; }
+html[data-theme="dark"] .absmark.red { background: #3C1518; color: #FFB3B6; border-color: #7A2A2F; }
+
+/* the level filter and the level picker on the Students screen */
+.lvlrow { display: flex; gap: calc(10 * var(--k)); overflow-x: auto; padding: calc(4 * var(--k)) calc(40 * var(--k)) calc(12 * var(--k)); -webkit-overflow-scrolling: touch; }
+.lvlchip {
+  flex: 0 0 auto; border: calc(2 * var(--k)) solid #E3E8EB; background: #fff; color: var(--ink);
+  border-radius: 999px; padding: calc(10 * var(--k)) calc(20 * var(--k)); font: inherit;
+  font-size: max(13px, calc(26 * var(--k))); font-weight: 600; cursor: pointer;
+}
+.lvlchip b { font-weight: 700; opacity: .7; margin-inline-start: calc(4 * var(--k)); }
+.lvlchip.on { background: var(--teal); border-color: var(--teal); color: #fff; }
+html[data-theme="dark"] .lvlchip { background: #16202A; border-color: #26323C; color: #E7EDF0; }
+html[data-theme="dark"] .lvlchip.on { background: #1F4E5F; border-color: #1F4E5F; color: #fff; }
+.studentrow .lvsel {
+  flex: 0 0 auto; max-width: calc(190 * var(--k)); height: calc(56 * var(--k));
+  border-radius: calc(16 * var(--k)); border: calc(2 * var(--k)) solid #E3E8EB; background: #fff;
+  color: var(--ink); font: inherit; font-size: max(16px, calc(26 * var(--k))); padding: 0 calc(10 * var(--k));
+}
+html[data-theme="dark"] .studentrow .lvsel { background: #16202A; border-color: #26323C; color: #E7EDF0; }
+
+/* the report screen */
+.screen.accredit { display: block; height: auto; min-height: 100dvh; overflow-y: auto; background: #EEF1F3; }
+html[data-theme="dark"] .screen.accredit { background: #0E1418; }
+.accfilters { display: flex; flex-wrap: wrap; gap: calc(12 * var(--k)); margin: calc(18 * var(--k)) calc(40 * var(--k)) 0; }
+.accf { flex: 1 1 calc(200 * var(--k)); min-width: calc(150 * var(--k)); }
+.accf label { display: block; font-size: max(11px, calc(22 * var(--k))); font-weight: 700; letter-spacing: .06em;
+  text-transform: uppercase; color: var(--label); margin-bottom: calc(6 * var(--k)); }
+.accf select { width: 100%; height: calc(64 * var(--k)); border-radius: calc(14 * var(--k));
+  border: calc(2 * var(--k)) solid #DDE3E7; background: #fff; color: var(--ink); font: inherit;
+  font-size: max(16px, calc(26 * var(--k))); padding: 0 calc(12 * var(--k)); }
+html[data-theme="dark"] .accf select { background: #16202A; border-color: #26323C; color: #E7EDF0; }
+.accactions { display: flex; gap: calc(12 * var(--k)); margin: calc(14 * var(--k)) calc(40 * var(--k)) 0; }
+.accactions .cbtn { flex: 1 1 0; }
+
+.acc-doc {
+  background: #fff; color: #14202A; margin: calc(18 * var(--k)) auto calc(40 * var(--k));
+  padding: calc(36 * var(--k)); max-width: 900px; border: 1px solid #DCE2E6; border-radius: calc(14 * var(--k));
+  font-family: 'Inter', 'Segoe UI', Tahoma, sans-serif;
+}
+.acc-head { border-bottom: 2px solid #14202A; padding-bottom: calc(18 * var(--k)); }
+.acc-brand { display: flex; align-items: center; gap: calc(14 * var(--k)); }
+.acc-logo { max-height: calc(64 * var(--k)); width: auto; max-width: 60%; }
+.acc-badge { width: calc(58 * var(--k)); height: calc(58 * var(--k)); object-fit: contain; }
+.acc-names b { display: block; font-size: max(15px, calc(30 * var(--k))); color: #14202A; }
+.acc-names span { font-size: max(11px, calc(22 * var(--k))); color: #5A6672; }
+.acc-doc h1 { font-size: max(19px, calc(40 * var(--k))); line-height: 1.2; margin: calc(18 * var(--k)) 0 calc(12 * var(--k)); color: #14202A; }
+.acc-meta { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: calc(10 * var(--k)) calc(20 * var(--k)); margin: 0 0 calc(14 * var(--k)); }
+.acc-meta dt { font-size: max(10px, calc(20 * var(--k))); text-transform: uppercase; letter-spacing: .07em; color: #6B7480; font-weight: 700; }
+.acc-meta dd { margin: calc(2 * var(--k)) 0 0; font-size: max(13px, calc(26 * var(--k))); font-weight: 600; color: #14202A; }
+.acc-denom { margin: 0; padding: calc(12 * var(--k)) calc(14 * var(--k)); background: #F2F6F7;
+  border-inline-start: 4px solid #1F4E5F; font-size: max(12px, calc(23 * var(--k))); line-height: 1.5; color: #26333C; }
+.acc-sec { margin-top: calc(22 * var(--k)); }
+.acc-sec h2 { font-size: max(14px, calc(28 * var(--k))); margin: 0 0 calc(10 * var(--k)); color: #14202A; }
+.acc-table { width: 100%; border-collapse: collapse; font-size: max(11px, calc(22 * var(--k))); }
+.acc-table th, .acc-table td { padding: calc(8 * var(--k)) calc(8 * var(--k)); border-bottom: 1px solid #E4E9EC; text-align: start; }
+.acc-table thead th { background: #F2F6F7; font-size: max(10px, calc(19 * var(--k))); text-transform: uppercase;
+  letter-spacing: .05em; color: #4A5660; font-weight: 700; }
+.acc-table .num { text-align: end; font-variant-numeric: tabular-nums; }
+.acc-table tr.total td { font-weight: 700; border-top: 2px solid #C7D1D7; background: #FAFCFC; }
+.acc-empty { color: #5A6672; font-style: italic; }
+.acc-note { margin: calc(10 * var(--k)) 0 calc(4 * var(--k)); font-size: max(12px, calc(23 * var(--k))); font-weight: 700; color: #26333C; }
+.acc-list { margin: 0 0 calc(8 * var(--k)); padding-inline-start: calc(20 * var(--k)); font-size: max(11px, calc(22 * var(--k))); color: #3A4650; }
+.acc-list li { margin: calc(2 * var(--k)) 0; }
+.acc-foot { margin-top: calc(22 * var(--k)); padding-top: calc(12 * var(--k)); border-top: 1px solid #DCE2E6;
+  font-size: max(10px, calc(20 * var(--k))); line-height: 1.5; color: #5A6672; }
+
+/* printing: the document alone, on A4, with no screen chrome */
+@media print {
+  @page { size: A4 portrait; margin: 12mm; }
+  html, body { background: #fff !important; height: auto !important; }
+  .no-print, .accfilters, .accactions { display: none !important; }
+  .screen.accredit { display: block !important; height: auto !important; min-height: 0 !important;
+    max-width: none !important; overflow: visible !important; background: #fff !important; padding: 0 !important; }
+  .acc-doc { margin: 0 !important; padding: 0 !important; border: 0 !important; border-radius: 0 !important;
+    max-width: none !important; box-shadow: none !important; }
+  .acc-sec, .acc-table tr, .acc-denom { page-break-inside: avoid; }
+  .acc-doc, .acc-doc * { color: #14202A !important; }
+  .acc-table thead th { background: #EEF2F4 !important; }
+  .acc-denom { background: #F2F6F7 !important; }
+}
+
+/* The Students screen: the level picker sits under the name, where it has room
+   to show its whole value, and the export button is a real button. */
+.studentrow .who { min-width: 0; }
+.studentrow .lvsel { max-width: calc(250 * var(--k)); height: calc(52 * var(--k));
+  border-radius: calc(12 * var(--k)); border: calc(2 * var(--k)) solid #E3E8EB; background: #fff;
+  color: var(--ink); font: inherit; font-size: max(16px, calc(24 * var(--k))); padding: 0 calc(8 * var(--k)); }
+html[data-theme="dark"] .studentrow .lvsel { background: #16202A; border-color: #26323C; color: #E7EDF0; }
+.studentslist .cactions { margin: calc(14 * var(--k)) calc(40 * var(--k)) 0; }
+.studentslist .cbtn { width: 100%; height: calc(96 * var(--k)); border-radius: calc(26 * var(--k));
+  border: calc(2 * var(--k)) solid #E3E8EB; background: #fff; color: var(--ink); font: inherit;
+  font-size: max(15px, calc(28 * var(--k))); font-weight: 600; cursor: pointer; }
+html[data-theme="dark"] .studentslist .cbtn { background: #16202A; border-color: #26323C; color: #E7EDF0; }
+
+/* =====================================================================
+   v79 · cancelling a lecture
+   One control, in the same place on Home, on the lecture list and on the
+   lecture itself; a dialog that asks why; and an undo that puts the lecture
+   and its absences back exactly as they were.
+   ===================================================================== */
+.lectcancel {
+  flex: 0 0 auto; width: calc(84 * var(--k)); height: calc(84 * var(--k)); min-width: 44px; min-height: 44px;
+  border-radius: calc(26 * var(--k)); border: calc(2 * var(--k)) solid #E8EBEE; background: #fff;
+  color: #8A939D; padding: calc(20 * var(--k)); cursor: pointer;
+  display: flex; align-items: center; justify-content: center;
+}
+.lectcancel svg { width: 100%; height: 100%; max-width: calc(42 * var(--k)); display: block; }
+.lectcancel.on { color: var(--teal); border-color: #CFE0DA; background: #F3F8F6; }
+html[data-theme="dark"] .lectcancel { background: #1B242A; border-color: #2A343B; color: #93A0A9; }
+html[data-theme="dark"] .lectcancel.on { background: #14251C; border-color: #24402C; color: #9AD3B4; }
+
+/* Home: the card stays the card, the control sits beside it, never on top of it. */
+.home .lectures li.lectrow { display: flex; align-items: center; gap: calc(12 * var(--k)); }
+.home .lectures li.lectrow .lecture { flex: 1 1 auto; min-width: 0; }
+
+/* The lecture list: the same round shape as the admin's delete button, in a
+   quieter colour, so cancelling never looks like deleting. */
+.sheets .lecrow .lectcancel.listcancel { width: calc(78 * var(--k)); height: calc(78 * var(--k));
+  border-radius: 50%; padding: calc(17 * var(--k)); margin-right: calc(10 * var(--k)); }
+.sheets .lecrow .lectcancel.listcancel.on { border-color: #CFE0DA; background: #F3F8F6; }
+
+/* The lecture screen: a secondary button under the list, with its icon. */
+.live .cancel-lect {
+  display: flex; align-items: center; justify-content: center; gap: calc(26 * var(--k));
+  align-self: stretch; width: calc(100% - 120 * var(--k)); box-sizing: border-box; margin: calc(18 * var(--k)) calc(60 * var(--k)) calc(48 * var(--k));
+  min-height: 48px; padding: calc(18 * var(--k)) calc(24 * var(--k));
+  border-radius: calc(24 * var(--k)); border: calc(2 * var(--k)) solid #E3E8EB; background: #fff;
+  color: var(--ink); font: inherit; font-size: max(15px, calc(30 * var(--k))); font-weight: 600; cursor: pointer;
+}
+.live .cancel-lect svg { width: calc(40 * var(--k)); height: calc(40 * var(--k)); flex: 0 0 auto; color: #8A939D; }
+.live .cancel-lect.on { border-color: #CFE0DA; background: #F3F8F6; color: var(--teal); }
+.live .cancel-lect.on svg { color: var(--teal); }
+html[data-theme="dark"] .live .cancel-lect { background: #1B242A; border-color: #2A343B; color: #E7EDF0; }
+html[data-theme="dark"] .live .cancel-lect.on { background: #14251C; border-color: #24402C; color: #9AD3B4; }
+
+/* The note on a cancelled lecture carries the audit line under it. */
+.cancelnote.on b { display: block; font-weight: 700; color: #A3121F; margin-bottom: calc(4 * var(--k)); }
+.cancelnote.on span { display: block; color: var(--ink); }
+.cancelnote.on p { margin: calc(6 * var(--k)) 0 0; color: var(--muted); }
+html[data-theme="dark"] .cancelnote.on b { color: #FF7A85; }
+
+/* The confirm dialog: the reason is a field, the decision is two buttons. */
+.cancelsheet .cancelwhy { margin: 0 0 calc(6 * var(--k)); font-size: max(13px, calc(28 * var(--k)));
+  line-height: 1.45; color: #4A555F; }
+html[data-theme="dark"] .cancelsheet .cancelwhy { color: #A3AEB6; }
+.sheetbox textarea {
+  width: 100%; box-sizing: border-box; min-height: calc(126 * var(--k)); resize: vertical;
+  padding: calc(18 * var(--k)); border-radius: calc(18 * var(--k));
+  border: calc(2 * var(--k)) solid #DDE3E7; background: #fff; color: #16232B;
+  font: inherit; font-size: max(16px, calc(30 * var(--k))); line-height: 1.4;
+}
+.sheetbox textarea:focus { outline: none; border-color: var(--teal); }
+html[data-theme="dark"] .sheetbox textarea { background: #16202A; border-color: #2A343B; color: #E7EDF0; }
+.sheetbox .actions .primary.danger { background: var(--red); color: #fff; }
+html[data-theme="dark"] .sheetbox .actions .ghost { background: #232E36; color: #E7EDF0; }
+html[data-theme="dark"] .sheetbox .hint, html[data-theme="dark"] .sheetbox .sheetsub { color: #93A0A9; }
+
+/* The toast that can be taken back. */
+.toast.action { display: flex; align-items: center; gap: calc(18 * var(--k)); }
+.toast .tundo {
+  flex: 0 0 auto; border: 0; border-radius: 999px; padding: 0 calc(22 * var(--k));
+  min-height: 44px; background: rgba(255, 255, 255, 0.22); color: #fff;
+  font: inherit; font-weight: 700; cursor: pointer;
+}
+
+/* The audit line under a cancelled lecture in the report. */
+.acc-audit { display: block; margin-top: calc(2 * var(--k)); font-size: max(9px, calc(18 * var(--k)));
+  color: #6B7480; }
+@media print { .acc-audit { color: #4A555F !important; } }
+
+/* =====================================================================
+   v79 · every screen with figures prints a document
+   The button sits beside the figures; the document itself is print-only,
+   except on the accreditation report, which is a document on screen too.
+   ===================================================================== */
+.docbar { display: flex; justify-content: flex-end; margin: calc(16 * var(--k)) calc(60 * var(--k)) 0; }
+.docbar .cbtn {
+  height: calc(96 * var(--k)); min-height: 44px; width: auto; padding: 0 calc(30 * var(--k));
+  border-radius: calc(30 * var(--k)); border: 0; background: var(--teal); color: #fff;
+  font: inherit; font-size: max(14px, calc(26 * var(--k))); font-weight: 600; cursor: pointer;
+}
+html[data-theme="dark"] .docbar .cbtn { background: #1F4E5F; color: #FFFFFF; }
+.live .docbar { flex: 0 0 auto; }
+.screen.sheet .docbar { margin-bottom: calc(10 * var(--k)); }
+.printdoc { display: none; }
+.screen.accredit .printdoc { display: block; }
+
+@media print {
+  .toast, .sheetwrap { display: none !important; }
+  .screen { display: block !important; height: auto !important; min-height: 0 !important;
+    overflow: visible !important; max-width: none !important; background: #fff !important; padding: 0 !important; }
+  .screen > *:not(.printdoc) { display: none !important; }
+  .printdoc { display: block !important; }
+}
+
+/* The two document buttons (Excel and PDF) sit side by side and wrap rather
+   than shrink on a narrow phone. */
+.docscren .cactions { display: flex; flex-wrap: wrap; gap: calc(14 * var(--k)); margin: calc(16 * var(--k)) 0 0; }
+.docscren .cactions .cbtn { flex: 1 1 calc(150 * var(--k)); }
+.accactions .cbtn, .docscren .cactions .cbtn {
+  height: calc(96 * var(--k)); min-height: 44px; padding: 0 calc(22 * var(--k));
+  border-radius: calc(28 * var(--k)); border: 0; font: inherit;
+  font-size: max(14px, calc(26 * var(--k))); font-weight: 600; cursor: pointer;
+}
+.accactions .cbtn.primary, .docscren .cactions .cbtn.primary { background: var(--teal); color: #FFFFFF; }
+.accactions .cbtn.ghost, .docscren .cactions .cbtn.ghost { background: #F1F3F5; color: var(--ink); }
+html[data-theme="dark"] .accactions .cbtn.ghost,
+html[data-theme="dark"] .docscren .cactions .cbtn.ghost { background: #232E36; color: #E7EDF0; }
+html[data-theme="dark"] .accactions .cbtn.primary,
+html[data-theme="dark"] .docscren .cactions .cbtn.primary { background: #1F4E5F; color: #FFFFFF; }
