@@ -8,7 +8,8 @@
 
 /* header */
 .rg-head { display: flex; align-items: center; gap: 10px; }
-.rg-head img { width: 46px; height: 46px; flex: 0 0 46px; object-fit: contain; border-radius: 12px; background: #fff; padding: 3px; }
+/* The crest sits on the page background: no white plate behind it. */
+.rg-head img { width: 46px; height: 46px; flex: 0 0 46px; object-fit: contain; }
 .rg-names { flex: 1 1 auto; min-width: 0; }
 .rg-names b { display: block; font-size: 17px; line-height: 1.2; color: var(--ink); font-weight: 700; }
 .rg-names span { display: block; font-size: 12.5px; color: var(--muted); margin-top: 2px; }
@@ -51,13 +52,22 @@ input:focus, select:focus { outline: none; border-color: var(--teal); }
 .rg-rowtext { flex: 1 1 auto; min-width: 0; }
 .rg-rowtext b { display: block; font-size: 15px; color: var(--ink); }
 .rg-rowtext span { display: block; font-size: 12.5px; color: var(--muted); margin-top: 4px; line-height: 1.45; }
+/* The switch: a fixed track with the knob placed by its own inset, so it sits
+   fully inside in both positions, mid-transition, and in either direction.
+   A flex row would let RTL push the knob to the far edge and the transform
+   would then carry it outside the track, which is what Ali saw. */
 .rg-switch {
-  flex: 0 0 auto; width: 52px; height: 31px; border-radius: 999px; border: 0; padding: 3px;
-  background: #D9DEE2; display: flex; align-items: center; cursor: pointer;
+  position: relative; flex: 0 0 auto; width: 52px; height: 30px; border-radius: 999px;
+  border: 0; padding: 0; box-sizing: border-box; background: #D9DEE2; cursor: pointer;
 }
-.rg-switch i { display: block; width: 25px; height: 25px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(15,23,32,.25); transition: transform .18s ease; }
+.rg-switch i {
+  position: absolute; top: 3px; inset-inline-start: 3px; display: block;
+  width: 24px; height: 24px; border-radius: 50%; background: #fff;
+  box-shadow: 0 1px 3px rgba(15,23,32,.25); transition: transform .18s ease;
+}
 .rg-switch.on { background: var(--green); }
-.rg-switch.on i { transform: translateX(21px); }
+.rg-switch.on i { transform: translateX(22px); }
+html[dir="rtl"] .rg-switch.on i { transform: translateX(-22px); }
 .rg-switch:disabled { opacity: .45; cursor: default; }
 .rg-hallrow { border-top: 1px solid var(--track); padding-top: 12px; }
 
@@ -128,3 +138,4 @@ html[data-theme="dark"] .rg-wrow, html[data-theme="dark"] .rg-hallrow { border-t
 html[data-theme="dark"] .rg-chip { background: #16202A; border-color: #26323C; color: #E7EDF0; }
 html[data-theme="dark"] .rg-chip.on { background: #1F4E5F; border-color: #1F4E5F; color: #fff; }
 html[data-theme="dark"] .rg-mark { background: #1D2833; }
+.rg-oknote { color: var(--green); font-weight: 600; }

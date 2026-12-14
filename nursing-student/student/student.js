@@ -76,7 +76,7 @@
     sentOk: ['تم تسجيل حضورك', 'You are registered'],
     sentUnconfirmed: ['تم التسجيل، من غير تأكيد المكان', 'Registered, place not confirmed'],
     confirmedLine: ['جوه نطاق القاعة', 'inside the hall'],
-    unconfirmedLine: ['مش قادرين نأكد إنك جوه القاعة', 'we could not confirm you are in the hall'],
+    unconfirmedLine: ['إنت مش جوه نطاق القاعة، فمش هيتحسب حضور. اقرب من القاعة واضغط تاني.', 'you are not inside the hall radius, so it does not count as attendance. move closer and press again.'],
     lateLine: ['وصل بعد قفل التسجيل، واتحسب بوقت الضغط', 'arrived after the window closed; counted by the tap time'],
     distance: ['المسافة من القاعة', 'distance from the hall'],
     meter: ['متر', 'm'],

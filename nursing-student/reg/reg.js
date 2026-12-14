@@ -95,6 +95,17 @@
     reading: ['بيقرا الحالة…', 'Reading the state\u2026'],
     noNet: ['الشيت مش بيرد. جرّب تاني.', 'The sheet is not answering. Try again.'],
     changeKey: ['تغيير المفتاح', 'Change the key'],
+    confirm: ['تأكيد التسجيل', 'Confirm registration'],
+    confirmBusy: ['بيأكد…', 'Confirming…'],
+    confirmAt: ['اتأكد', 'Confirmed'],
+    presentAdded: ['حاضر في Attendance', 'present in Attendance'],
+    confirmNone: ['مفيش حد جديد ينزل', 'Nobody new to record'],
+    confirmFirst: ['اقفل التسجيل الأول، بعدين أكّد.', 'Close the registration first, then confirm.'],
+    outside: ['مش في النطاق', 'not in range'],
+    outRadius: ['بره النطاق', 'outside the radius'],
+    noPlace: ['من غير موقع', 'no location'],
+    leftOutNote: ['اللي مش في النطاق مش هينزل حضور.', 'The ones not in range are left out of attendance.'],
+    leftOutCount: ['اتسابوا بره النطاق', 'left out, not in range'],
     rDevice: ['طالب تاني على نفس الموبايل', 'another student on this phone'],
     rAfter: ['بعد ما الوقت خلص', 'after the window closed'],
     rNoLoc: ['من غير موقع', 'no location from the phone'],
@@ -130,6 +141,8 @@
     formErr: '',
     spot: null,
     spotIdx: 0,
+    msg: '',
+    done: null,
     timer: null,
     tick: null
   };
@@ -288,6 +301,7 @@
     var win = w.window, counts = w.counts;
     var rows = w.rows.map(function (r) {
       var mk = mark(r.status);
+      if (r.status === 'unconfirmed') mk = { cls: 'warn', label: (r.distance == null ? t('noPlace') : t('outRadius')) };
       var bits = [esc(r.id)];
       if (r.at) bits.push(esc(hm(r.at)));
       if (r.distance != null) bits.push(r.distance + ' ' + esc(t('m')));
@@ -310,9 +324,14 @@
       '<div class="rg-counts">' +
         '<div class="rg-num"><b>' + counts.total + '</b><span>' + esc(t('registered')) + '</span></div>' +
         '<div class="rg-num ok"><b>' + counts.confirmed + '</b><span>' + esc(t('confirmed')) + '</span></div>' +
-        '<div class="rg-num warn"><b>' + counts.unconfirmed + '</b><span>' + esc(t('unconfirmed')) + '</span></div>' +
+        '<div class="rg-num warn"><b>' + counts.unconfirmed + '</b><span>' + esc(t('outside')) + '</span></div>' +
         '<div class="rg-num bad"><b>' + counts.refused + '</b><span>' + esc(t('refused')) + '</span></div>' +
       '</div>' +
+      (win.confirmedAt
+        ? '<p class="rg-note rg-oknote">' + esc(t('confirmAt')) + ' · ' + (win.added || 0) + ' ' + esc(t('presentAdded')) +
+          (win.leftOut ? ' · ' + win.leftOut + ' ' + esc(t('leftOutCount')) : '') +
+          ' · ' + esc(hm(win.confirmedAt)) + (win.confirmedBy ? ' · ' + esc(win.confirmedBy) : '') + '</p>'
+        : (counts.unconfirmed ? '<p class="rg-note">' + esc(t('leftOutNote')) + '</p>' : '')) +
       (w.spots && w.spots.length
         ? '<p class="rg-label">' + esc(t('spot')) + ' · ' + w.spots.length + '</p><div class="rg-chips">' +
           w.spots.map(function (p) { return '<span class="rg-chip">' + esc(p.name || p.id) + '</span>'; }).join('') + '</div>'
@@ -320,6 +339,8 @@
       '<ul class="rg-list">' + rows + '</ul>' +
       '<div class="rg-acts">' +
         (win.open ? '<button class="rg-btn" type="button" data-close="' + esc(win.key) + '">' + esc(t('closeNow')) + '</button>' : '') +
+        (!win.open && counts.total && !win.confirmedAt
+          ? '<button class="rg-btn" type="button" data-confirm="' + esc(win.key) + '">' + esc(t('confirm')) + '</button>' : '') +
         '<button class="rg-btn" type="button" data-draw="' + esc(win.key) + '"' + (counts.total ? '' : ' disabled') + '>' + esc(t('draw')) + '</button>' +
         '<button class="rg-btn ghost" type="button" id="rgRefresh">' + esc(t('refresh')) + '</button>' +
       '</div></div>';
@@ -359,6 +380,9 @@
         state = live.length ? t('openOk') + ' · ' + live[0].window.course : t('switchOn');
       }
       body = '<p class="rg-state">' + esc(state) + '</p>' +
+        (st.done === 0
+          ? '<p class="rg-note rg-oknote">' + esc(t('confirmNone')) + '</p>'
+          : (st.msg ? '<p class="rg-note rg-oknote">' + esc(st.msg) + '</p>' : '')) +
         (st.data ? switchCard() + (st.data.enabled ? openCard() : '') + (st.data.windows || []).map(windowCard).join('') : '') +
         (st.err && !st.data ? '<div class="rg-card"><p class="rg-note">' + esc(st.err) + '</p>' +
           '<button class="rg-btn" type="button" id="rgRefresh">' + esc(t('refresh')) + '</button></div>' : '') +
@@ -428,6 +452,22 @@
         b.disabled = true;
         call('closewindow', { window: b.getAttribute('data-close') }).then(function () { pull(); },
           function (e) { b.disabled = false; st.err = e.message || t('noNet'); render(); });
+      });
+    });
+    [].forEach.call(document.querySelectorAll('[data-confirm]'), function (b) {
+      b.addEventListener('click', function () {
+        b.disabled = true;
+        b.textContent = t('confirmBusy');
+        call('confirmreg', { window: b.getAttribute('data-confirm') }).then(function (j) {
+          st.done = Number(j.added) || 0;
+          st.msg = '';
+          pull();
+        }, function (e) {
+          b.disabled = false;
+          st.done = null;
+          st.msg = e.code === 'STILL_OPEN' ? t('confirmFirst') : (e.message || t('noNet'));
+          render();
+        });
       });
     });
     [].forEach.call(document.querySelectorAll('[data-draw]'), function (b) {

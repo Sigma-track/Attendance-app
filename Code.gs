@@ -297,6 +297,11 @@ function doGet(e) {
       try { spd = p.data ? (JSON.parse(p.data) || {}) : {}; } catch (eSpd) { spd = {}; }
       return json_(spotDraw_(p.id, spd.window || p.window || p.sessionKey, spd.n || p.n));
     }
+    if (action === 'confirmreg') {
+      /* After the lecture is closed: the names that registered become present
+         rows in Attendance, once. */
+      return json_(confirmWindow_(p.id, p.window || p.sessionKey));
+    }
     if (action === 'attendance') {
       /* Reports are for an Admin or a Supervisor, never a plain doctor. */
       if (!hasRole_(p.id, ['Admin', 'Supervisor'])) {
@@ -1297,6 +1302,22 @@ var SELFREG_HEADERS = ['Tap time', 'Received', 'Lecture', 'Date', 'Course', 'Typ
   'Student ID', 'Name', 'Device', 'Status', 'Late', 'Distance m', 'Accuracy m',
   'Lat', 'Lng', 'Spot', 'Note', 'Key'];
 
+/* The six Attendance columns the confirmation fills in. They are added by the
+   confirmation alone, never by the app's own check-in: the existing app and
+   the existing nursing build keep writing exactly the ten columns they write
+   today, and a book that is never confirmed never grows them. */
+var CONFIRM_HEADERS = ['Source', 'Tap time', 'Send time', 'Device', 'Distance m', 'Confirmed by'];
+
+/* The Registration tab: one row per lecture opened for self registration, so
+   the record of what was opened, what arrived and what was confirmed lives in
+   the book itself and not only on the doctor's phone. */
+var REG_SHEET = 'Registration';
+var REG_HEADERS = ['Session key', 'Course', 'Type', 'Day', 'Date', 'Opens at', 'Closes at',
+  'Doctor ID', 'Doctor', 'Registered', 'Confirmed', 'Not confirmed', 'Refused',
+  'Added to Attendance', 'Confirmed at', 'Confirmed by'];
+
+function registrationSheet_() { return sheet_(REG_SHEET, REG_HEADERS); }
+
 function selfRegSheet_() {
   return sheet_(SELFREG_SHEET, SELFREG_HEADERS);
 }
@@ -1432,7 +1453,7 @@ function openWindow_(actorId, spec) {
     doctor: d.name,
     lat: (s.lat == null || s.lat === '' ? null : Number(s.lat)),
     lng: (s.lng == null || s.lng === '' ? null : Number(s.lng)),
-    radius: (s.radius == null || s.radius === '' ? 120 : Number(s.radius)),
+    radius: (s.radius == null || s.radius === '' ? 100 : Math.min(Math.max(Number(s.radius) || 100, 20), 120)),
     max: (s.max == null || s.max === '' ? 500 : Number(s.max)),
     spot: (s.spot == null || s.spot === '' ? 0 : Number(s.spot))
   };
@@ -1443,6 +1464,7 @@ function openWindow_(actorId, spec) {
   kept = kept.filter(function (w) { return msOf_(w.closesAt) > nowMs - 7 * 24 * 3600 * 1000; });
   kept.push(win);
   saveStudentWindows_(kept);
+  upsertRegistration_(win, []);
   return { ok: true, window: publicWindow_(win, nowMs) };
 }
 
@@ -1461,7 +1483,175 @@ function closeWindow_(actorId, key) {
   });
   if (!found) return { ok: false, code: 'NOT_FOUND', error: 'No such window' };
   saveStudentWindows_(cfg.windows);
+  upsertRegistration_(found, []);
   return { ok: true, window: publicWindow_(found, Date.now()) };
+}
+
+/* ------------------------------------------------- the confirmation step */
+
+/* How a window's registrations add up, counted the way the screen counts them. */
+function regCounts_(rows) {
+  var c = { total: 0, confirmed: 0, unconfirmed: 0, refused: 0 };
+  (rows || []).forEach(function (r) {
+    if (r.status === 'refused') { c.refused++; return; }
+    c.total++;
+    if (r.status === 'confirmed') c.confirmed++;
+    else c.unconfirmed++;
+  });
+  return c;
+}
+
+/* One row per window in the Registration tab, rewritten in place as the window
+   moves from open to closed to confirmed. The window key is unique, so it is
+   the row's identity and nothing is ever appended twice. */
+function upsertRegistration_(w, rows) {
+  var sh = registrationSheet_();
+  var idx = ensureColumns_(sh, REG_HEADERS);
+  var width = Math.max(sh.getLastColumn(), REG_HEADERS.length);
+  var c = regCounts_(rows && rows.length ? rows : selfRegRows_(w.key));
+  var row = [];
+  for (var i = 0; i < width; i++) row.push('');
+  row[idx['Session key']] = clean_(w.key);
+  row[idx['Course']] = clean_(w.course);
+  row[idx['Type']] = clean_(w.type);
+  row[idx['Day']] = clean_(w.day);
+  row[idx['Date']] = clean_(w.date);
+  row[idx['Opens at']] = w.opensAt ? new Date(w.opensAt) : '';
+  row[idx['Closes at']] = w.closesAt ? new Date(w.closesAt) : '';
+  row[idx['Doctor ID']] = clean_(w.doctorId);
+  row[idx['Doctor']] = clean_(w.doctor);
+  row[idx['Registered']] = c.total;
+  row[idx['Confirmed']] = c.confirmed;
+  row[idx['Not confirmed']] = c.unconfirmed;
+  row[idx['Refused']] = c.refused;
+  row[idx['Added to Attendance']] = (w.added == null ? 0 : Number(w.added));
+  row[idx['Confirmed at']] = w.confirmedAt ? new Date(w.confirmedAt) : '';
+  row[idx['Confirmed by']] = clean_(w.confirmedBy);
+
+  var last = sh.getLastRow();
+  if (last >= 2) {
+    var keys = sh.getRange(2, idx['Session key'] + 1, last - 1, 1).getValues();
+    for (var r = 0; r < keys.length; r++) {
+      if (clean_(keys[r][0]) === clean_(w.key)) {
+        sh.getRange(r + 2, 1, 1, width).setValues([row]);
+        SpreadsheetApp.flush();
+        return;
+      }
+    }
+  }
+  sh.getRange(sh.getLastRow() + 1, 1, 1, width).setValues([row]);
+  SpreadsheetApp.flush();
+}
+
+/* The confirmation. After the doctor closes a lecture, this writes the names
+   that registered into Attendance as present, in the same columns the app's own
+   check-in uses and under the same key, so the counts, the absence percentages
+   and the reports see them and nothing is counted twice. The six columns beside
+   each row say where it came from. Calling it again writes nothing.
+
+   It refuses while the window is still open: a tap that arrived after the
+   confirmation would otherwise be lost. */
+function confirmWindow_(actorId, windowKey) {
+  ensureSelfReg_();
+  var d = doctorById_(actorId);
+  if (!d) return { ok: false, code: 'FORBIDDEN', error: 'Only a doctor can confirm a registration' };
+  var cfg = studentCfg_();
+  var w = null;
+  cfg.windows.forEach(function (x) { if (clean_(x.key) === clean_(windowKey)) w = x; });
+  if (!w) return { ok: false, code: 'NOT_FOUND', error: 'No such window' };
+  if (d.role !== 'Admin' && clean_(w.doctorId).toLowerCase() !== d.id.toLowerCase()) {
+    return { ok: false, code: 'FORBIDDEN', error: 'This window belongs to another doctor' };
+  }
+  if (msOf_(w.closesAt) > Date.now()) {
+    return { ok: false, code: 'STILL_OPEN', error: 'Close the registration first' };
+  }
+
+  var rows = selfRegRows_(w.key);
+  var counts = regCounts_(rows);
+  var sh = attendanceSheet_();
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    /* Both header sets, in this order: the book keeps the ten columns the app
+       writes, and the six the confirmation fills are added to their right. */
+    ensureColumns_(sh, ATTENDANCE_HEADERS);
+    var idx = ensureColumns_(sh, CONFIRM_HEADERS);
+    var width = Math.max(sh.getLastColumn(), ATTENDANCE_HEADERS.length + CONFIRM_HEADERS.length);
+    var need = ['Timestamp', 'Lecture', 'Date', 'Doctor', 'Doctor ID', 'Student ID', 'Name', 'Status', 'Time', 'Key'];
+    for (var n = 0; n < need.length; n++) {
+      if (idx[need[n]] == null) {
+        return { ok: false, code: 'BAD_SHEET', error: 'The Attendance tab has no ' + need[n] + ' column' };
+      }
+    }
+
+    var existing = {};
+    var last = sh.getLastRow();
+    if (last >= 2) {
+      var keys = sh.getRange(2, idx['Key'] + 1, last - 1, 1).getValues();
+      for (var i = 0; i < keys.length; i++) {
+        var k = clean_(keys[i][0]);
+        if (k) existing[k] = 1;
+      }
+    }
+
+    var now = new Date();
+    var fresh = [], already = 0, leftOut = 0;
+    rows.forEach(function (r) {
+      /* The radius is the rule: only a name confirmed inside it becomes
+         attendance. One outside it, or with no location at all, is absent and
+         is not written here. */
+      if (r.status === 'refused') return;
+      if (r.status !== 'confirmed') { leftOut++; return; }
+      var key = keyOf_(w.date, w.course, r.studentId);
+      if (existing[key]) { already++; return; }
+      existing[key] = 1;
+      fresh.push({ reg: r, key: key });
+    });
+
+    if (fresh.length) {
+      var out = fresh.map(function (f) {
+        var r = f.reg;
+        var row = [];
+        for (var c = 0; c < width; c++) row.push('');
+        row[idx['Timestamp']] = now;
+        row[idx['Lecture']] = clean_(w.course);
+        row[idx['Date']] = clean_(w.date);
+        row[idx['Doctor']] = clean_(w.doctor);
+        row[idx['Doctor ID']] = clean_(w.doctorId);
+        row[idx['Student ID']] = r.studentId;
+        row[idx['Name']] = r.name;
+        row[idx['Status']] = 'Present';
+        row[idx['Time']] = timeStr_(r.tap);
+        row[idx['Key']] = f.key;
+        row[idx['Source']] = 'self registration';
+        var tapAt = r.at ? new Date(r.at) : null;
+        row[idx['Tap time']] = (tapAt && !isNaN(tapAt.getTime()) ? tapAt : (r.tap || ''));
+        var sentAt = r.received ? new Date(r.received) : null;
+        row[idx['Send time']] = (sentAt && !isNaN(sentAt.getTime()) ? sentAt : (r.received || ''));
+        row[idx['Device']] = r.device;
+        row[idx['Distance m']] = (r.distance == null ? '' : Math.round(r.distance));
+        row[idx['Confirmed by']] = clean_(d.name) || clean_(d.id);
+        return row;
+      });
+      sh.getRange(sh.getLastRow() + 1, 1, out.length, width).setValues(out);
+      SpreadsheetApp.flush();
+    }
+
+    /* The window remembers its confirmation, and the Registration tab says so. */
+    w.confirmedAt = now.toISOString();
+    w.confirmedBy = clean_(d.name) || clean_(d.id);
+    w.added = (Number(w.added) || 0) + fresh.length;
+    saveStudentWindows_(cfg.windows);
+    upsertRegistration_(w, rows);
+
+    return {
+      ok: true, added: fresh.length, already: already, leftOut: leftOut,
+      confirmed: counts.confirmed, unconfirmed: counts.unconfirmed, refused: counts.refused,
+      at: w.confirmedAt, by: w.confirmedBy
+    };
+  } finally {
+    lock.releaseLock();
+  }
 }
 
 /* ------------------------------------------------------------ the check-in */
@@ -1484,6 +1674,7 @@ function selfRegRows_(windowKey) {
   var header = values[0].map(function (h) { return clean_(h).toLowerCase(); });
   var col = function (name) { return header.indexOf(String(name).toLowerCase()); };
   var cKey = col('Key'), cDev = col('Device'), cSid = col('Student ID'), cStatus = col('Status'),
+    cRec = col('Received'),
     cLate = col('Late'), cDist = col('Distance m'), cTap = col('Tap time'), cName = col('Name');
   var rows = [];
   for (var r = 1; r < values.length; r++) {
@@ -1494,7 +1685,9 @@ function selfRegRows_(windowKey) {
     if (!composite || composite.indexOf(clean_(windowKey) + '#') !== 0) continue;
     var cNote = header.indexOf('note');
     rows.push({
-      tap: row[cTap], device: clean_(row[cDev]), studentId: clean_(row[cSid]),
+      tap: row[cTap],
+      received: (cRec >= 0 ? row[cRec] : ''),
+      device: clean_(row[cDev]), studentId: clean_(row[cSid]),
       name: clean_(row[cName]), status: clean_(row[cStatus]).toLowerCase(),
       late: truthy_(row[cLate], false),
       distance: (row[cDist] === '' || row[cDist] == null ? null : Number(row[cDist])),
@@ -1532,6 +1725,35 @@ function writeSelfReg_(rec, windowKey) {
   row[idx['Key']] = windowKey + '#' + rec.studentId;
   sh.getRange(sh.getLastRow() + 1, 1, 1, width).setValues([row]);
   SpreadsheetApp.flush();
+}
+
+/* Rewrites one student's own row in place, found by the window key and the
+   student in the Key column. Used when a later tap puts him inside the radius,
+   so his row is corrected rather than a second one written. */
+function updateSelfRegRow_(windowKey, studentId, patch) {
+  var sh = selfRegSheet_();
+  var last = sh.getLastRow();
+  if (last < 2) return false;
+  var idx = ensureColumns_(sh, SELFREG_HEADERS);
+  var width = Math.max(sh.getLastColumn(), SELFREG_HEADERS.length);
+  var keys = sh.getRange(2, idx['Key'] + 1, last - 1, 1).getValues();
+  var want = clean_(windowKey) + '#' + clean_(studentId);
+  for (var r = 0; r < keys.length; r++) {
+    if (clean_(keys[r][0]) !== want) continue;
+    var row = sh.getRange(r + 2, 1, 1, width).getValues()[0];
+    row[idx['Status']] = patch.status;
+    row[idx['Late']] = patch.late ? 'yes' : '';
+    row[idx['Distance m']] = (patch.distance == null ? '' : Math.round(patch.distance));
+    row[idx['Accuracy m']] = (patch.accuracy == null ? '' : patch.accuracy);
+    row[idx['Lat']] = (patch.lat == null ? '' : patch.lat);
+    row[idx['Lng']] = (patch.lng == null ? '' : patch.lng);
+    row[idx['Received']] = patch.received;
+    row[idx['Note']] = patch.note || '';
+    sh.getRange(r + 2, 1, 1, width).setValues([row]);
+    SpreadsheetApp.flush();
+    return true;
+  }
+  return false;
 }
 
 /* The tap itself. Everything here is judged against the window's own times and
@@ -1602,10 +1824,14 @@ function studentCheckin_(rec) {
   /* The place decides "confirmed" only when the lecture has a place to check
      against. Without one, a tap inside the window is confirmed by the window;
      with a place but no location from the phone, it is registered and marked
-     unconfirmed, never refused. */
+     unconfirmed, never refused.
+
+     The radius is the attendance rule: inside it is present, outside it is
+     absent. It is 100 m by default and is never allowed above 120 m, whatever
+     a caller asks for. */
   var status;
   if (w.lat != null && w.lng != null) {
-    var radius = (w.radius == null ? 120 : Number(w.radius));
+    var radius = (w.radius == null ? 100 : Math.min(Math.max(Number(w.radius) || 100, 20), 120));
     status = (distance != null && distance <= radius) ? 'confirmed' : 'unconfirmed';
   } else {
     status = 'confirmed';
@@ -1622,6 +1848,24 @@ function studentCheckin_(rec) {
        like a refusal. */
     for (var a = 0; a < counted.length; a++) {
       if (counted[a].studentId.toLowerCase() === studentId.toLowerCase()) {
+        /* He tapped again, and this time from inside the radius: the later tap
+           is the true one, so his row is corrected instead of a second row
+           being written. A student who tapped from the bus and then walked in
+           is present, not absent. */
+        if (counted[a].status === 'unconfirmed' && status === 'confirmed') {
+          var fixed = updateSelfRegRow_(windowKey, counted[a].studentId, {
+            status: 'confirmed', late: late, distance: distance, accuracy: accuracy,
+            lat: lat, lng: lng, received: now,
+            note: 'confirmed on a later tap from inside the radius'
+          });
+          if (fixed) {
+            return {
+              ok: true, duplicate: true, status: 'confirmed', late: late,
+              distance: (distance == null ? null : Math.round(distance)),
+              sentAt: now.toISOString()
+            };
+          }
+        }
         return {
           ok: true, duplicate: true, status: counted[a].status, late: counted[a].late,
           distance: counted[a].distance, sentAt: now.toISOString()
@@ -1748,9 +1992,13 @@ function regState_(actorId) {
     });
     var pub = publicWindow_(w, now);
     pub.max = (w.max == null ? 500 : Number(w.max));
-    pub.radius = (w.radius == null ? 120 : Number(w.radius));
+    pub.radius = (w.radius == null ? 100 : Math.min(Math.max(Number(w.radius) || 100, 20), 120));
     pub.doctor = clean_(w.doctor);
     pub.doctorId = clean_(w.doctorId);
+    pub.confirmedAt = clean_(w.confirmedAt);
+    pub.confirmedBy = clean_(w.confirmedBy);
+    pub.added = (w.added == null ? 0 : Number(w.added));
+    pub.leftOut = counts.unconfirmed;
     return { window: pub, counts: counts, rows: names, spots: spots };
   });
 
