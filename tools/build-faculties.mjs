@@ -22,7 +22,10 @@ import crypto from 'node:crypto';
 
 const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
 const FAC = path.join(ROOT, 'faculties');
-const SKIP = new Set(['.git', 'faculties', 'tools', 'node_modules', '.github', '.vscode']);
+/* nursing-student/ is the new institution: the student's page and the doctor's
+   registration screen, with their own cache and their own manifest. It is its
+   own thing, so no faculty build carries a copy of it. */
+const SKIP = new Set(['.git', 'faculties', 'tools', 'nursing-student', 'node_modules', '.github', '.vscode']);
 /* Written per faculty, never copied from the root. */
 const GENERATED = new Set(['brand.config.js', 'sw.js', 'manifest.json']);
 /* Root files this app does not load: other brands' artwork, the maskable icon

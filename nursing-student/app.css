@@ -1,0 +1,68 @@
+/* ---------------------------------------------------------------------------
+   The new institution: «Faculty of Nursing».
+
+   One folder, one cache, two pages: the student's page and the doctor's
+   registration screen. Nothing here is shared with the SigmaTrack app or with
+   the existing nursing build: those two keep their own code, their own caches
+   and their own screens untouched.
+
+   This file holds the tokens both pages use, so neither of them depends on the
+   app's stylesheet.
+   --------------------------------------------------------------------------- */
+:root {
+  --ink: #1B1B1B;
+  --muted: #6B7480;
+  --label: #9AA3AE;
+  --teal: #1F4E5F;
+  --teal-soft: #EEF4F6;
+  --green: #2E7D32;
+  --green-soft: #EAF2EA;
+  --red: #CE0B21;
+  --amber: #B36A00;
+  --amber-soft: #FFF3E0;
+  --track: #E9ECF1;
+  --card: #FFFFFF;
+  --page: #F4F6F8;
+}
+
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+html, body { margin: 0; padding: 0; }
+
+body {
+  font-family: 'El Messiri', system-ui, -apple-system, 'Segoe UI', Arial, sans-serif;
+  color: var(--ink);
+  background: var(--page);
+  -webkit-font-smoothing: antialiased;
+  display: flex;
+  justify-content: center;
+  min-height: 100vh;
+}
+
+html[data-theme="dark"] body { background: #0B1115; color: #E7EDF0; }
+
+a { color: var(--teal); }
+
+/* the institution header both pages draw */
+.inst { display: flex; align-items: center; gap: 10px; }
+.inst img { width: 46px; height: 46px; object-fit: contain; border-radius: 12px; background: #fff; padding: 3px; }
+.inst b { display: block; font-size: 17px; line-height: 1.2; }
+.inst span { display: block; font-size: 12.5px; color: var(--muted); margin-top: 2px; }
+
+/* the landing page */
+.pick { width: 100%; max-width: 430px; padding: calc(18px + env(safe-area-inset-top)) calc(16px + env(safe-area-inset-right)) calc(28px + env(safe-area-inset-bottom)) calc(16px + env(safe-area-inset-left)); display: flex; flex-direction: column; gap: 14px; }
+.pick h1 { margin: 6px 0 0; font-size: 21px; }
+.pick p { margin: 0; font-size: 14px; line-height: 1.55; color: var(--muted); }
+.pick a.tile {
+  display: flex; align-items: center; gap: 12px; text-decoration: none; color: var(--ink);
+  background: var(--card); border: 1px solid var(--track); border-radius: 18px; padding: 16px;
+}
+.pick a.tile i {
+  flex: 0 0 auto; width: 44px; height: 44px; border-radius: 14px; display: grid; place-items: center;
+  background: var(--teal-soft); color: var(--teal);
+}
+.pick a.tile i svg { width: 24px; height: 24px; }
+.pick a.tile b { display: block; font-size: 16px; }
+.pick a.tile small { display: block; font-size: 12.5px; color: var(--muted); margin-top: 3px; }
+html[data-theme="dark"] .pick a.tile { background: #16202A; border-color: #26323C; color: #E7EDF0; }
+html[data-theme="dark"] .pick a.tile i { background: #16202A; color: #8AD6E9; }

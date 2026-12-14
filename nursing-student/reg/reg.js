@@ -1,0 +1,517 @@
+/* ---------------------------------------------------------------------------
+   The doctor's registration screen for the new institution.
+
+   It is its own page, on the same server actions as the student's page, so the
+   SigmaTrack app and the existing nursing build are not touched at all: no tab,
+   no nav row, no home tile, no code of theirs.
+
+   What it does: turn self registration on or off, open a window for a lecture,
+   watch the names arrive with the count, close early, and draw ten students at
+   random to check in person, shown large.
+   --------------------------------------------------------------------------- */
+(function () {
+  var B = window.REG_BRAND || window.STUDENT_BRAND || {};
+  var LS_KEY = 'reg.key.v1';
+  var LS_DOC = 'reg.doc.v1';
+  var LS_LANG = 'att.lang.v1';
+  var LS_THEME = 'att.theme.v1';
+  var LS_API = 'reg.api.v1';
+  var LS_COURSE = 'reg.course.v1';
+  var LS_TYPE = 'reg.type.v1';
+
+  function lsGet(k, d) {
+    var v;
+    try { v = localStorage.getItem(k); } catch (e) { return d; }
+    if (v == null) return d;
+    try { return JSON.parse(v); } catch (e) { return v; }
+  }
+  function lsSet(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { } }
+  /* The app's own keys, read and written raw, so a language or theme set here
+     is the one the app uses on the same phone. */
+  function rawGet(k, d) { try { var v = localStorage.getItem(k); return v == null ? d : v; } catch (e) { return d; } }
+  function rawSet(k, v) { try { localStorage.setItem(k, v); } catch (e) { } }
+  function lang() { return rawGet(LS_LANG, 'ar') === 'en' ? 'en' : 'ar'; }
+  function themePref() { var t = rawGet(LS_THEME, 'auto'); return (t === 'light' || t === 'dark') ? t : 'auto'; }
+  function api() { return String(lsGet(LS_API, '') || B.api || '').trim(); }
+  function esc(v) {
+    return String(v == null ? '' : v).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+
+  /* every word this screen says, in both languages */
+  var S = {
+    title: ['شاشة التسجيل', 'Registration'],
+    sub: ['سجّل حضور الطلبة من موبايلهم', 'Students register from their own phones'],
+    setupTitle: ['التوصيل مرة واحدة', 'Connect once'],
+    setupNote: ['اكتب مفتاح التطبيق من الشيت (Settings ← AppKey) ورقمك، والصفحة تفتكرهم على الموبايل ده.',
+      'Type the App Key from the sheet (Settings \u2192 AppKey) and your Doctor ID once; this phone remembers them.'],
+    key: ['مفتاح التطبيق', 'App Key'],
+    doc: ['رقمك', 'Doctor ID'],
+    go: ['متابعة', 'Continue'],
+    needKey: ['اكتب مفتاح التطبيق', 'Type the App Key'],
+    needDoc: ['اكتب رقمك', 'Type your Doctor ID'],
+    badKey: ['المفتاح مش مظبوط. راجع الإعدادات في الشيت.', 'That key is wrong. Check the sheet\u2019s Settings tab.'],
+    switchOn: ['التسجيل الذاتي شغّال', 'Self registration is on'],
+    switchOff: ['التسجيل الذاتي مقفول', 'Self registration is off'],
+    switchNoteOn: ['الطالب بيكتب رقمه واسمه مرة واحدة، وبعدها بيضغط «أنا هنا» في وقت المحاضرة.',
+      'A student types his ID and name once, then presses \u201cI am here\u201d during the window.'],
+    switchNoteOff: ['مقفول: صفحة الطالب مش بترد، ومفيش أسماء بتوصل.', 'Off: the student page answers nothing and no name can arrive.'],
+    adminOnly: ['فتح أو قفل التسجيل الذاتي للإدمن بس.', 'Only an Admin can turn this on or off.'],
+    openTitle: ['افتح التسجيل لمحاضرة', 'Open registration for a lecture'],
+    course: ['اسم المحاضرة', 'Lecture name'],
+    coursePh: ['مثال: Community Health Nursing', 'e.g. Community Health Nursing'],
+    type: ['النوع', 'Type'],
+    minutes: ['يفضل مفتوح', 'Stays open'],
+    min: ['دقيقة', 'min'],
+    hall: ['حدّد القاعة من موقعي', 'Use my location as the hall'],
+    hallNote: ['الضغط جوه ١٢٠ متر يتأكد؛ بره أو من غير موقع بيتسجل وميتعلّمش كمؤكد.',
+      'A tap inside 120 m is confirmed; outside it, or with no location, it is kept and marked unconfirmed.'],
+    open: ['افتح التسجيل', 'Open registration'],
+    opening: ['بيفتح…', 'Opening…'],
+    openOk: ['التسجيل مفتوح', 'Registration is open'],
+    refresh: ['تحديث', 'Refresh'],
+    closeNow: ['اقفل دلوقتي', 'Close now'],
+    closed: ['اتقفل', 'Closed'],
+    draw: ['اسحب ١٠ طلاب', 'Draw 10 students'],
+    openState: ['مفتوح', 'open'],
+    closedState: ['مقفول', 'closed'],
+    registered: ['سجّل', 'registered'],
+    confirmed: ['مؤكد', 'confirmed'],
+    unconfirmed: ['غير مؤكد', 'not confirmed'],
+    refused: ['مرفوض', 'refused'],
+    late: ['متأخر', 'late'],
+    drawn: ['مختار', 'drawn'],
+    spot: ['تأكيد عشوائي', 'Spot check'],
+    of: ['من', 'of'],
+    next: ['التالي', 'Next'],
+    prev: ['السابق', 'Back'],
+    done: ['خلصت', 'Done'],
+    nobody: ['مفيش حد سجّل لسه.', 'Nobody has registered yet.'],
+    noDraw: ['مفيش حد تسحب منه لسه.', 'Nobody to draw yet.'],
+    hallLabel: ['قاعة', 'hall'],
+    noHall: ['من غير قاعة', 'no hall check'],
+    m: ['م', 'm'],
+    reading: ['بيقرا الحالة…', 'Reading the state\u2026'],
+    noNet: ['الشيت مش بيرد. جرّب تاني.', 'The sheet is not answering. Try again.'],
+    changeKey: ['تغيير المفتاح', 'Change the key'],
+    rDevice: ['طالب تاني على نفس الموبايل', 'another student on this phone'],
+    rAfter: ['بعد ما الوقت خلص', 'after the window closed'],
+    rNoLoc: ['من غير موقع', 'no location from the phone'],
+    rFar: ['بره القاعة', 'outside the hall'],
+    rClock: ['ساعة الموبايل مش مظبوطة', 'phone clock is off']
+  };
+  function t(k) { var p = S[k]; return p ? (lang() === 'ar' ? p[0] : p[1]) : k; }
+
+  var TYPES = [
+    { v: 'lecture', ar: 'محاضرة', en: 'Lecture' },
+    { v: 'section', ar: 'سكشن', en: 'Section' },
+    { v: 'lab', ar: 'معمل', en: 'Lab' },
+    { v: 'practical', ar: 'عملي', en: 'Practical' }
+  ];
+  function typeLabel(v) {
+    for (var i = 0; i < TYPES.length; i++) if (TYPES[i].v === v) return lang() === 'ar' ? TYPES[i].ar : TYPES[i].en;
+    return v || '';
+  }
+
+  var st = {
+    key: String(lsGet(LS_KEY, '') || B.keySeed || '').trim(),
+    doc: String(lsGet(LS_DOC, '') || '').trim(),
+    api: api(),
+    data: null,
+    err: '',
+    busy: '',
+    minutes: 15,
+    hall: true,
+    course: String(lsGet(LS_COURSE, '') || ''),
+    type: String(lsGet(LS_TYPE, 'lecture') || 'lecture'),
+    formKey: '',
+    formDoc: '',
+    formErr: '',
+    spot: null,
+    spotIdx: 0,
+    timer: null,
+    tick: null
+  };
+
+  /* ---------------- talking to the sheet ---------------- */
+  function call(action, extra) {
+    var u = api();
+    if (!u) return Promise.reject(new Error('no api'));
+    var join = u.indexOf('?') < 0 ? '?' : '&';
+    var q = 'action=' + encodeURIComponent(action) + '&key=' + encodeURIComponent(st.key) + '&id=' + encodeURIComponent(st.doc);
+    if (extra) {
+      Object.keys(extra).forEach(function (k) {
+        if (extra[k] == null || extra[k] === '') return;
+        q += '&' + k + '=' + encodeURIComponent(extra[k]);
+      });
+    }
+    return fetch(u + join + q, { method: 'GET', cache: 'no-store' })
+      .then(function (r) { return r.text(); })
+      .then(function (txt) {
+        var j = null;
+        try { j = JSON.parse(String(txt).replace(/^\)\]\}'\s*/, '')); } catch (e) { j = null; }
+        if (!j) throw new Error('bad answer');
+        if (j.ok === false) {
+          var err = new Error(j.error || 'refused');
+          err.code = j.code || '';
+          throw err;
+        }
+        return j;
+      });
+  }
+
+  function pull(quiet) {
+    if (!st.key || !st.doc) { render(); return; }
+    call('regstate').then(function (j) {
+      st.err = '';
+      st.data = j;
+      render();
+    }, function (e) {
+      st.err = e.code === 'BAD_KEY' ? t('badKey') : (e.message || t('noNet'));
+      if (!quiet) render();
+      else render();
+    });
+  }
+
+  /* ---------------- pieces ---------------- */
+  function hm(iso) {
+    var d = new Date(iso);
+    if (isNaN(d.getTime())) return '';
+    var h = d.getHours(), m = d.getMinutes();
+    var ap = lang() === 'ar' ? (h >= 12 ? 'م' : 'ص') : (h >= 12 ? 'PM' : 'AM');
+    h = h % 12; if (h === 0) h = 12;
+    return h + ':' + (m < 10 ? '0' : '') + m + ' ' + ap;
+  }
+  function dayOf(iso) {
+    var d = new Date(iso + 'T00:00:00');
+    if (isNaN(d.getTime())) return iso || '';
+    var months = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
+    var en = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    return d.getDate() + ' ' + (lang() === 'ar' ? months : en)[d.getMonth()];
+  }
+  function left(closesAt) {
+    var ms = Date.parse(closesAt) - Date.now();
+    if (!(ms > 0)) return t('closedState');
+    var s = Math.round(ms / 1000), m = Math.floor(s / 60);
+    s = s % 60;
+    return m + ':' + (s < 10 ? '0' : '') + s;
+  }
+  function mark(status) {
+    if (status === 'confirmed') return { cls: 'ok', label: t('confirmed') };
+    if (status === 'unconfirmed') return { cls: 'warn', label: t('unconfirmed') };
+    return { cls: 'bad', label: t('refused') };
+  }
+  function reason(note) {
+    var n = String(note || '');
+    if (/device already used/.test(n)) return t('rDevice');
+    if (/after close/.test(n)) return t('rAfter');
+    if (/no location/.test(n)) return t('rNoLoc');
+    if (/distance/.test(n)) return t('rFar');
+    if (/clock/.test(n)) return t('rClock');
+    return '';
+  }
+
+  function header() {
+    var ar = lang() === 'ar';
+    return '<div class="rg-head">' +
+      '<img src="' + esc(B.badge || '../../assets/faculty-badge.png') + '" alt="">' +
+      '<div class="rg-names"><b>' + esc(ar ? (B.nameAr || '') : (B.nameEn || '')) + '</b>' +
+        '<span>' + esc(ar ? (B.universityAr || '') : (B.universityEn || '')) + '</span></div>' +
+      '<div class="rg-sw">' +
+        '<button type="button" id="swLang" aria-label="Language">' + (ar ? 'EN' : 'ع') + '</button>' +
+        '<button type="button" id="swTheme" aria-label="Theme">' + icon() + '</button>' +
+      '</div></div>';
+  }
+  function icon() {
+    var dark = document.documentElement.getAttribute('data-theme') === 'dark';
+    return dark
+      ? '<svg viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.6v2.2M12 19.2v2.2M2.6 12h2.2M19.2 12h2.2M5.4 5.4l1.6 1.6M17 17l1.6 1.6M5.4 18.6l1.6-1.6M17 7l1.6-1.6"/></g></svg>'
+      : '<svg viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20.4 14.6A8.6 8.6 0 0 1 9.4 3.6a8.6 8.6 0 1 0 11 11Z"/></g></svg>';
+  }
+
+  function setupScreen() {
+    return '<div class="rg-card">' +
+      '<h1>' + esc(t('setupTitle')) + '</h1>' +
+      '<p>' + esc(t('setupNote')) + '</p>' +
+      '<label class="rg-label" for="rgKey">' + esc(t('key')) + '</label>' +
+      '<input id="rgKey" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" value="' + esc(st.formKey) + '">' +
+      '<label class="rg-label" for="rgDoc">' + esc(t('doc')) + '</label>' +
+      '<input id="rgDoc" type="text" autocomplete="off" spellcheck="false" value="' + esc(st.formDoc) + '">' +
+      (st.formErr ? '<p class="rg-bad">' + esc(st.formErr) + '</p>' : '') +
+      '<button class="rg-btn" type="button" id="rgGo">' + esc(t('go')) + '</button>' +
+      '</div>';
+  }
+
+  function switchCard() {
+    var on = !!(st.data && st.data.enabled);
+    var admin = !!(st.data && st.data.isAdmin);
+    return '<div class="rg-card">' +
+      '<div class="rg-row">' +
+        '<div class="rg-rowtext"><b>' + esc(on ? t('switchOn') : t('switchOff')) + '</b>' +
+        '<span>' + esc(on ? t('switchNoteOn') : t('switchNoteOff')) + '</span></div>' +
+        '<button class="rg-switch' + (on ? ' on' : '') + '" id="rgSwitch" type="button" role="switch" aria-checked="' + (on ? 'true' : 'false') + '"' + (admin ? '' : ' disabled') + '><i></i></button>' +
+      '</div>' +
+      (admin ? '' : '<p class="rg-note">' + esc(t('adminOnly')) + '</p>') +
+      '</div>';
+  }
+
+  function openCard() {
+    var recent = [];
+    ((st.data && st.data.windows) || []).forEach(function (w) {
+      var c = w.window.course;
+      if (c && recent.indexOf(c) < 0) recent.push(c);
+    });
+    return '<div class="rg-card">' +
+      '<h1>' + esc(t('openTitle')) + '</h1>' +
+      '<label class="rg-label" for="rgCourse">' + esc(t('course')) + '</label>' +
+      '<input id="rgCourse" type="text" list="rgCourses" autocomplete="off" placeholder="' + esc(t('coursePh')) + '" value="' + esc(st.course) + '">' +
+      '<datalist id="rgCourses">' + recent.map(function (c) { return '<option value="' + esc(c) + '"></option>'; }).join('') + '</datalist>' +
+      '<label class="rg-label" for="rgType">' + esc(t('type')) + '</label>' +
+      '<select id="rgType">' + TYPES.map(function (x) {
+        return '<option value="' + x.v + '"' + (st.type === x.v ? ' selected' : '') + '>' + esc(lang() === 'ar' ? x.ar : x.en) + '</option>';
+      }).join('') + '</select>' +
+      '<p class="rg-label">' + esc(t('minutes')) + '</p>' +
+      '<div class="rg-chips">' + [10, 15, 20, 30].map(function (m) {
+        return '<button class="rg-chip' + (st.minutes === m ? ' on' : '') + '" type="button" data-min="' + m + '">' + m + ' ' + esc(t('min')) + '</button>';
+      }).join('') + '</div>' +
+      '<div class="rg-row rg-hallrow">' +
+        '<div class="rg-rowtext"><b>' + esc(t('hall')) + '</b><span>' + esc(t('hallNote')) + '</span></div>' +
+        '<button class="rg-switch' + (st.hall ? ' on' : '') + '" id="rgHall" type="button" role="switch" aria-checked="' + (st.hall ? 'true' : 'false') + '"><i></i></button>' +
+      '</div>' +
+      '<button class="rg-btn" type="button" id="rgOpen"' + (st.busy === 'open' ? ' disabled' : '') + '>' +
+        esc(st.busy === 'open' ? t('opening') : t('open')) + '</button>' +
+      '</div>';
+  }
+
+  function windowCard(w) {
+    var win = w.window, counts = w.counts;
+    var rows = w.rows.map(function (r) {
+      var mk = mark(r.status);
+      var bits = [esc(r.id)];
+      if (r.at) bits.push(esc(hm(r.at)));
+      if (r.distance != null) bits.push(r.distance + ' ' + esc(t('m')));
+      var why = reason(r.note);
+      return '<li class="rg-wrow ' + mk.cls + '">' +
+        '<span class="rg-dot ' + mk.cls + '"></span>' +
+        '<div class="rg-who"><b>' + esc(r.name || r.id) + (r.drawn ? '<i class="rg-drawn">' + esc(t('drawn')) + '</i>' : '') + '</b>' +
+        '<span>' + bits.join(' · ') + (why ? ' · ' + esc(why) : '') + '</span></div>' +
+        '<span class="rg-mark ' + mk.cls + '">' + esc(mk.label) + '</span>' +
+        (r.late ? '<span class="rg-mark warn">' + esc(t('late')) + '</span>' : '') +
+        '</li>';
+    }).join('') || '<li class="rg-empty">' + esc(t('nobody')) + '</li>';
+
+    return '<div class="rg-card rg-live">' +
+      '<div class="rg-livehead"><b dir="auto">' + esc(win.course || '') + (win.type ? ' · ' + esc(typeLabel(win.type)) : '') + '</b></div>' +
+      '<p class="rg-note"><span class="rg-pill ' + (win.open ? 'on' : '') + '">' + esc(win.open ? t('openState') : t('closedState')) + '</span> ' +
+        esc(dayOf(win.date)) + ' · ' + esc(hm(win.opensAt)) + ' → ' + esc(hm(win.closesAt)) +
+        (win.open ? ' · <b id="rgLeft" data-closes="' + esc(win.closesAt) + '">' + esc(left(win.closesAt)) + '</b>' : '') +
+        ' · ' + esc(win.hall ? t('hallLabel') : t('noHall')) + '</p>' +
+      '<div class="rg-counts">' +
+        '<div class="rg-num"><b>' + counts.total + '</b><span>' + esc(t('registered')) + '</span></div>' +
+        '<div class="rg-num ok"><b>' + counts.confirmed + '</b><span>' + esc(t('confirmed')) + '</span></div>' +
+        '<div class="rg-num warn"><b>' + counts.unconfirmed + '</b><span>' + esc(t('unconfirmed')) + '</span></div>' +
+        '<div class="rg-num bad"><b>' + counts.refused + '</b><span>' + esc(t('refused')) + '</span></div>' +
+      '</div>' +
+      (w.spots && w.spots.length
+        ? '<p class="rg-label">' + esc(t('spot')) + ' · ' + w.spots.length + '</p><div class="rg-chips">' +
+          w.spots.map(function (p) { return '<span class="rg-chip">' + esc(p.name || p.id) + '</span>'; }).join('') + '</div>'
+        : '') +
+      '<ul class="rg-list">' + rows + '</ul>' +
+      '<div class="rg-acts">' +
+        (win.open ? '<button class="rg-btn" type="button" data-close="' + esc(win.key) + '">' + esc(t('closeNow')) + '</button>' : '') +
+        '<button class="rg-btn" type="button" data-draw="' + esc(win.key) + '"' + (counts.total ? '' : ' disabled') + '>' + esc(t('draw')) + '</button>' +
+        '<button class="rg-btn ghost" type="button" id="rgRefresh">' + esc(t('refresh')) + '</button>' +
+      '</div></div>';
+  }
+
+  function spotCard() {
+    var sp = st.spot;
+    if (!sp || !sp.students || !sp.students.length) return '';
+    var i = Math.min(st.spotIdx, sp.students.length - 1);
+    var one = sp.students[i];
+    return '<div class="rg-spot" role="dialog" aria-label="' + esc(t('spot')) + '">' +
+      '<p class="rg-spotcount">' + (i + 1) + ' ' + esc(t('of')) + ' ' + sp.students.length + '</p>' +
+      '<p class="rg-spotname">' + esc(one.name || one.id) + '</p>' +
+      '<p class="rg-spotid">' + esc(one.id) + ' · ' + esc(mark(one.status).label) + '</p>' +
+      '<div class="rg-spotacts">' +
+        '<button class="rg-btn ghost" type="button" id="rgPrev"' + (i === 0 ? ' disabled' : '') + '>' + esc(t('prev')) + '</button>' +
+        '<button class="rg-btn" type="button" id="rgNext">' + esc(i + 1 < sp.students.length ? t('next') : t('done')) + '</button>' +
+      '</div></div>';
+  }
+
+  function render() {
+    var ar = lang() === 'ar';
+    document.documentElement.lang = ar ? 'ar' : 'en';
+    document.documentElement.dir = ar ? 'rtl' : 'ltr';
+    applyTheme();
+    var app = document.getElementById('app');
+    var body;
+    if (!st.key || !st.doc) {
+      body = setupScreen();
+    } else {
+      var state;
+      if (st.err) state = st.err;
+      else if (!st.data) state = t('reading');
+      else if (!st.data.enabled) state = t('switchOff');
+      else {
+        var live = (st.data.windows || []).filter(function (w) { return w.window.open; });
+        state = live.length ? t('openOk') + ' · ' + live[0].window.course : t('switchOn');
+      }
+      body = '<p class="rg-state">' + esc(state) + '</p>' +
+        (st.data ? switchCard() + (st.data.enabled ? openCard() : '') + (st.data.windows || []).map(windowCard).join('') : '') +
+        (st.err && !st.data ? '<div class="rg-card"><p class="rg-note">' + esc(st.err) + '</p>' +
+          '<button class="rg-btn" type="button" id="rgRefresh">' + esc(t('refresh')) + '</button></div>' : '') +
+        '<button class="rg-change" type="button" id="rgChange">' + esc(t('changeKey')) + '</button>';
+    }
+    app.innerHTML = header() + body + spotCard();
+    bind();
+  }
+
+  function bind() {
+    var l = document.getElementById('swLang');
+    if (l) l.addEventListener('click', function () { rawSet(LS_LANG, lang() === 'ar' ? 'en' : 'ar'); render(); });
+    var th = document.getElementById('swTheme');
+    if (th) th.addEventListener('click', function () {
+      var dark = document.documentElement.getAttribute('data-theme') === 'dark';
+      rawSet(LS_THEME, dark ? 'light' : 'dark');
+      render();
+    });
+
+    var goBtn = document.getElementById('rgGo');
+    if (goBtn) goBtn.addEventListener('click', function () {
+      var k = String((document.getElementById('rgKey') || {}).value || '').trim();
+      var d = String((document.getElementById('rgDoc') || {}).value || '').trim();
+      st.formKey = k; st.formDoc = d;
+      if (!k) { st.formErr = t('needKey'); return render(); }
+      if (!d) { st.formErr = t('needDoc'); return render(); }
+      st.formErr = '';
+      st.key = k; st.doc = d;
+      lsSet(LS_KEY, k); lsSet(LS_DOC, d);
+      render();
+      pull();
+    });
+
+    var ch = document.getElementById('rgChange');
+    if (ch) ch.addEventListener('click', function () {
+      st.formKey = st.key; st.formDoc = st.doc;
+      st.key = ''; st.doc = '';
+      lsSet(LS_KEY, ''); lsSet(LS_DOC, '');
+      render();
+    });
+
+    var sw = document.getElementById('rgSwitch');
+    if (sw) sw.addEventListener('click', function () {
+      var on = !!(st.data && st.data.enabled);
+      sw.disabled = true;
+      call('studentconfig', { on: on ? 'off' : 'on' }).then(function (j) {
+        if (st.data) st.data.enabled = !!j.enabled;
+        pull();
+      }, function (e) { sw.disabled = false; st.err = e.message || t('noNet'); render(); });
+    });
+
+    var course = document.getElementById('rgCourse');
+    if (course) course.addEventListener('input', function () { st.course = course.value; });
+    var type = document.getElementById('rgType');
+    if (type) type.addEventListener('change', function () { st.type = type.value; lsSet(LS_TYPE, st.type); });
+    [].forEach.call(document.querySelectorAll('[data-min]'), function (b) {
+      b.addEventListener('click', function () { st.minutes = Number(b.getAttribute('data-min')); render(); });
+    });
+    var hall = document.getElementById('rgHall');
+    if (hall) hall.addEventListener('click', function () { st.hall = !st.hall; render(); });
+    var openBtn = document.getElementById('rgOpen');
+    if (openBtn) openBtn.addEventListener('click', openWindow);
+    var refresh = document.getElementById('rgRefresh');
+    if (refresh) refresh.addEventListener('click', function () { pull(); });
+    [].forEach.call(document.querySelectorAll('[data-close]'), function (b) {
+      b.addEventListener('click', function () {
+        b.disabled = true;
+        call('closewindow', { window: b.getAttribute('data-close') }).then(function () { pull(); },
+          function (e) { b.disabled = false; st.err = e.message || t('noNet'); render(); });
+      });
+    });
+    [].forEach.call(document.querySelectorAll('[data-draw]'), function (b) {
+      b.addEventListener('click', function () {
+        b.disabled = true;
+        call('spotdraw', { data: JSON.stringify({ window: b.getAttribute('data-draw'), n: 10 }) }).then(function (j) {
+          if (!j.count) { st.spot = null; render(); return; }
+          st.spot = j; st.spotIdx = 0;
+          pull();
+        }, function (e) { b.disabled = false; st.err = e.message || t('noNet'); render(); });
+      });
+    });
+    var next = document.getElementById('rgNext');
+    if (next) next.addEventListener('click', function () {
+      if (st.spot && st.spotIdx + 1 < st.spot.students.length) { st.spotIdx++; render(); }
+      else { st.spot = null; render(); }
+    });
+    var prev = document.getElementById('rgPrev');
+    if (prev) prev.addEventListener('click', function () { if (st.spotIdx > 0) { st.spotIdx--; render(); } });
+
+    if (st.tick) { clearInterval(st.tick); st.tick = null; }
+    var leftEl = document.getElementById('rgLeft');
+    if (leftEl) {
+      var closes = leftEl.getAttribute('data-closes');
+      st.tick = setInterval(function () {
+        var el = document.getElementById('rgLeft');
+        if (!el) { clearInterval(st.tick); st.tick = null; return; }
+        el.textContent = left(closes);
+      }, 1000);
+    }
+    if (st.timer) { clearInterval(st.timer); st.timer = null; }
+    if (st.key && st.doc) st.timer = setInterval(function () { pull(true); }, 12000);
+  }
+
+  function openWindow() {
+    var course = String(st.course || '').trim();
+    if (!course) {
+      var el = document.getElementById('rgCourse');
+      if (el) el.focus();
+      return;
+    }
+    lsSet(LS_COURSE, course);
+    st.busy = 'open';
+    render();
+    var nowMs = Date.now();
+    var send = function (pos) {
+      var payload = {
+        course: course,
+        type: st.type,
+        day: '',
+        date: new Date().toISOString().slice(0, 10),
+        opensAt: new Date(nowMs).toISOString(),
+        closesAt: new Date(nowMs + st.minutes * 60000).toISOString(),
+        hall: st.hall ? 'yes' : 'no',
+        radius: 120
+      };
+      if (st.hall && pos) { payload.lat = pos.lat; payload.lng = pos.lng; }
+      call('openwindow', { data: JSON.stringify(payload) }).then(function () {
+        st.busy = '';
+        pull();
+      }, function (e) {
+        st.busy = '';
+        st.err = e.message || t('noNet');
+        render();
+      });
+    };
+    if (!st.hall || !navigator.geolocation) { send(null); return; }
+    var done = false;
+    var finish = function (p) { if (done) return; done = true; send(p); };
+    setTimeout(function () { finish(null); }, 8000);
+    navigator.geolocation.getCurrentPosition(function (p) {
+      finish({ lat: p.coords.latitude, lng: p.coords.longitude });
+    }, function () { finish(null); }, { enableHighAccuracy: true, timeout: 7000, maximumAge: 60000 });
+  }
+
+  function applyTheme() {
+    var pref = themePref();
+    var dark = pref === 'dark' || (pref === 'auto' && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+    document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
+  }
+
+  render();
+  if (st.key && st.doc) pull();
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('../sw.js', { scope: '../' }).catch(function () { });
+  }
+})();

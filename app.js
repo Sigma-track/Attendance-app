@@ -202,7 +202,7 @@
 
   /* The build this file is. Bump it with the cache name so a doctor can tell
      from the app itself whether the phone took the new version. */
-  var BUILD_VERSION = 'V84';
+  var BUILD_VERSION = 'V85';
   function appVersion() { return BUILD_VERSION; }
   function productMarkup(cls) {
     return PRODUCT.show && PRODUCT.logo ? themedLogo(PRODUCT, cls, PRODUCT.name || '') : '';
@@ -576,37 +576,7 @@
     scaleOf(kind).forEach(function (st) { if (pct + 1e-9 >= st.at) out = st; });
     return out;
   }
-  /* The scale written out from the constants themselves. Every note, tooltip and
-     printed footer that states the thresholds uses this, so no sentence can
-     disagree with the badge the student actually gets. */
-  var SCALE_NAMES = { lecture: ['Lectures and sections', 'المحاضرات والسكاشن'], lab: ['Lab', 'المعمل'], practical: ['Practical', 'العملي'] };
-  function scaleLine(kind, ar) {
-    var tone = ar ? { green: 'أخضر', orange: 'برتقالي', red: 'أحمر' }
-                  : { green: 'green', orange: 'orange', red: 'red' };
-    var parts = scaleOf(kind).map(function (st) {
-      return tone[st.tone] + (ar ? ' من ' : ' from ') + st.at + '%';
-    });
-    var name = (SCALE_NAMES[kind] || SCALE_NAMES.lecture)[ar ? 1 : 0];
-    var deny = ABS_DENY[kind];
-    return name + ': ' + parts.join(ar ? '، ' : ', ') +
-      (ar ? '؛ والحرمان فوق ' + deny + '%.' : '; the student is denied above ' + deny + '%.');
-  }
-  /* Where this student stands against the limit. Attendance has to be at least
-     75% (80% for lab and practical), so absence may not EXCEED the line: a
-     student sitting exactly on it is inside the rule and is not denied. */
-  function denyLine(kind, rate, ar) {
-    var deny = ABS_DENY[kind], pct = rate * 100, pass = 100 - deny;
-    if (pct > deny + 1e-9) {
-      return ar ? 'وده فوق حد ' + deny + '%، فالطالب محروم.'
-                : 'That is above the ' + deny + '% limit, so the student is denied.';
-    }
-    if (pct >= deny - 1e-9) {
-      return ar ? 'وده بالظبط حد ' + deny + '%، والحضور ' + pass + '%، فالطالب مش محروم.'
-                : 'That is exactly the ' + deny + '% limit, and attendance is ' + pass + '%, so the student is not denied.';
-    }
-    return '';
-  }
-  /* The short form of the same standing, for the printed table cell. */
+  /* The short form of the standing, for the printed table cell. */
   function standing(kind, rate, ar) {
     var deny = ABS_DENY[kind], pct = rate * 100, pass = 100 - deny;
     if (pct > deny + 1e-9) return ar ? 'فوق الحد: محروم' : 'above the limit: denied';
@@ -621,21 +591,8 @@
       ? 'كل نوع نشاط له حد من الجامعة: الطالب اللي غيابه يعدّي الحد بيتحرم، واللي على الحد بالظبط لسه جوّه القاعدة. التقرير ده بيقول الطالب وصل لأنّي مستوى، والأرقام في التطبيق.'
       : 'Each kind of session has its own limit set by the university: a student whose absence passes that limit is denied, and a student sitting exactly on the limit is still inside the rule. This report names the level a student has reached and leaves the figures to the app.';
   }
-  /* Both rules as one sentence; lab and practical are named together when they
-     hold the same numbers, so the note never says the same thing twice. */
-  function scalesSentence(ar) {
-    var shape = function (k) { return scaleOf(k).map(function (st) { return st.at + st.tone; }).join('|'); };
-    var out = [scaleLine('lecture', ar)];
-    if (shape('lab') !== shape('practical')) out.push(scaleLine('lab', ar), scaleLine('practical', ar));
-    else if (ar) out.push(scaleLine('lab', ar).replace('المعمل:', 'المعمل والعملي:'));
-    else out.push(scaleLine('lab', ar).replace('Lab:', 'Lab and practical:'));
-    return out.join(' ');
-  }
-  function warnName(n) {
-    return [ui('First warning', 'الإنذار الأول'), ui('Second warning', 'الإنذار الثاني'), ui('Third warning', 'الإنذار الثالث')][n - 1] || '';
-  }
   /* The printed report names the warning in words and nothing else: no
-     percentage and no threshold. The numbers stay in the app, in the badge. */
+     percentage and no threshold. */
   function docWarnName(n) {
     return [ui('First warning', 'إنذار أول'), ui('Second warning', 'إنذار ثاني'), ui('Warning', 'تحذير')][n - 1] || '';
   }
@@ -700,27 +657,6 @@
   }
   /* Lectures and sections are one scale; lab and practical each their own. */
   function absenceKinds() { return { lecture: ['lecture', 'section'], lab: ['lab'], practical: ['practical'] }; }
-  function absenceBadge(studentId) {
-    var map = absenceKinds(), out = [];
-    ['lecture', 'lab', 'practical'].forEach(function (kind) {
-      var a = absenceOfKinds(studentId, map[kind]);
-      if (!a.held) return;
-      var st = warningAt(a.rate, kind);
-      if (!st) return;
-      var pct = Math.round(a.rate * 1000) / 10;
-      var say = function (ar) {
-        return [warnName(st.n) + (ar ? ': غايب في ' : ': absent from ') + a.missed + (ar ? ' من ' : ' of ') + a.held +
-          ' ' + kindLabel(kind).toLowerCase() + (ar ? ' من ' + kindLabel(kind) : ' held') + ' (' + pct + '%).',
-          denyLine(kind, a.rate, ar), scaleLine(kind, ar)].filter(Boolean).join(' ');
-      };
-      var text = ui(say(false), say(true));
-      var tag = kind === 'lecture' ? '' : ui(kind === 'lab' ? 'Lab' : 'Practical', kind === 'lab' ? 'معمل' : 'عملي');
-      return out.push('<span class="absmark ' + st.tone + '" title="' + esc(text) + '" aria-label="' + esc(text) + '">' +
-        (tag ? '<i>' + esc(tag) + '</i>' : '') + pct + '%</span>');
-    });
-    return out.join('');
-  }
-
   function presentCount(rows, expected) {
     var roster = new Set(expected), checked = new Set();
     rows.forEach(function (a) {
@@ -1764,7 +1700,6 @@
       return '<li class="attendee">' +
         '<span class="avatar">' + esc(initials(a.field_2)) + '</span>' +
         '<div class="who"><h2>' + datum(a.field_2) + '</h2><p>ID ' + esc(a.field_1) + ' &middot; ' + esc(fmtHM(a.field_3)) + '</p></div>' +
-        absenceBadge(a.field_1) +
         '<span class="tick">' + ICON_TICK + '</span></li>';
     }).join('') || '<li style="list-style:none;color:var(--secondary-readable);font-size:max(13px, 32 * var(--k));padding:calc(10 * var(--k)) 0">No one checked in yet.</li>';
 
@@ -1781,7 +1716,6 @@
           return '<li class="attendee quiet">' +
             '<span class="avatar">' + esc(initials(st.Title)) + '</span>' +
             '<div class="who"><h2>' + datum(st.Title) + '</h2><p>ID ' + esc(st.field_1) + '</p></div>' +
-            absenceBadge(st.field_1) +
             '<span class="tick">' + ICON_DASH + '</span></li>';
         }).join('')
       : '';
@@ -3415,7 +3349,6 @@
       return '<li class="attendee studentrow">' +
         '<span class="avatar">' + esc(initials(st.Title)) + '</span>' +
         '<div class="who"><h2>' + datum(st.Title) + '</h2><p>ID ' + esc(id) + '</p></div>' +
-        absenceBadge(id) +
         '<select class="lvsel" data-stu="' + esc(id) + '" aria-label="' + esc(ui('Level', 'الفرقة')) + '">' + options(studentLevel(st)) + '</select>' +
         '</li>';
     }).join('') || '<li class="nonote">No student matches that.</li>';

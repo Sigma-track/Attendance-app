@@ -162,6 +162,18 @@ function doGet(e) {
     if (action === 'ping') {
       return json_({ ok: true, service: 'attendance', keyRequired: true, time: new Date().toISOString() });
     }
+    /* The student's own page calls these two with no App Key, because a key in
+       a public page is a public key. They answer with what a student needs and
+       nothing else: no roster, no other student's name. Their guards live in
+       studentCheckin_ and studentOpen_. */
+    if (action === 'student_open') {
+      return json_(studentOpen_());
+    }
+    if (action === 'student_checkin') {
+      var srec = {};
+      try { srec = p.data ? JSON.parse(p.data) : {}; } catch (eStu) { srec = {}; }
+      return json_(studentCheckin_(srec));
+    }
     /* Everything except ping needs the App Key, before any data is touched. */
     var bad = keyProblem_(p.key);
     if (bad) return json_(bad);
@@ -248,6 +260,43 @@ function doGet(e) {
       var payload = p.data ? JSON.parse(p.data) : { items: [] };
       return json_(writeCheckins_(payload.items || []));
     }
+    if (action === 'openwindow') {
+      /* A doctor opens a lecture for self registration; stage 2 puts this in
+         the Registration tab. */
+      var owp = {};
+      try { owp = p.data ? (JSON.parse(p.data) || {}) : {}; } catch (eOw) { owp = {}; }
+      if (!owp.course) {
+        owp = {
+          course: p.course, type: p.type, date: p.date, day: p.day, hall: truthy_(p.hall, false),
+          opensAt: p.opensAt, closesAt: p.closesAt, level: p.level, group: p.group,
+          lat: p.lat, lng: p.lng, radius: p.radius, max: p.max, spot: p.spot
+        };
+      }
+      return json_(openWindow_(p.id, owp));
+    }
+    if (action === 'closewindow') {
+      return json_(closeWindow_(p.id, p.window || p.sessionKey));
+    }
+    if (action === 'studentconfig') {
+      if (!adminFor_(p.id)) {
+        return json_({ ok: false, code: 'FORBIDDEN', error: 'Only an Admin can switch self registration' });
+      }
+      ensureSelfReg_();
+      if (p.on != null) {
+        var on = truthy_(p.on, false);
+        setSetting_('Student Self Registration', on ? 'ON' : 'OFF');
+        return json_({ ok: true, enabled: on });
+      }
+      return json_({ ok: true, enabled: !!studentCfg_().enabled });
+    }
+    if (action === 'regstate') {
+      return json_(regState_(p.id));
+    }
+    if (action === 'spotdraw') {
+      var spd = {};
+      try { spd = p.data ? (JSON.parse(p.data) || {}) : {}; } catch (eSpd) { spd = {}; }
+      return json_(spotDraw_(p.id, spd.window || p.window || p.sessionKey, spd.n || p.n));
+    }
     if (action === 'attendance') {
       /* Reports are for an Admin or a Supervisor, never a plain doctor. */
       if (!hasRole_(p.id, ['Admin', 'Supervisor'])) {
@@ -264,6 +313,14 @@ function doGet(e) {
 function doPost(e) {
   try {
     var body = parseBody_(e);
+    /* The student page's two calls carry no key; they are handled before the
+       key is looked at, and they guard themselves. */
+    if (String(body.action || '').toLowerCase() === 'student_open') {
+      return json_(studentOpen_());
+    }
+    if (String(body.action || '').toLowerCase() === 'student_checkin') {
+      return json_(studentCheckin_(body));
+    }
     var postedKey = body.key != null ? body.key : ((e && e.parameter && e.parameter.key) || '');
     var badKey = keyProblem_(postedKey);
     if (badKey) return json_(badKey);
@@ -296,6 +353,30 @@ function doPost(e) {
     }
     if (String(body.action || '').toLowerCase() === 'role') {
       return json_(setRole_(body.actorId || body.doctorId, body.doctorId, body.role, body.live));
+    }
+    if (String(body.action || '').toLowerCase() === 'openwindow') {
+      return json_(openWindow_(body.actorId || body.id, body));
+    }
+    if (String(body.action || '').toLowerCase() === 'regstate') {
+      return json_(regState_(body.actorId || body.id));
+    }
+    if (String(body.action || '').toLowerCase() === 'spotdraw') {
+      return json_(spotDraw_(body.actorId || body.id, body.window || body.sessionKey, body.n));
+    }
+    if (String(body.action || '').toLowerCase() === 'studentconfig') {
+      if (!adminFor_(body.actorId || body.id)) {
+        return json_({ ok: false, code: 'FORBIDDEN', error: 'Only an Admin can switch self registration' });
+      }
+      ensureSelfReg_();
+      if (body.on != null) {
+        var sOn = truthy_(body.on, false);
+        setSetting_('Student Self Registration', sOn ? 'ON' : 'OFF');
+        return json_({ ok: true, enabled: sOn });
+      }
+      return json_({ ok: true, enabled: !!studentCfg_().enabled });
+    }
+    if (String(body.action || '').toLowerCase() === 'closewindow') {
+      return json_(closeWindow_(body.actorId || body.id, body.window || body.sessionKey));
     }
     var items = body.items || (body.studentId ? [body] : []);
     return json_(writeCheckins_(items));
@@ -1188,6 +1269,525 @@ function keyOf_(date, lecture, studentId) {
   return [date, lecture, studentId].map(function (v) { return clean_(v).toLowerCase(); }).join('|');
 }
 
+
+/* ======================================================================== */
+/* Student self registration (stage 1: the student page and its two actions) */
+/*                                                                          */
+/* The student opens the page on his own phone and taps «أنا هنا» while the  */
+/* doctor's lecture is open for registration. No code is typed or scanned.   */
+/*                                                                          */
+/* These two actions are the only ones that answer without the App Key, and  */
+/* they answer with nothing but what the student needs: no roster, no other  */
+/* student's name, no key. A key inside a public page would be a public key, */
+/* so the guards live here instead:                                        */
+/*   - the switch must be ON (Settings row Student Self Registration);       */
+/*   - the tap is judged by the window it names, by its own tap time;        */
+/*   - the student's ID must be in the Students tab;                        */
+/*   - one phone registers one student in a window; a second student on the  */
+/*     same phone is refused and the attempt is written to the audit trail;  */
+/*   - a window has a cap, and every refusal is written, not dropped.        */
+/*                                                                          */
+/* Registrations land in their own tab, SelfReg, and NOT in the Attendance   */
+/* tab: the six Attendance columns this needs are waiting for Ali's yes.     */
+/* The Attendance tab is untouched by this section.                         */
+/* ======================================================================== */
+
+var SELFREG_SHEET = 'SelfReg';
+var SELFREG_HEADERS = ['Tap time', 'Received', 'Lecture', 'Date', 'Course', 'Type', 'Doctor ID',
+  'Student ID', 'Name', 'Device', 'Status', 'Late', 'Distance m', 'Accuracy m',
+  'Lat', 'Lng', 'Spot', 'Note', 'Key'];
+
+function selfRegSheet_() {
+  return sheet_(SELFREG_SHEET, SELFREG_HEADERS);
+}
+
+/* The switch and the open windows live in Settings, so nothing new has to be
+   created in the book before Ali approves the Registration tab. */
+function studentCfg_() {
+  var out = { enabled: false, windows: [] };
+  var sh = settingsSheet_();
+  var last = sh.getLastRow();
+  if (last < 2) return out;
+  var values = sh.getRange(1, 1, last, Math.max(sh.getLastColumn(), 2)).getValues();
+  for (var r = 1; r < values.length; r++) {
+    var k = settingKey_(values[r][0]);
+    if (k === 'studentselfregistration') out.enabled = truthy_(values[r][1], false);
+    if (k === 'studentwindows') {
+      try { out.windows = JSON.parse(String(values[r][1] == null ? '[]' : values[r][1])) || []; } catch (e) { out.windows = []; }
+    }
+  }
+  if (!out.windows.length) out.windows = [];
+  return out;
+}
+
+function setSetting_(name, value) {
+  var sh = settingsSheet_();
+  var last = sh.getLastRow();
+  var wanted = settingKey_(name);
+  if (last >= 2) {
+    var keys = sh.getRange(2, 1, last - 1, 1).getValues();
+    for (var i = 0; i < keys.length; i++) {
+      if (settingKey_(keys[i][0]) === wanted) {
+        sh.getRange(i + 2, 2).setValue(value);
+        SpreadsheetApp.flush();
+        return;
+      }
+    }
+  }
+  sh.appendRow([name, value]);
+  SpreadsheetApp.flush();
+}
+
+function saveStudentWindows_(windows) {
+  setSetting_('Student Windows', JSON.stringify(windows || []));
+}
+
+/* ---------------------------------------------------------------- windows */
+
+function msOf_(v) {
+  if (v == null || v === '') return 0;
+  if (v instanceof Date) return v.getTime();
+  var n = Date.parse(String(v));
+  return isNaN(n) ? 0 : n;
+}
+
+function studentWindow_(key) {
+  var wanted = clean_(key);
+  var list = studentCfg_().windows;
+  for (var i = 0; i < list.length; i++) {
+    if (clean_(list[i].key) === wanted) return list[i];
+  }
+  return null;
+}
+
+function publicWindow_(w, nowMs) {
+  return {
+    key: clean_(w.key),
+    course: clean_(w.course),
+    type: clean_(w.type),
+    day: clean_(w.day),
+    date: clean_(w.date),
+    opensAt: w.opensAt,
+    closesAt: w.closesAt,
+    hall: !!w.hall,
+    open: msOf_(w.opensAt) <= nowMs && msOf_(w.closesAt) > nowMs
+  };
+}
+
+/* The student's page asks this on open, on return to the page, and every
+   minute. It answers with the windows that are open now or open within the
+   next hour and a half, and with the server's own clock so the page can tell
+   the student when his phone is off. */
+function studentOpen_() {
+  var cfg = studentCfg_();
+  var now = new Date();
+  var nowMs = now.getTime();
+  var out = [];
+  if (cfg.enabled) {
+    cfg.windows.forEach(function (w) {
+      var opens = msOf_(w.opensAt), closes = msOf_(w.closesAt);
+      if (!opens || !closes) return;
+      if (closes < nowMs - 10 * 60000) return;
+      if (opens > nowMs + 90 * 60000) return;
+      out.push(publicWindow_(w, nowMs));
+    });
+  }
+  out.sort(function (a, b) { return msOf_(a.opensAt) - msOf_(b.opensAt); });
+  return { ok: true, now: now.toISOString(), enabled: cfg.enabled, windows: out };
+}
+
+/* A doctor opens a lecture for self registration from the app. The window is
+   what the student's page reads and what his tap is judged against. */
+function openWindow_(actorId, spec) {
+  ensureSelfReg_();
+  var d = doctorById_(actorId);
+  if (!d) return { ok: false, code: 'FORBIDDEN', error: 'Only a doctor can open registration' };
+  if (d.status === 'Frozen') return { ok: false, code: 'FROZEN', error: 'Your account is frozen, ask the admin' };
+  var s = spec || {};
+  var course = clean_(s.course), type = clean_(s.type);
+  if (!course) return { ok: false, code: 'BAD_REQUEST', error: 'Course is required' };
+  var date = dayStr_(s.date);
+  if (!date) return { ok: false, code: 'BAD_REQUEST', error: 'Date is required' };
+  var opens = s.opensAt ? new Date(s.opensAt) : new Date();
+  var closes = s.closesAt ? new Date(s.closesAt) : new Date(opens.getTime() + 20 * 60000);
+  if (isNaN(opens.getTime()) || isNaN(closes.getTime())) {
+    return { ok: false, code: 'BAD_REQUEST', error: 'The window times are not readable' };
+  }
+  if (closes.getTime() <= opens.getTime()) {
+    return { ok: false, code: 'BAD_REQUEST', error: 'The window closes before it opens' };
+  }
+  var key = date + '|' + course + '|' + type + '|' + opens.getTime();
+  var win = {
+    key: key,
+    course: course,
+    type: type,
+    day: clean_(s.day),
+    date: date,
+    opensAt: opens.toISOString(),
+    closesAt: closes.toISOString(),
+    hall: !!s.hall,
+    level: clean_(s.level),
+    group: clean_(s.group),
+    doctorId: d.id,
+    doctor: d.name,
+    lat: (s.lat == null || s.lat === '' ? null : Number(s.lat)),
+    lng: (s.lng == null || s.lng === '' ? null : Number(s.lng)),
+    radius: (s.radius == null || s.radius === '' ? 120 : Number(s.radius)),
+    max: (s.max == null || s.max === '' ? 500 : Number(s.max)),
+    spot: (s.spot == null || s.spot === '' ? 0 : Number(s.spot))
+  };
+  var cfg = studentCfg_();
+  var kept = cfg.windows.filter(function (w) { return clean_(w.key) !== key; });
+  /* Windows long past are dropped here rather than growing the row forever. */
+  var nowMs = Date.now();
+  kept = kept.filter(function (w) { return msOf_(w.closesAt) > nowMs - 7 * 24 * 3600 * 1000; });
+  kept.push(win);
+  saveStudentWindows_(kept);
+  return { ok: true, window: publicWindow_(win, nowMs) };
+}
+
+function closeWindow_(actorId, key) {
+  ensureSelfReg_();
+  var d = doctorById_(actorId);
+  if (!d) return { ok: false, code: 'FORBIDDEN', error: 'Only a doctor can close registration' };
+  var cfg = studentCfg_();
+  var found = null;
+  var nowIso = new Date().toISOString();
+  cfg.windows.forEach(function (w) {
+    if (clean_(w.key) === clean_(key)) {
+      found = w;
+      if (msOf_(w.closesAt) > Date.now()) w.closesAt = nowIso;
+    }
+  });
+  if (!found) return { ok: false, code: 'NOT_FOUND', error: 'No such window' };
+  saveStudentWindows_(cfg.windows);
+  return { ok: true, window: publicWindow_(found, Date.now()) };
+}
+
+/* ------------------------------------------------------------ the check-in */
+
+function haversine_(lat1, lng1, lat2, lng2) {
+  var R = 6371000;
+  var rad = Math.PI / 180;
+  var dLat = (lat2 - lat1) * rad, dLng = (lng2 - lng1) * rad;
+  var a = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+    Math.cos(lat1 * rad) * Math.cos(lat2 * rad) * Math.sin(dLng / 2) * Math.sin(dLng / 2);
+  return 2 * R * Math.asin(Math.min(1, Math.sqrt(a)));
+}
+
+function selfRegRows_(windowKey) {
+  var sh = selfRegSheet_();
+  var last = sh.getLastRow();
+  if (last < 2) return [];
+  var width = Math.max(sh.getLastColumn(), SELFREG_HEADERS.length);
+  var values = sh.getRange(1, 1, last, width).getValues();
+  var header = values[0].map(function (h) { return clean_(h).toLowerCase(); });
+  var col = function (name) { return header.indexOf(String(name).toLowerCase()); };
+  var cKey = col('Key'), cDev = col('Device'), cSid = col('Student ID'), cStatus = col('Status'),
+    cLate = col('Late'), cDist = col('Distance m'), cTap = col('Tap time'), cName = col('Name');
+  var rows = [];
+  for (var r = 1; r < values.length; r++) {
+    var row = values[r];
+    /* The Key column is the window key and the student, joined by '#', which a
+       window key never contains: that is how a row is found again. */
+    var composite = clean_(row[cKey]);
+    if (!composite || composite.indexOf(clean_(windowKey) + '#') !== 0) continue;
+    var cNote = header.indexOf('note');
+    rows.push({
+      tap: row[cTap], device: clean_(row[cDev]), studentId: clean_(row[cSid]),
+      name: clean_(row[cName]), status: clean_(row[cStatus]).toLowerCase(),
+      late: truthy_(row[cLate], false),
+      distance: (row[cDist] === '' || row[cDist] == null ? null : Number(row[cDist])),
+      at: (row[cTap] instanceof Date ? row[cTap].toISOString() : String(row[cTap] == null ? '' : row[cTap])),
+      note: (cNote >= 0 ? clean_(row[cNote]) : '')
+    });
+  }
+  return rows;
+}
+
+function writeSelfReg_(rec, windowKey) {
+  var sh = selfRegSheet_();
+  var idx = ensureColumns_(sh, SELFREG_HEADERS);
+  var width = Math.max(sh.getLastColumn(), SELFREG_HEADERS.length);
+  var row = [];
+  for (var c = 0; c < width; c++) row.push('');
+  row[idx['Tap time']] = rec.tap;
+  row[idx['Received']] = rec.received;
+  row[idx['Lecture']] = rec.lecture;
+  row[idx['Date']] = rec.date;
+  row[idx['Course']] = rec.course;
+  row[idx['Type']] = rec.type;
+  row[idx['Doctor ID']] = rec.doctorId;
+  row[idx['Student ID']] = rec.studentId;
+  row[idx['Name']] = rec.name;
+  row[idx['Device']] = rec.device;
+  row[idx['Status']] = rec.status;
+  row[idx['Late']] = rec.late ? 'yes' : '';
+  row[idx['Distance m']] = (rec.distance == null ? '' : Math.round(rec.distance));
+  row[idx['Accuracy m']] = (rec.accuracy == null ? '' : rec.accuracy);
+  row[idx['Lat']] = (rec.lat == null ? '' : rec.lat);
+  row[idx['Lng']] = (rec.lng == null ? '' : rec.lng);
+  row[idx['Spot']] = rec.spot ? 'spot' : '';
+  row[idx['Note']] = rec.note || '';
+  row[idx['Key']] = windowKey + '#' + rec.studentId;
+  sh.getRange(sh.getLastRow() + 1, 1, 1, width).setValues([row]);
+  SpreadsheetApp.flush();
+}
+
+/* The tap itself. Everything here is judged against the window's own times and
+   the phone's own tap time, so a tap taken in a hall with no signal is counted
+   when it was taken, not when it finally arrived. */
+function studentCheckin_(rec) {
+  var cfg = studentCfg_();
+  /* A switch that is ON means the structure is there; make sure of it before a
+     tap needs the tab. */
+  if (cfg.enabled) ensureSelfReg_();
+  if (!cfg.enabled) {
+    return { ok: false, code: 'DISABLED', error: 'Self registration is not available right now' };
+  }
+  var body = rec || {};
+  var studentId = clean_(body.studentId);
+  var device = clean_(body.deviceId);
+  var windowKey = clean_(body.sessionKey);
+  if (!studentId || !device || !windowKey) {
+    return { ok: false, code: 'BAD_REQUEST', error: 'Missing student, device or session' };
+  }
+  var w = studentWindow_(windowKey);
+  if (!w) return { ok: false, code: 'CLOSED', error: 'This lecture is not open for registration' };
+
+  var now = new Date();
+  var nowMs = now.getTime();
+  var tap = body.tapAt ? new Date(body.tapAt) : now;
+  if (isNaN(tap.getTime())) tap = now;
+  var note = [];
+  /* A phone whose clock runs ahead cannot hand us a tap time in the future:
+     the row keeps the server's time and the reason is written beside it. */
+  if (tap.getTime() > nowMs + 120000) {
+    note.push('clock +' + Math.round((tap.getTime() - nowMs) / 60000) + 'm, kept server time');
+    tap = now;
+  }
+  var reportedSkew = Number(body.skewMs || 0);
+  if (Math.abs(reportedSkew) > 120000) {
+    note.push('clock skew ' + Math.round(reportedSkew / 60000) + 'm');
+  }
+
+  var opens = msOf_(w.opensAt), closes = msOf_(w.closesAt);
+  var tapMs = tap.getTime();
+  if (tapMs < opens - 120000) {
+    return { ok: false, code: 'OUT_OF_WINDOW', error: 'Registration was not open yet when this tap was taken' };
+  }
+  /* A tap kept on the phone through a long dead spot still lands, but not a
+     week later: past this the window is history. */
+  if (tapMs > closes + 12 * 3600 * 1000) {
+    return { ok: false, code: 'OUT_OF_WINDOW', error: 'This tap is older than the registration window' };
+  }
+  var late = tapMs > closes;
+
+  var roster = readStudents_();
+  var found = null;
+  for (var i = 0; i < roster.length; i++) {
+    if (clean_(roster[i].id).toLowerCase() === studentId.toLowerCase()) { found = roster[i]; break; }
+  }
+  if (!found) {
+    return { ok: false, code: 'UNKNOWN_STUDENT', error: 'This ID is not on the students list' };
+  }
+
+  var lat = (body.lat == null || body.lat === '' ? null : Number(body.lat));
+  var lng = (body.lng == null || body.lng === '' ? null : Number(body.lng));
+  var accuracy = (body.accuracy == null || body.accuracy === '' ? null : Math.round(Number(body.accuracy)));
+  var distance = null;
+  if (w.lat != null && w.lng != null && lat != null && lng != null) {
+    distance = haversine_(Number(w.lat), Number(w.lng), lat, lng);
+  }
+  /* The place decides "confirmed" only when the lecture has a place to check
+     against. Without one, a tap inside the window is confirmed by the window;
+     with a place but no location from the phone, it is registered and marked
+     unconfirmed, never refused. */
+  var status;
+  if (w.lat != null && w.lng != null) {
+    var radius = (w.radius == null ? 120 : Number(w.radius));
+    status = (distance != null && distance <= radius) ? 'confirmed' : 'unconfirmed';
+  } else {
+    status = 'confirmed';
+  }
+
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    var rows = selfRegRows_(windowKey);
+    var counted = rows.filter(function (r) { return r.status === 'confirmed' || r.status === 'unconfirmed'; });
+
+    /* Already registered: the same student, from this phone or another one.
+       The answer is the success he expects, so a retried send never looks
+       like a refusal. */
+    for (var a = 0; a < counted.length; a++) {
+      if (counted[a].studentId.toLowerCase() === studentId.toLowerCase()) {
+        return {
+          ok: true, duplicate: true, status: counted[a].status, late: counted[a].late,
+          distance: counted[a].distance, sentAt: now.toISOString()
+        };
+      }
+    }
+    /* One phone, one student, per window. A second student on the same phone
+       is refused, and the attempt is written so the admin sees it. */
+    for (var b = 0; b < counted.length; b++) {
+      if (counted[b].device && counted[b].device === device) {
+        var attempt = {
+          tap: tap, received: now, lecture: clean_(w.course), date: clean_(w.date),
+          course: clean_(w.course), type: clean_(w.type), doctorId: clean_(w.doctorId),
+          studentId: studentId, name: found.name || clean_(body.name), device: device,
+          status: 'refused', late: late, distance: distance, accuracy: accuracy,
+          lat: lat, lng: lng, spot: false,
+          note: 'refused: device already used by ' + counted[b].studentId
+        };
+        writeSelfReg_(attempt, windowKey);
+        return { ok: false, code: 'DEVICE_USED', error: 'This phone already registered another student' };
+      }
+    }
+    var cap = (w.max == null ? 500 : Number(w.max));
+    if (counted.length >= cap) {
+      return { ok: false, code: 'FULL', error: 'This lecture reached its registration limit' };
+    }
+
+    var spotPct = (w.spot == null ? 0 : Number(w.spot));
+    var spot = spotPct > 0 && (Math.random() * 100) < spotPct;
+    if (late) note.push('tap after close, counted by tap time');
+    if (status === 'unconfirmed') {
+      note.push(distance == null ? 'no location from the phone' : 'distance ' + Math.round(distance) + 'm');
+    }
+    if (spot) note.push('spot check');
+
+    writeSelfReg_({
+      tap: tap, received: now, lecture: clean_(w.course), date: clean_(w.date),
+      course: clean_(w.course), type: clean_(w.type), doctorId: clean_(w.doctorId),
+      studentId: found.id || studentId, name: found.name || clean_(body.name), device: device,
+      status: status, late: late, distance: distance, accuracy: accuracy,
+      lat: lat, lng: lng, spot: spot, note: note.join('; ')
+    }, windowKey);
+
+    return {
+      ok: true, duplicate: false, status: status, late: late,
+      distance: (distance == null ? null : Math.round(distance)),
+      spot: spot, sentAt: now.toISOString()
+    };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+
+/* ======================================================================== */
+/* The doctor's registration screen: the server half                        */
+/*                                                                          */
+/* Nothing here is created by hand. The first authorised call after a deploy */
+/* makes the SelfReg tab and the two Settings rows if they are missing, and   */
+/* every later call finds them there. The switch starts OFF.                */
+/* ======================================================================== */
+
+function ensureSelfReg_() {
+  selfRegSheet_();
+  var sh = settingsSheet_();
+  var last = sh.getLastRow();
+  var hasSwitch = false, hasWindows = false;
+  if (last >= 2) {
+    var keys = sh.getRange(1, 1, last, 1).getValues();
+    for (var i = 1; i < keys.length; i++) {
+      var k = settingKey_(keys[i][0]);
+      if (k === 'studentselfregistration') hasSwitch = true;
+      if (k === 'studentwindows') hasWindows = true;
+    }
+  }
+  if (!hasSwitch) setSetting_('Student Self Registration', 'OFF');
+  if (!hasWindows) setSetting_('Student Windows', '[]');
+  return true;
+}
+
+/* Everything the registration screen draws, in one answer: the switch, the
+   windows this doctor may see, the names that arrived, the counts, and the
+   spot check he already drew. A doctor sees his own windows; an Admin sees
+   every window still worth looking at. */
+function regState_(actorId) {
+  ensureSelfReg_();
+  var d = doctorById_(actorId);
+  if (!d) return { ok: false, code: 'FORBIDDEN', error: 'Only a doctor can open registration' };
+  var cfg = studentCfg_();
+  var now = Date.now();
+  var mine = [];
+  cfg.windows.forEach(function (w) {
+    var owner = clean_(w.doctorId).toLowerCase();
+    if (d.role !== 'Admin' && owner !== d.id.toLowerCase()) return;
+    if (msOf_(w.closesAt) < now - 24 * 3600 * 1000) return;
+    mine.push(w);
+  });
+  mine.sort(function (a, b) { return msOf_(b.opensAt) - msOf_(a.opensAt); });
+
+  var windows = mine.map(function (w) {
+    var rows = selfRegRows_(w.key);
+    var counts = { confirmed: 0, unconfirmed: 0, refused: 0, total: 0 };
+    var drawn = (w.spotDraw || []).map(function (x) { return clean_(x).toLowerCase(); });
+    rows.forEach(function (r) {
+      if (r.status === 'confirmed') counts.confirmed++;
+      else if (r.status === 'unconfirmed') counts.unconfirmed++;
+      else if (r.status === 'refused') counts.refused++;
+      if (r.status !== 'refused') counts.total++;
+    });
+    var names = rows.map(function (r) {
+      return {
+        id: r.studentId, name: r.name, status: r.status, late: r.late,
+        distance: r.distance, at: r.at, note: r.note,
+        drawn: drawn.indexOf(clean_(r.studentId).toLowerCase()) >= 0
+      };
+    });
+    /* Who registered first is the order the doctor expects to read. */
+    names.sort(function (a, b) { return msOf_(a.at) - msOf_(b.at); });
+    var spots = [];
+    (w.spotDraw || []).forEach(function (id) {
+      names.forEach(function (n) {
+        if (clean_(n.id).toLowerCase() === clean_(id).toLowerCase()) spots.push({ id: n.id, name: n.name, status: n.status });
+      });
+    });
+    var pub = publicWindow_(w, now);
+    pub.max = (w.max == null ? 500 : Number(w.max));
+    pub.radius = (w.radius == null ? 120 : Number(w.radius));
+    pub.doctor = clean_(w.doctor);
+    pub.doctorId = clean_(w.doctorId);
+    return { window: pub, counts: counts, rows: names, spots: spots };
+  });
+
+  return { ok: true, enabled: !!cfg.enabled, isAdmin: d.role === 'Admin', now: new Date().toISOString(), windows: windows };
+}
+
+/* Ten names drawn at random from the students who registered, kept on the
+   window so the same ten come back when the screen is reopened. Drawing again
+   is a new draw, which is what the doctor asks for when he presses the button. */
+function spotDraw_(actorId, windowKey, n) {
+  ensureSelfReg_();
+  var d = doctorById_(actorId);
+  if (!d) return { ok: false, code: 'FORBIDDEN', error: 'Only a doctor can draw a spot check' };
+  var cfg = studentCfg_();
+  var w = null;
+  cfg.windows.forEach(function (x) { if (clean_(x.key) === clean_(windowKey)) w = x; });
+  if (!w) return { ok: false, code: 'NOT_FOUND', error: 'No such window' };
+  if (d.role !== 'Admin' && clean_(w.doctorId).toLowerCase() !== d.id.toLowerCase()) {
+    return { ok: false, code: 'FORBIDDEN', error: 'This window belongs to another doctor' };
+  }
+  var rows = selfRegRows_(windowKey).filter(function (r) {
+    return r.status === 'confirmed' || r.status === 'unconfirmed';
+  });
+  var want = Math.min(Math.max(Number(n) || 10, 1), 30, rows.length);
+  var pool = rows.slice();
+  for (var i = pool.length - 1; i > 0; i--) {
+    var j = Math.floor(Math.random() * (i + 1));
+    var tmp = pool[i]; pool[i] = pool[j]; pool[j] = tmp;
+  }
+  var picked = pool.slice(0, want).map(function (r) {
+    return { id: r.studentId, name: r.name, status: r.status };
+  });
+  w.spotDraw = picked.map(function (p) { return p.id; });
+  saveStudentWindows_(cfg.windows);
+  return { ok: true, count: picked.length, students: picked, drawnAt: new Date().toISOString() };
+}
+
 /* ----------------------------------------------------------------- helpers */
 
 function parseBody_(e) {
@@ -1232,6 +1832,10 @@ function setup() {
     settingsSheet_().appendRow(['Require Doctor ID', cfg.requireDoctorId ? 'ON' : 'OFF']);
   }
   ensureColumns_(attendanceSheet_(), ATTENDANCE_HEADERS);
+  /* The self-registration tab and its two Settings rows. The server also does
+     this on its own on the first authorised call, so running this is a
+     convenience, never a requirement. The switch starts OFF. */
+  ensureSelfReg_();
   appKey_();
   SpreadsheetApp.getActiveSpreadsheet().toast('Sheets are ready. The App Key is in the Settings tab, row AppKey.');
 }
