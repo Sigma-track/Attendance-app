@@ -200,6 +200,10 @@
       '</span></header>';
   }
 
+  /* The build this file is. Bump it with the cache name so a doctor can tell
+     from the app itself whether the phone took the new version. */
+  var BUILD_VERSION = 'V83';
+  function appVersion() { return BUILD_VERSION; }
   function productMarkup(cls) {
     return PRODUCT.show && PRODUCT.logo ? themedLogo(PRODUCT, cls, PRODUCT.name || '') : '';
   }
@@ -229,6 +233,14 @@
       (m[3] ? '<span class="lc-l">' + esc(m[3]) + '</span>' : '');
   }
   function ui(en, ar) { return I18N.lang() === 'ar' ? ar : en; }
+  /* Arabic counts: 1 محاضرة, 2 محاضرتين, 3-10 محاضرات, 11+ محاضرة. */
+  function nLectures(n) {
+    if (I18N.lang() !== 'ar') return n + (n === 1 ? ' lecture' : ' lectures');
+    if (n === 1) return 'محاضرة واحدة';
+    if (n === 2) return 'محاضرتين';
+    if (n >= 3 && n <= 10) return n + ' محاضرات';
+    return n + ' محاضرة';
+  }
   function datum(v) { return '<bdi data-noi18n>' + esc(v) + '</bdi>'; }
   function clockLabel(hm) { return '<bdi class="clock-label" dir="ltr">' + esc(fmtHM(hm)) + '</bdi>'; }
   function pad(n) { return (n < 10 ? '0' : '') + n; }
@@ -438,6 +450,8 @@
       reason: String(reason || '').trim()
     };
     lsSet(LS_CANCEL, m);
+    auditAdd({ action: 'cancel', session: s.Id, sessionLabel: s.field_1,
+      before: ui('held', 'اتقدّمت'), after: ui('cancelled', 'ملغاة') + (reason ? ' \u00b7 ' + String(reason).trim() : '') });
   }
   /* Undo is exact: a cancellation never deletes a check-in, it takes the whole
      lecture out of the sums. Restoring the lecture restores its absences with
@@ -446,6 +460,8 @@
     var m = cancelledMap();
     delete m[String(s.Id)];
     lsSet(LS_CANCEL, m);
+    auditAdd({ action: 'restore', session: s.Id, sessionLabel: s.field_1,
+      before: ui('cancelled', 'ملغاة'), after: ui('held', 'اتقدّمت') });
   }
   /* Only the doctor the lecture belongs to, and an Admin. The owner is the
      DoctorId the lecture was written with; a lecture from before that column
@@ -487,12 +503,19 @@
      count, so nothing breaks when a level has not been filled in yet. */
   function studentLevel(st) { return String((st && st.level) || '').trim(); }
   function levelLabel(v) { return v ? v : ui('Unassigned', 'غير محدّد'); }
+  /* Every level this class knows about: the ones students carry, the ones the
+     rosters are set to, and any the sheet names outright. The filter offers all
+     of them, so a level with no student yet is still there to filter by. */
   function levelList() {
     var seen = {}, out = [];
-    (db.students || []).forEach(function (st) {
-      var v = studentLevel(st);
+    function add(v) {
+      v = String(v == null ? '' : v).trim();
       if (v && !seen[v]) { seen[v] = 1; out.push(v); }
-    });
+    }
+    (db.students || []).forEach(function (st) { add(studentLevel(st)); });
+    (db.rosters || []).forEach(function (r) { add(r.year); add(r.level); });
+    (db.levels || []).forEach(add);
+    if (db.meta && Array.isArray(db.meta.levels)) db.meta.levels.forEach(add);
     return out.sort(function (a, b) {
       var na = parseFloat(a), nb = parseFloat(b);
       if (!isNaN(na) && !isNaN(nb) && na !== nb) return na - nb;
@@ -527,18 +550,175 @@
     });
     return { held: held, missed: missed, rate: held ? missed / held : 0 };
   }
-  /* Orange from 10%, red from 15%. The badge carries the numbers it came from,
-     so the colour never has to be guessed at. */
-  var ABS_AMBER = 0.10, ABS_RED = 0.15;
+  /* ---------------- absence by activity type ----------------
+     The university sets a different limit for each kind of session, and the
+     warning is raised when the student REACHES the percentage, not when they
+     pass it. Lectures and sections share one equation because they share one
+     75% rule; lab and practical each have their own 80% rule. */
+  var ABS_SCALES = {
+    lecture: [{ at: 10, tone: 'green', n: 1 }, { at: 15, tone: 'orange', n: 2 }, { at: 25, tone: 'red', n: 3 }],
+    lab: [{ at: 10, tone: 'green', n: 1 }, { at: 15, tone: 'orange', n: 2 }, { at: 20, tone: 'red', n: 3 }],
+    practical: [{ at: 10, tone: 'green', n: 1 }, { at: 15, tone: 'orange', n: 2 }, { at: 20, tone: 'red', n: 3 }]
+  };
+  /* The line where the university denies the student, which is the last step of
+     each scale and is printed on the report even where a scale has no colour of
+     its own for it. */
+  var ABS_DENY = { lecture: 25, lab: 20, practical: 20 };
+  function scaleOf(kind) { return ABS_SCALES[kind] || ABS_SCALES.lecture; }
+  function kindLabel(kind) {
+    if (kind === 'lecture') return ui('Lectures and sections', 'المحاضرات والسكاشن');
+    if (kind === 'lab') return ui('Lab', 'المعمل');
+    if (kind === 'practical') return ui('Practical', 'العملي');
+    return kind;
+  }
+  function warningAt(rate, kind) {
+    var pct = rate * 100, out = null;
+    scaleOf(kind).forEach(function (st) { if (pct + 1e-9 >= st.at) out = st; });
+    return out;
+  }
+  /* The scale written out from the constants themselves. Every note, tooltip and
+     printed footer that states the thresholds uses this, so no sentence can
+     disagree with the badge the student actually gets. */
+  var SCALE_NAMES = { lecture: ['Lectures and sections', 'المحاضرات والسكاشن'], lab: ['Lab', 'المعمل'], practical: ['Practical', 'العملي'] };
+  function scaleLine(kind, ar) {
+    var tone = ar ? { green: 'أخضر', orange: 'برتقالي', red: 'أحمر' }
+                  : { green: 'green', orange: 'orange', red: 'red' };
+    var parts = scaleOf(kind).map(function (st) {
+      return tone[st.tone] + (ar ? ' من ' : ' from ') + st.at + '%';
+    });
+    var name = (SCALE_NAMES[kind] || SCALE_NAMES.lecture)[ar ? 1 : 0];
+    var deny = ABS_DENY[kind];
+    return name + ': ' + parts.join(ar ? '، ' : ', ') +
+      (ar ? '؛ والحرمان فوق ' + deny + '%.' : '; the student is denied above ' + deny + '%.');
+  }
+  /* Where this student stands against the limit. Attendance has to be at least
+     75% (80% for lab and practical), so absence may not EXCEED the line: a
+     student sitting exactly on it is inside the rule and is not denied. */
+  function denyLine(kind, rate, ar) {
+    var deny = ABS_DENY[kind], pct = rate * 100, pass = 100 - deny;
+    if (pct > deny + 1e-9) {
+      return ar ? 'وده فوق حد ' + deny + '%، فالطالب محروم.'
+                : 'That is above the ' + deny + '% limit, so the student is denied.';
+    }
+    if (pct >= deny - 1e-9) {
+      return ar ? 'وده بالظبط حد ' + deny + '%، والحضور ' + pass + '%، فالطالب مش محروم.'
+                : 'That is exactly the ' + deny + '% limit, and attendance is ' + pass + '%, so the student is not denied.';
+    }
+    return '';
+  }
+  /* The short form of the same standing, for the printed table cell. */
+  function standing(kind, rate, ar) {
+    var deny = ABS_DENY[kind], pct = rate * 100, pass = 100 - deny;
+    if (pct > deny + 1e-9) return ar ? 'فوق الحد: محروم' : 'above the limit: denied';
+    if (pct >= deny - 1e-9) return ar ? 'على الحد: جوّه القاعدة ومش محروم' : 'at the limit: inside the rule, not denied';
+    return '';
+  }
+  /* The rule in words only, for the printed report: the report names the level a
+     student has reached and leaves every figure to the app, so no threshold
+     percentage is printed anywhere on the page. */
+  function rulesSentence(ar) {
+    return ar
+      ? 'كل نوع نشاط له حد من الجامعة: الطالب اللي غيابه يعدّي الحد بيتحرم، واللي على الحد بالظبط لسه جوّه القاعدة. التقرير ده بيقول الطالب وصل لأنّي مستوى، والأرقام في التطبيق.'
+      : 'Each kind of session has its own limit set by the university: a student whose absence passes that limit is denied, and a student sitting exactly on the limit is still inside the rule. This report names the level a student has reached and leaves the figures to the app.';
+  }
+  /* Both rules as one sentence; lab and practical are named together when they
+     hold the same numbers, so the note never says the same thing twice. */
+  function scalesSentence(ar) {
+    var shape = function (k) { return scaleOf(k).map(function (st) { return st.at + st.tone; }).join('|'); };
+    var out = [scaleLine('lecture', ar)];
+    if (shape('lab') !== shape('practical')) out.push(scaleLine('lab', ar), scaleLine('practical', ar));
+    else if (ar) out.push(scaleLine('lab', ar).replace('المعمل:', 'المعمل والعملي:'));
+    else out.push(scaleLine('lab', ar).replace('Lab:', 'Lab and practical:'));
+    return out.join(' ');
+  }
+  function warnName(n) {
+    return [ui('First warning', 'الإنذار الأول'), ui('Second warning', 'الإنذار الثاني'), ui('Third warning', 'الإنذار الثالث')][n - 1] || '';
+  }
+  /* The printed report names the warning in words and nothing else: no
+     percentage and no threshold. The numbers stay in the app, in the badge. */
+  function docWarnName(n) {
+    return [ui('First warning', 'إنذار أول'), ui('Second warning', 'إنذار ثاني'), ui('Warning', 'تحذير')][n - 1] || '';
+  }
+  /* What kind of session this is. New lectures record it; a lecture from before
+     that is read from the label the start dialog wrote ("Lab 2", "العملي الرابع"). */
+  function activityKind(s) {
+    var t = String((s && s.type) || '').toLowerCase();
+    if (t === 'lecture' || t === 'section' || t === 'lab' || t === 'practical') return t;
+    var l = String((s && s.field_1) || '');
+    if (/معمل|^lab\b/i.test(l)) return 'lab';
+    if (/عملي|^practical\b/i.test(l)) return 'practical';
+    if (/سيكشن|^section\b/i.test(l)) return 'section';
+    return 'lecture';
+  }
+  /* "Day 4" / «اليوم الرابع», for the per-day practical table. */
+  function dayLabel(s) {
+    var d = sessionNo(s);
+    if (!d) return ui('Practical', 'عملي');
+    return I18N.lang() === 'ar' ? 'اليوم ' + (ORD_M[d - 1] || d) : 'Day ' + d;
+  }
+  /* The session's own name, built from its type and its number, never from the
+     raw stored name. A session recorded before the type was a field still has
+     an English name like "Practical 2" or an Arabic one like "العملي الرابع";
+     the type is read the same way and the label is written in the language on
+     screen, so the Arabic interface never shows an English name. */
+  function sessionNo(s) {
+    var stored = parseInt((s && s.day), 10);
+    if (stored > 0) return stored;
+    var l = String((s && s.field_1) || '');
+    var m = /(\d+)/.exec(l);
+    if (m) return parseInt(m[1], 10);
+    var last = l.trim().split(/\s+/).pop();
+    var i = (typeof ORD_M !== 'undefined' ? ORD_M : []).indexOf(last);
+    if (i >= 0) return i + 1;
+    var j = (typeof ORD_F !== 'undefined' ? ORD_F : []).indexOf(last);
+    if (j >= 0) return j + 1;
+    return 0;
+  }
+  function sessionName(s) {
+    var kind = activityKind(s), n = sessionNo(s);
+    if (kind === 'practical') return dayName(n);
+    var ty = (typeof typeById === 'function' ? typeById(kind) : null) || { ar: 'محاضرة', en: 'Lecture' };
+    var noun = I18N.lang() === 'ar' ? ty.ar : ty.en;
+    return n ? noun + ' ' + n : noun;
+  }
+  /* One fraction for a set of activity kinds. Lectures and sections are summed
+     together: every held session the student was expected in is one place in
+     the denominator, and every one they missed is one place in the numerator. */
+  function absenceOfKinds(studentId, kinds, course) {
+    var id = String(studentId || '').trim();
+    var held = 0, missed = 0;
+    (db.sessions || []).forEach(function (s) {
+      if (!sessionHeld(s)) return;
+      if (kinds.indexOf(activityKind(s)) < 0) return;
+      if (course && (sessionCourse(s) || ui('No course', 'بدون كورس')) !== course) return;
+      if (expectedIds(s).indexOf(id) < 0) return;
+      held++;
+      var there = attendanceFor(s.Id).some(function (a) { return String(a.field_1 || '').trim() === id; });
+      if (!there) missed++;
+    });
+    return { held: held, missed: missed, rate: held ? missed / held : 0 };
+  }
+  /* Lectures and sections are one scale; lab and practical each their own. */
+  function absenceKinds() { return { lecture: ['lecture', 'section'], lab: ['lab'], practical: ['practical'] }; }
   function absenceBadge(studentId) {
-    var a = absenceFor(studentId);
-    if (!a.held) return '';
-    var tone = a.rate >= ABS_RED ? 'red' : (a.rate >= ABS_AMBER ? 'amber' : '');
-    if (!tone) return '';
-    var pct = Math.round(a.rate * 100);
-    var text = ui('Absent from ' + a.missed + ' of ' + a.held + ' lectures held (' + pct + '%). Orange from 10%, red from 15%.',
-      'غايب في ' + a.missed + ' من ' + a.held + ' محاضرة اتقدّمت (' + pct + '%). البرتقالي من 10% والأحمر من 15%.');
-    return '<span class="absmark ' + tone + '" title="' + esc(text) + '" aria-label="' + esc(text) + '">' + pct + '%</span>';
+    var map = absenceKinds(), out = [];
+    ['lecture', 'lab', 'practical'].forEach(function (kind) {
+      var a = absenceOfKinds(studentId, map[kind]);
+      if (!a.held) return;
+      var st = warningAt(a.rate, kind);
+      if (!st) return;
+      var pct = Math.round(a.rate * 1000) / 10;
+      var say = function (ar) {
+        return [warnName(st.n) + (ar ? ': غايب في ' : ': absent from ') + a.missed + (ar ? ' من ' : ' of ') + a.held +
+          ' ' + kindLabel(kind).toLowerCase() + (ar ? ' من ' + kindLabel(kind) : ' held') + ' (' + pct + '%).',
+          denyLine(kind, a.rate, ar), scaleLine(kind, ar)].filter(Boolean).join(' ');
+      };
+      var text = ui(say(false), say(true));
+      var tag = kind === 'lecture' ? '' : ui(kind === 'lab' ? 'Lab' : 'Practical', kind === 'lab' ? 'معمل' : 'عملي');
+      return out.push('<span class="absmark ' + st.tone + '" title="' + esc(text) + '" aria-label="' + esc(text) + '">' +
+        (tag ? '<i>' + esc(tag) + '</i>' : '') + pct + '%</span>');
+    });
+    return out.join('');
   }
 
   function presentCount(rows, expected) {
@@ -758,7 +938,7 @@
           field_2: code,
           QRCode: code,
           group: String(r.group == null ? '' : r.group).trim(),
-          level: String((r.level != null ? r.level : (r.year != null ? r.year : '')) || '').trim()
+          level: String((r.level != null ? r.level : (r.year != null ? r.year : (r.Level != null ? r.Level : (r.LevelName != null ? r.LevelName : (r.grade != null ? r.grade : ''))))) || '').trim()
         });
       });
       if (j.groups && typeof j.groups === 'object') { db.groups = j.groups; lsSet(LS_GROUPS, j.groups); }
@@ -778,9 +958,11 @@
 
   function cloudQueue(rec) {
     if (!cloudOn()) return;
-    /* Every row carries the doctor's PIN: the sheet compares it with the PIN
-       stored for the Doctor ID on that row and refuses a mismatch. */
-    if (rec && !rec.pin && db.me && db.me.pin) rec.pin = String(db.me.pin);
+    /* The row waits in the queue without the PIN. The sheet compares the PIN
+       with the one stored for the Doctor ID on the row and refuses a mismatch,
+       so the PIN is attached at the moment the row is sent (cloudFlush) and
+       never written to the device. */
+    if (rec) delete rec.pin;
     var key = cloudKey(rec);
     var q = queueList();
     for (var i = 0; i < q.length; i++) if (q[i].key === key) { cloudFlush(); return; }
@@ -794,13 +976,15 @@
     var q = queueList();
     if (!q.length) return;
     if (typeof navigator !== 'undefined' && navigator.onLine === false) { cloudScheduleRetry(); return; }
+    /* The sheet needs the PIN on every row and the PIN is not on the device any
+       more: a queue that woke up before the doctor signed in waits for him. */
+    if (requireId() && !(db.me && db.me.pin)) { cloudScheduleRetry(); return; }
     cloud.sending = true;
     var batch = q.slice(0, 20);
     var mine = String((db.me && db.me.id) || '').toLowerCase();
     cloudPost(batch.map(function (i) {
-      var rec = i.rec || {};
-      /* A row queued before this version has no PIN yet: it belongs to the
-         doctor signed in now, so his PIN goes with it. */
+      /* A copy goes out, so the queue item on the device stays without a PIN. */
+      var rec = Object.assign({}, i.rec || {});
       if (!rec.pin && db.me && db.me.pin && String(rec.doctorId || '').toLowerCase() === mine) {
         rec.pin = String(db.me.pin);
       }
@@ -954,12 +1138,37 @@
 
   function meGet() {
     var m = lsGet(LS_ME, null);
+    if (m && 'pin' in m) { delete m.pin; lsSet(LS_ME, m); }
     return (m && String(m.name || '').trim()) ? m : null;
   }
+
+  /* A build before this one saved the PIN on the device, in the doctor record
+     and in every queued check-in. This clears both, once, on the first open of
+     this version. Nothing else on the device carries a PIN. */
+  function scrubStoredPins() {
+    try {
+      var me = lsGet(LS_ME, null);
+      if (me && 'pin' in me) { delete me.pin; lsSet(LS_ME, me); }
+      var q = queueList(), dirty = false;
+      q.forEach(function (it) {
+        if (it && it.rec && 'pin' in it.rec) { delete it.rec.pin; dirty = true; }
+      });
+      if (dirty) queueSet(q);
+      var ro = lsGet(LS_ROSTERS, []), rd = false;
+      (Array.isArray(ro) ? ro : []).forEach(function (r) { if (r && 'pin' in r) { delete r.pin; rd = true; } });
+      if (rd) lsSet(LS_ROSTERS, ro);
+    } catch (e) { }
+  }
   function meSet(m) {
-    lsSet(LS_ME, m);
-    db.me = m;
-    db.doctor = m.name || '';
+    /* The PIN is a secret the doctor types, so it is held in memory for this
+       session only. Everything else about the doctor is saved as before. */
+    var mem = m && m.pin != null ? String(m.pin) : '';
+    var save = Object.assign({}, m);
+    delete save.pin;
+    lsSet(LS_ME, save);
+    db.me = save;
+    if (mem) db.me.pin = mem;
+    db.doctor = save.name || '';
     try { localStorage.setItem(LS_DOCTOR, db.doctor); } catch (e) { }
   }
   function meClear() {
@@ -1166,14 +1375,14 @@
       return '<li class="nowrow' + (late ? ' late' : '') + '">' +
         '<span class="avatar">' + esc(initials(s.DoctorName || 'Doctor')) + '</span>' +
         '<div class="who"><h2>' + (s.DoctorName ? datum(s.DoctorName) : I18N.t('Doctor')) + '</h2>' +
-        '<p>' + (s.field_1 ? datum(s.field_1) : I18N.t('Lecture')) + ' &middot; ' + esc(fmtDateShort(s.field_2)) + ui(' &middot; started ',' &middot; بدأت الساعة ') + clockLabel(s.field_3) + '</p></div>' +
+        '<p>' + datum(sessionName(s)) + ' &middot; ' + esc(fmtDateShort(s.field_2)) + ui(' &middot; started ',' &middot; بدأت الساعة ') + clockLabel(s.field_3) + '</p></div>' +
         '<span class="nowcount"><b>' + n + '</b> in</span></li>';
     }).join('') || '<li class="nonote">No lecture is running right now.</li>';
 
     var warnings = sum.late.map(function (s) {
       /* bdi keeps an Arabic name from re-ordering the English sentence around it. */
       return '<li class="nowwarnrow">' + (s.DoctorName ? datum(s.DoctorName) : I18N.t('A doctor')) + ui(' started ', ' بدأ ') +
-        (s.field_1 ? datum(s.field_1) : I18N.t('a lecture')) + ui(' at ', ' الساعة ') + clockLabel(s.field_3) + ui(' and never ended it (', ' ولسه مفتوحة (من ') +
+        datum(sessionName(s)) + ui(' at ', ' الساعة ') + clockLabel(s.field_3) + ui(' and never ended it (', ' ولسه مفتوحة (من ') +
         Math.floor(minutesSinceStart(s) / 60) + ui('h ago).', ' ساعة).') + '</li>';
     }).join('');
 
@@ -1413,7 +1622,7 @@
   }
   function openCancelSheet(s, after) {
     closeCancelSheet();
-    var name = s.field_1 || I18N.t('Lecture');
+    var name = sessionName(s);
     var line = name + (s.field_2 ? ' \u00b7 ' + fmtDateShort(s.field_2) : '') +
       (sessionCourse(s) ? ' \u00b7 ' + sessionCourse(s) : '');
     var wrap = document.createElement('div');
@@ -1488,13 +1697,14 @@
       var act = cancelBtnHtml(s);
       return '<li class="lectrow"><a class="lecture" data-nav="live:' + s.Id + '" href="#">' +
         '<span class="chip">' + ICON_DOC + '</span>' +
-        '<div class="ltext"><h2>' + codeHtml(s.field_1 || I18N.t('Lecture')) + '</h2>' +
+        '<div class="ltext"><h2>' + codeHtml(sessionName(s)) + '</h2>' +
         '<p><span class="lecture-when">' + esc(fmtDateShort(s.field_2)) + ' &middot; ' + clockLabel(s.field_3) + '</span><span class="lecture-divider" aria-hidden="true"> &middot; </span><span class="lecture-count">' + n + ' of ' + tot + ' present</span>' + legacy + '</p></div>' +
         pill + '</a>' + act + '</li>';
     }).join('');
 
     var empty = today.length ? '' :
-      '<li style="list-style:none;color:var(--secondary-readable);font-size:max(13px, 32 * var(--k));line-height:1.45;padding:calc(4 * var(--k)) calc(6 * var(--k))">No lectures yet today.<br>Tap Start Lecture to open one.</li>';
+      '<li style="list-style:none;color:var(--secondary-readable);font-size:max(13px, 32 * var(--k));line-height:1.45;padding:calc(4 * var(--k)) calc(6 * var(--k))">' +
+        esc(ui('No lectures yet today.', 'مفيش محاضرات النهاردة لسه.')) + '<br>' + esc(ui('Tap Start Lecture to open one.', 'دوس «ابدأ محاضرة» عشان تفتح واحدة.')) + '</li>';
 
     app.innerHTML =
       '<main class="screen home">' +
@@ -1505,7 +1715,7 @@
           '<div class="hero-body">' +
             '<p class="eyebrow">' + fmtDateLong() + '</p>' +
             '<h1 class="title">Attendance</h1>' +
-            '<p class="subtitle">' + today.length + (today.length === 1 ? ' lecture' : ' lectures') + ' today' + scopeLine + '</p>' +
+            '<p class="subtitle">' + (I18N.lang() === 'ar' ? nLectures(today.length) + ' النهاردة' : nLectures(today.length) + ' today') + scopeLine + '</p>' +
           '</div>' +
           /* The hero counts the day on this device only. Class attendance is a
              per-lecture figure and lives on the lecture cards, so the two are
@@ -1518,10 +1728,10 @@
         '</section>' +
         '<a class="start" data-nav="start" href="#">' +
           '<span class="chip"><svg viewBox="0 0 46 46" aria-hidden="true"><g fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 15V9.5A6 6 0 0 1 9.5 3.5H15"/><path d="M31 3.5h5.5a6 6 0 0 1 6 6V15"/><path d="M42.5 31v5.5a6 6 0 0 1-6 6H31"/><path d="M15 42.5H9.5a6 6 0 0 1-6-6V31"/></g><rect x="16.5" y="16.5" width="13" height="13" rx="3.4" fill="#fff"/></svg></span>' +
-          '<span class="label">Start Lecture</span>' +
+          '<span class="label">' + esc(ui('Start Lecture', 'ابدأ محاضرة')) + '</span>' +
           '<svg class="chev" viewBox="0 0 38 38" aria-hidden="true"><path d="M14 7.5 26 19 14 30.5" fill="none" stroke="#fff" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg>' +
         '</a>' +
-        '<div class="section-head"><span class="accent"></span><span class="label">TODAY&rsquo;S LECTURES</span>' +
+        '<div class="section-head"><span class="accent"></span><span class="label">' + esc(ui('TODAY\u2019S LECTURES', 'محاضرات النهاردة')) + '</span>' +
           '<a class="viewall" data-nav="sheets" href="#">View all</a></div>' +
         '<ul class="lectures">' + cards + empty + '</ul>' +
         homeDaySummary(today, dayCounts) +
@@ -1595,7 +1805,7 @@
       '<main class="screen live">' +
         '<div class="topbar">' +
           '<a class="back" data-nav="home" href="#" aria-label="Back">' + ICON_BACK + '</a>' +
-          '<div class="head-text"><h1>' + codeHtml(s.field_1 || I18N.t('Lecture')) + '</h1>' +
+          '<div class="head-text"><h1>' + codeHtml(sessionName(s)) + '</h1>' +
             '<p>' + ui('Started ', 'بدأت الساعة ') + clockLabel(s.field_3) + (s.DoctorName ? ' &middot; ' + datum(s.DoctorName) : '') + '</p></div>' +
           (isCancelled(s)
             ? '<span class="live-pill off">Cancelled</span>'
@@ -1607,7 +1817,7 @@
           '<p class="count"><span class="big">' + present + '</span><span class="of">/ ' + total + ' students</span></p>' +
           '<p class="cap">Checked in so far</p>' +
           '<div class="bar"><i style="width:' + pct.toFixed(1) + '%"></i></div>' +
-          '<p class="started">' + ICON_CLOCK + '<span>' + esc(fmtDateShort(s.field_2)) + ' &middot; ' + clockLabel(s.field_3) + ' &middot; ' + datum(s.field_1 || '') + '</span>' + '</p>' +
+          '<p class="started">' + ICON_CLOCK + '<span>' + esc(fmtDateShort(s.field_2)) + ' &middot; ' + clockLabel(s.field_3) + ' &middot; ' + datum(sessionName(s)) + '</span>' + '</p>' +
         '</section>' +
         printBar('lecPrint') +
         '<div class="att-head"><span class="label">ATTENDEES</span><span class="sort">Newest first</span></div>' +
@@ -1716,6 +1926,9 @@
         field_2: body.field_2, field_3: body.field_3, field_4: body.field_4,
         SessionStudentKey: body.SessionStudentKey, Date: body.Date
       });
+      auditAdd({ action: 'checkin', session: s.Id, sessionLabel: s.field_1,
+        student: id, studentName: student.Title, before: ui('absent', 'غايب'),
+        after: ui('present', 'حاضر') + ' ' + body.field_3 });
       cloudQueue({
         lecture: s.field_1 || '',
         date: s.field_2 || '',
@@ -1742,6 +1955,7 @@
     var hm = nowHM();
     flow('update', { list: 'Sessions', id: s.Id, fields: { field_4: hm } }).then(function () {
       s.field_4 = hm;
+      auditAdd({ action: 'end', session: s.Id, sessionLabel: s.field_1, before: ui('open', 'مفتوحة'), after: hm });
       go({ name: 'sheet', id: s.Id });
     }).catch(function (e) {
       toast('Could not end the lecture: ' + e.message, 'err');
@@ -1772,10 +1986,10 @@
       '<main class="screen sheets docscren">' +
         '<div class="topbar">' +
           '<a class="back" data-nav="settings" href="#" aria-label="Back">' + ICON_BACK + '</a>' +
-          '<div class="head-text"><h1>Rosters</h1><p>Which students each doctor teaches</p></div>' +
+          '<div class="head-text"><h1>' + esc(ui('Rosters', 'الكشوف')) + '</h1><p>' + esc(ui('Which students each doctor teaches', 'كل دكتور بيدرّس مين')) + '</p></div>' +
         '</div>' +
         '<ul class="list">' + cards + '</ul>' +
-        (admin ? '<section class="card"><p class="cstat">New roster</p>' +
+        (admin ? '<section class="card"><p class="cstat">' + esc(ui('New roster', 'كشف جديد')) + '</p>' +
           '<p class="cline">A subject and a group for one doctor. The students come next.</p>' +
           '<div class="cactions"><button class="cbtn primary" id="newRoster" type="button">Create a roster</button></div>' +
         '</section>' : '') +
@@ -1875,33 +2089,75 @@
   }
 
   /* ---------------- term report ---------------- */
+  /* One set of rules for every report. Home, the Term report and the
+     accreditation report all count every lecture on this device with the same
+     denominator: the students on that lecture's own list, added up over the
+     lectures that were actually held. A lecture started without a roster (the
+     device-wide list) is counted too, under its own row, because leaving it out
+     is how a Term report once read 0% while Home read 14%. */
   function reportRows() {
-    return rostersMine().map(function (r) {
-      var lec = sessionsOfRoster(r.id);
-      var recorded = 0, missing = 0, cancelled = 0, zero = 0, expected = 0, actual = 0;
-      lec.forEach(function (s) {
-        if (isCancelled(s)) { cancelled += 1; return; }
-        var rows = attendanceFor(s.Id), ids = expectedIds(s);
-        if (!rows.length && !isEnded(s)) { missing += 1; return; }
-        var got = presentCount(rows, ids);
-        recorded += 1;
-        if (got === 0) zero += 1;
-        expected += ids.length;
-        actual += got;
-      });
-      return {
-        roster: r, lectures: lec.length, recorded: recorded, missing: missing, cancelled: cancelled,
-        zero: zero, expected: expected, actual: actual, pct: expected ? (actual / expected) * 100 : 0
-      };
+    var groups = {}, order = [];
+    function group(key, roster) {
+      if (!groups[key]) {
+        groups[key] = { roster: roster, lectures: 0, recorded: 0, missing: 0, cancelled: 0, zero: 0, expected: 0, actual: 0 };
+        order.push(key);
+      }
+      return groups[key];
+    }
+    /* a roster with no lecture yet still belongs in the report */
+    rostersMine().forEach(function (r) { group(String(r.id), r); });
+    (db.sessions || []).forEach(function (s) {
+      var rid = String(s.rosterId || '');
+      var roster = rid ? rosterById(rid) : null;
+      if (rid && !roster) {
+        roster = { id: rid, subject: sessionCourse(s) || '', year: '', group: '', ids: expectedIds(s), doctorName: s.DoctorName || '' };
+      }
+      if (!roster) {
+        roster = { id: '', subject: ui('No roster (the device list)', 'بدون كشف (قائمة الجهاز)'),
+          year: '', group: '', ids: [], doctorName: '' };
+      }
+      var g = group(rid, roster);
+      g.lectures += 1;
+      if (isCancelled(s)) { g.cancelled += 1; return; }
+      if (!sessionHeld(s)) { g.missing += 1; return; }
+      var ids = expectedIds(s), got = presentCount(attendanceFor(s.Id), ids);
+      g.recorded += 1;
+      if (!got) g.zero += 1;
+      g.expected += ids.length;
+      g.actual += got;
+    });
+    return order.map(function (k) {
+      var g = groups[k];
+      g.pct = g.expected ? (g.actual * 100 / g.expected) : 0;
+      return g;
     });
   }
 
+  /* One line per roster, in the language the app is in, with the counts spelled
+     the way each language spells them (never "1 lectures"). */
+  function countOf(n, en, ar1, ar2, arMany) {
+    if (I18N.lang() !== 'ar') return n + ' ' + en + (n === 1 ? '' : 's');
+    if (n === 1) return ar1;
+    if (n === 2) return ar2;
+    if (n >= 3 && n <= 10) return n + ' ' + arMany;
+    return n + ' ' + ar1.replace(/^واحدة$/, '');
+  }
   function reportLine(x) {
-    var tail = x.missing + ' not recorded' + (x.cancelled ? ' \u00b7 ' + x.cancelled + ' cancelled' : '') +
-      (x.zero ? ' \u00b7 ' + x.zero + ' ended with nobody' : '');
-    return x.expected
-      ? x.actual + ' of ' + x.expected + ' expected \u00b7 ' + Math.round(x.pct) + '% \u00b7 ' + tail
-      : 'No recorded lecture yet \u00b7 ' + tail;
+    var ar = I18N.lang() === 'ar';
+    var tail = ar
+      ? countOf(x.missing, 'not recorded', 'ما اتسجلش', 'ما اتسجلوش', 'ما اتسجلوش') +
+        (x.cancelled ? ' \u00b7 ' + countOf(x.cancelled, 'cancelled', 'ملغاة', 'ملغيتين', 'ملغاة') : '') +
+        (x.zero ? ' \u00b7 ' + countOf(x.zero, 'ended with nobody', 'خلصت من غير حضور', 'خلصوا من غير حضور', 'خلصوا من غير حضور') : '')
+      : x.missing + ' not recorded' + (x.cancelled ? ' \u00b7 ' + x.cancelled + ' cancelled' : '') +
+        (x.zero ? ' \u00b7 ' + x.zero + ' ended with nobody' : '');
+    if (!x.expected) return ar ? 'مفيش محاضرة متسجّلة لسه \u00b7 ' + tail : 'No recorded lecture yet \u00b7 ' + tail;
+    var head = ar
+      ? x.actual + ' من ' + x.expected + ' متوقع \u00b7 ' + Math.round(x.pct) + '%'
+      : x.actual + ' of ' + x.expected + ' expected \u00b7 ' + Math.round(x.pct) + '%';
+    var counted = ar
+      ? countOf(x.recorded, 'counted', 'محاضرة واحدة محسوبة', 'محاضرتين محسوبتين', 'محاضرات محسوبة')
+      : x.recorded + (x.recorded === 1 ? ' lecture counted' : ' lectures counted');
+    return head + ' \u00b7 ' + counted + ' \u00b7 ' + tail;
   }
 
   /* ---------------- accreditation report ----------------
@@ -1999,8 +2255,8 @@
       '<div class="acc-brand">' + brandMark +
         '<div class="acc-names"><b>' + esc(instName) + '</b>' +
           (String(PRODUCT.name || '').trim() && String(PRODUCT.name).trim() !== facultyName()
-            ? '<span>' + esc(PRODUCT.name) + (PRODUCT.version ? ' ' + esc(PRODUCT.version) : '')
-            : (PRODUCT.version ? '<span>' + esc(PRODUCT.version) + '</span>' : '')) +
+            ? '<span>' + esc(PRODUCT.name) + (appVersion() ? ' ' + esc(appVersion()) : '')
+            : (appVersion() ? '<span>' + esc(appVersion()) + '</span>' : '')) +
         '</div>' +
       '</div>' +
       '<h1>' + esc(o.title) + '</h1>' +
@@ -2044,7 +2300,7 @@
       var ids = expectedIds(s), n = presentCount(attendanceFor(s.Id), ids), h = sessionHeld(s);
       var st = isCancelled(s) ? ui('Cancelled', 'ملغاة')
         : (h ? (isEnded(s) ? ui('Held', 'اتقدّمت') : ui('Running', 'شغالة')) : ui('Never recorded', 'ما اتسجلش'));
-      return '<tr><td>' + esc(s.field_1 || I18N.t('Lecture')) + '</td><td>' + clockLabel(s.field_3) + '</td>' +
+      return '<tr><td>' + esc(sessionName(s)) + '</td><td>' + clockLabel(s.field_3) + '</td>' +
         '<td>' + esc(st) + '</td><td class="num">' + ids.length + '</td>' +
         '<td class="num">' + (h ? n : '\u2014') + '</td><td class="num">' + (h ? pctText(n, ids.length) : '\u2014') + '</td></tr>';
     });
@@ -2073,7 +2329,7 @@
         (outside.length ? docSection(ui('Lectures outside today\u2019s denominators', 'محاضرات خارج حساب النهاردة'),
           '<ul class="acc-list">' + outside.map(function (x) {
             var s = x[0], audit = cancelAuditText(s);
-            return '<li>' + esc((s.field_1 || '') + ' \u00b7 ' + (s.field_2 ? fmtDateShort(s.field_2) : '') + ' \u00b7 ' + x[1]) +
+            return '<li>' + esc(sessionName(s) + ' \u00b7 ' + (s.field_2 ? fmtDateShort(s.field_2) : '') + ' \u00b7 ' + x[1]) +
               (audit ? '<span class="acc-audit">' + esc(audit) + '</span>' : '') + '</li>';
           }).join('') + '</ul>') : '')
     });
@@ -2092,7 +2348,7 @@
       var st = isCancelled(s) ? ui('Cancelled', 'ملغاة')
         : (h ? (isEnded(s) ? ui('Held', 'اتقدّمت') : ui('Running', 'شغالة')) : ui('Never recorded', 'ما اتسجلش'));
       return '<tr><td>' + esc(s.field_2 ? fmtDateShort(s.field_2) : '') + '</td>' +
-        '<td>' + esc(s.field_1 || '') + '</td>' +
+        '<td>' + esc(sessionName(s)) + '</td>' +
         '<td>' + esc(sessionCourse(s) || ui('No course', 'بدون كورس')) + '</td>' +
         '<td>' + esc(st) + '</td><td class="num">' + ids.length + '</td>' +
         '<td class="num">' + (h ? n : '\u2014') + '</td>' +
@@ -2102,7 +2358,7 @@
     var cancelled = items.filter(isCancelled), never = items.filter(function (s) { return !isCancelled(s) && !sessionHeld(s); });
     var line = function (s) {
       var audit = cancelAuditText(s);
-      return '<li>' + esc((s.field_1 || '') + ' \u00b7 ' + (s.field_2 ? fmtDateShort(s.field_2) : '') +
+      return '<li>' + esc(sessionName(s) + ' \u00b7 ' + (s.field_2 ? fmtDateShort(s.field_2) : '') +
         (sessionCourse(s) ? ' \u00b7 ' + sessionCourse(s) : '')) +
         (audit ? '<span class="acc-audit">' + esc(audit) + '</span>' : '') + '</li>';
     };
@@ -2151,7 +2407,7 @@
     return docShell({
       title: ui('Attendance sheet', 'كشف حضور'),
       meta: [
-        [ui('Lecture', 'المحاضرة'), esc(s.field_1 || '')],
+        [ui('Lecture', 'المحاضرة'), esc(sessionName(s))],
         [ui('Date', 'التاريخ'), esc(s.field_2 ? fmtDateShort(s.field_2) : '')],
         [ui('Start', 'البداية'), esc(fmtHM(s.field_3)) + (String(s.field_4 || '').trim() ? ' \u2013 ' + esc(fmtHM(s.field_4)) : '')],
         [ui('Doctor', 'الدكتور'), esc(s.DoctorName || '')],
@@ -2215,6 +2471,48 @@
         '<td class="num">' + x.held + '</td><td class="num">' + x.missed + '</td>' +
         '<td class="num">' + pctText(x.missed, x.held) + '</td></tr>';
     });
+    /* one row per student: the three fractions and the warning each raises */
+    var typeMap = absenceKinds();
+    var cellFor = function (a, kind) {
+      if (!a.held) return '<td class="num">\u2014</td><td>' + esc(ui('no session held', 'مفيش محاضرات اتقدّمت')) + '</td>';
+      var st = warningAt(a.rate, kind);
+      var pct = Math.round(a.rate * 1000) / 10;
+      var note = st ? standing(kind, a.rate, I18N.lang() === 'ar') : '';
+      return '<td class="num">' + a.missed + ' / ' + a.held + ' \u00b7 ' + pct + '%</td>' +
+        '<td>' + esc(st ? docWarnName(st.n) : ui('none', 'لا شيء')) +
+        (note ? '<br><span class="thin">' + esc(note) + '</span>' : '') + '</td>';
+    };
+    var typeRows = all.map(function (st) {
+      var id = String(st.field_1 || '').trim();
+      return '<tr><td>' + esc(st.Title || '') + '</td>' +
+        cellFor(absenceOfKinds(id, typeMap.lecture), 'lecture') +
+        cellFor(absenceOfKinds(id, typeMap.lab), 'lab') +
+        cellFor(absenceOfKinds(id, typeMap.practical), 'practical') + '</tr>';
+    });
+    /* Practical days on their own: one row per day for each student who had
+       one, then that student's practical total, next to the overall figure the
+       activity table already carries. */
+    var practicalDays = function () {
+      var list = (db.sessions || []).filter(function (s) { return sessionHeld(s) && activityKind(s) === 'practical'; });
+      if (!list.length) return '';
+      var rows = [];
+      all.forEach(function (st) {
+        var id = String(st.field_1 || '').trim();
+        var mine = list.filter(function (s) { return expectedIds(s).indexOf(id) >= 0; });
+        if (!mine.length) return;
+        mine.sort(function (a, b) { return sessionNo(a) - sessionNo(b); });
+        mine.forEach(function (s) {
+          var ids = expectedIds(s), pre = presentCount(attendanceFor(s.Id), ids);
+          rows.push('<tr><td>' + esc(st.Title || '') + '</td><td>' + esc(dayLabel(s)) + '</td>' +
+            '<td class="num">' + ids.length + '</td><td class="num">' + pre + '</td></tr>');
+        });
+        var tot = absenceOfKinds(id, ['practical']);
+        rows.push('<tr class="total"><td>' + esc(st.Title || '') + '</td><td>' + esc(ui('All practical days', 'كل أيام العملي')) + '</td>' +
+          '<td class="num">' + tot.held + '</td><td class="num">' + (tot.held - tot.missed) + '</td></tr>');
+      });
+      return docSection(ui('Practical days', 'أيام العملي'),
+        accTable([ui('Student', 'الطالب'), ui('Day', 'اليوم'), ui('Expected', 'متوقع'), ui('Present', 'حاضر')], rows));
+    };
     var totHeld = 0, totMissed = 0;
     order.forEach(function (lv) { totHeld += groups[lv].held; totMissed += groups[lv].missed; });
     return docShell({
@@ -2226,8 +2524,8 @@
         [ui('Absent', 'الغياب'), pctText(totMissed, totHeld)],
         [ui('Generated', 'تاريخ الإصدار'), docStamp()]
       ],
-      note: ui('Absence is the held lectures this student was expected in and did not attend, divided by the held lectures they were expected in. Cancelled lectures and lectures that were never recorded are in no denominator. The badge on the student turns orange from 10% and red from 15%.',
-        'الغياب هو المحاضرات اللي اتقدّمت وكان الطالب متوقع فيها وما حضرهاش، مقسومة على المحاضرات اللي اتقدّمت وكان متوقع فيها. المحاضرات الملغاة واللي ما اتسجلتش مش داخلة في أي حساب. علامة الطالب بتبقى برتقالي من 10% وأحمر من 15%.'),
+      note: ui('Absence is the held lectures this student was expected in and did not attend, divided by the held lectures they were expected in. Cancelled lectures and lectures that were never recorded are in no denominator. The badge on the student follows the scale of the session type. ' + rulesSentence(false),
+        'الغياب هو المحاضرات اللي اتقدّمت وكان الطالب متوقع فيها وما حضرهاش، مقسومة على المحاضرات اللي اتقدّمت وكان متوقع فيها. المحاضرات الملغاة واللي ما اتسجلتش مش داخلة في أي حساب. علامة الطالب بتتبع مقياس نوع النشاط. ' + rulesSentence(true)),
       body: docSection(ui('Absence by level', 'الغياب حسب الفرقة'),
         accTable([ui('Level', 'الفرقة'), ui('Students', 'الطلبة'), ui('Lectures held', 'محاضرات اتقدّمت'),
           ui('Present', 'حاضر'), ui('Absent', 'غايب'), ui('Absent %', 'نسبة الغياب')],
@@ -2238,7 +2536,15 @@
         docSection(ui('Every student', 'كل طالب'),
           accTable([ui('Student', 'الطالب'), ui('ID', 'الرقم'), ui('Level', 'الفرقة'),
             ui('Lectures held', 'محاضرات اتقدّمت'), ui('Missed', 'غاب'), ui('Absent %', 'نسبة الغياب')],
-            studentRows.length ? studentRows : ['<tr><td colspan="6" class="acc-empty">' + esc(ui('No students yet.', 'مفيش طلبة لسه.')) + '</td></tr>']))
+            studentRows.length ? studentRows : ['<tr><td colspan="6" class="acc-empty">' + esc(ui('No students yet.', 'مفيش طلبة لسه.')) + '</td></tr>'])) +
+        docSection(ui('Absence by activity type, and the warning it raises', 'الغياب حسب نوع النشاط والإنذار المترتب عليه'),
+          accTable([ui('Student', 'الطالب'), ui('Lectures & sections', 'محاضرات وسكاشن'), ui('Warning', 'الإنذار'),
+            ui('Lab', 'معمل'), ui('Warning', 'الإنذار'), ui('Practical', 'عملي'), ui('Warning', 'الإنذار')],
+            typeRows.length ? typeRows : ['<tr><td colspan="7" class="acc-empty">' + esc(ui('No held session yet.', 'مفيش محاضرات اتقدّمت لسه.')) + '</td></tr>'])) +
+        practicalDays() +
+        '<p class="acc-note">' + esc(ui(
+          'Lectures and sections are one fraction, because they share one rule: every held lecture or section the student was expected in is one place in the denominator, every one they missed is one in the numerator. The warning is raised when the student reaches the level. ' + rulesSentence(false),
+          'المحاضرات والسكاشن نسبة واحدة، لأن لهم نفس القاعدة: كل محاضرة أو سيكشن اتعمل وكان الطالب متوقع فيه بيتحسب مرة في المقام، وكل واحد غابه بيتحسب مرة في البسط. والإنذار بيطلع لما الطالب يوصل للمستوى. ' + rulesSentence(true))) + '</p>'
     });
   }
 
@@ -2289,6 +2595,325 @@
     });
   }
 
+
+  /* ---------------- audit log ----------------
+     Every change the app makes to a record leaves one line here: who, when,
+     which session, which student, the value before and the value after. The app
+     writes the line itself, so a change cannot happen without one. The log
+     lives on this device; there is no Sheet column for it yet. */
+  var LS_AUDIT = 'att.audit.v1.' + PROFILE_ID;
+  var AUDIT_WORDS = {
+    start: ['Session started', 'بداية محاضرة'],
+    end: ['Session ended', 'إنهاء محاضرة'],
+    checkin: ['Check-in recorded', 'تسجيل حضور'],
+    uncheck: ['Check-in removed', 'إلغاء تسجيل حضور'],
+    cancel: ['Session cancelled', 'إلغاء محاضرة'],
+    restore: ['Session restored', 'رجوع محاضرة'],
+    level: ['Student level changed', 'تغيير فرقة طالب']
+  };
+  function auditWord(a) {
+    var w = AUDIT_WORDS[a] || [String(a), String(a)];
+    return I18N.lang() === 'ar' ? w[1] : w[0];
+  }
+  function auditAll() { var a = lsGet(LS_AUDIT, []); return Array.isArray(a) ? a : []; }
+  function auditAdd(e) {
+    var list = auditAll();
+    list.push({
+      at: Date.now(),
+      by: String((db.me && db.me.id) || ''),
+      byName: String((db.me && db.me.name) || db.doctor || ''),
+      action: String(e.action || ''),
+      session: e.session == null ? '' : String(e.session),
+      sessionLabel: String(e.sessionLabel || ''),
+      student: String(e.student || ''),
+      studentName: String(e.studentName || ''),
+      before: e.before == null ? '' : String(e.before),
+      after: e.after == null ? '' : String(e.after)
+    });
+    if (list.length > 5000) list = list.slice(list.length - 5000);
+    lsSet(LS_AUDIT, list);
+  }
+  function auditSessionLabel(e) {
+    var s = e.session ? sessionById(e.session) : null;
+    if (s) return sessionName(s);
+    return e.sessionLabel || (e.session ? '#' + e.session : '');
+  }
+
+  /* ---------------- the six reports ----------------
+     One screen, six printable documents. They follow the rules the other
+     printed pages follow: no threshold percentages anywhere, warning words
+     only, and the student's own figures kept as his arithmetic. */
+  var packState = { doc: 'audit', course: '' };
+  var PACK_DOCS = [
+    { id: 'audit', en: 'Audit trail', ar: 'سجل التغييرات' },
+    { id: 'lectures', en: 'Per-lecture', ar: 'كل محاضرة' },
+    { id: 'coverage', en: 'Syllabus coverage', ar: 'تغطية المنهج' },
+    { id: 'near', en: 'Approaching the limit', ar: 'قريبين من الحد' },
+    { id: 'sections', en: 'Section comparison', ar: 'مقارنة السكاشن' },
+    { id: 'pack', en: 'End-of-term pack', ar: 'ملف آخر الترم' }
+  ];
+  /* The plain name of one activity type, for the coverage table, where each
+     type is a line of its own rather than one scale. */
+  function typeLabel(t) {
+    if (t === 'lecture') return ui('Lecture', 'محاضرة');
+    if (t === 'section') return ui('Section', 'سيكشن');
+    if (t === 'lab') return ui('Lab', 'معمل');
+    if (t === 'practical') return ui('Practical', 'عملي');
+    return String(t || '');
+  }
+  function packCourseName(course) { return course || ui('All courses on this device', 'كل الكورسات على الجهاز'); }
+  function inCourse(s, course) {
+    if (!course) return true;
+    return (sessionCourse(s) || ui('No course', 'بدون كورس')) === course;
+  }
+  function courseSessions(course) {
+    return (db.sessions || []).filter(function (s) { return inCourse(s, course); });
+  }
+  function minutesOf(hm) {
+    var p = String(hm || '').split(':');
+    var h = parseInt(p[0], 10), m = parseInt(p[1], 10);
+    if (isNaN(h)) return null;
+    return h * 60 + (isNaN(m) ? 0 : m);
+  }
+  function lengthText(s) {
+    if (!isEnded(s)) return ui('no end recorded', 'مفيش وقت إنهاء');
+    var a = minutesOf(s.field_3), b = minutesOf(s.field_4);
+    if (a == null || b == null || b < a) return ui('no end recorded', 'مفيش وقت إنهاء');
+    var d = b - a;
+    return ui(d + ' min', d + ' دقيقة');
+  }
+  function packMeta(course) {
+    return [
+      [ui('Course', 'الكورس'), packCourseName(course)],
+      [ui('Sessions', 'المحاضرات'), String(courseSessions(course).length)],
+      [ui('Students', 'الطلبة'), String((db.students || []).length)],
+      [ui('Generated', 'تاريخ الإصدار'), docStamp()]
+    ];
+  }
+
+  function auditSectionHtml(course) {
+    var list = auditAll().slice().reverse();
+    if (course) {
+      list = list.filter(function (e) {
+        var s = e.session ? sessionById(e.session) : null;
+        return s ? inCourse(s, course) : true;
+      });
+    }
+    var rows = list.map(function (e) {
+      return '<tr><td>' + esc(fmtWhen(e.at)) + '</td>' +
+        '<td>' + esc(e.byName || '') + '</td><td>' + esc(e.by || '') + '</td>' +
+        '<td>' + esc(auditWord(e.action)) + '</td>' +
+        '<td>' + esc(auditSessionLabel(e)) + '</td>' +
+        '<td>' + esc(e.studentName ? e.studentName + ' \u00b7 ' + e.student : '') + '</td>' +
+        '<td>' + esc(e.before || '\u2014') + '</td><td>' + esc(e.after || '\u2014') + '</td></tr>';
+    });
+    return docSection(ui('Every change, newest first', 'كل تغيير، الأحدث الأول'),
+      accTable([ui('When', 'الوقت'), ui('Doctor', 'الدكتور'), ui('Doctor number', 'رقم الدكتور'),
+        ui('Action', 'الإجراء'), ui('Session', 'المحاضرة'), ui('Student', 'الطالب'),
+        ui('Before', 'قبل'), ui('After', 'بعد')],
+        rows.length ? rows : ['<tr><td colspan="8" class="acc-empty">' +
+          esc(ui('Nothing recorded yet on this device.', 'مفيش حاجة متسجّلة على الجهاز ده لسه.')) + '</td></tr>']));
+  }
+
+  function lecturesSectionHtml(course) {
+    var list = courseSessions(course).slice().sort(function (a, b) {
+      if (String(a.field_2 || '') !== String(b.field_2 || '')) return String(b.field_2 || '').localeCompare(String(a.field_2 || ''));
+      return b.Id - a.Id;
+    });
+    var rows = list.map(function (s) {
+      var ids = expectedIds(s), pre = presentCount(attendanceFor(s.Id), ids), held = sessionHeld(s);
+      var st = isCancelled(s) ? ui('Cancelled', 'ملغاة')
+        : (held ? (isEnded(s) ? ui('Held', 'اتقدّمت') : ui('Running', 'شغالة')) : ui('Never recorded', 'ما اتسجلش'));
+      return '<tr><td>' + esc(s.field_2 ? fmtDateShort(s.field_2) : '') + '</td>' +
+        '<td>' + esc(sessionName(s)) + '</td>' +
+        '<td>' + esc(sessionCourse(s) || ui('No course', 'بدون كورس')) + '</td>' +
+        '<td>' + esc(fmtHM(s.field_3)) + '</td>' +
+        '<td>' + (isEnded(s) ? esc(fmtHM(s.field_4)) : esc(ui('not ended', 'لسه مفتوحة'))) + '</td>' +
+        '<td>' + esc(lengthText(s)) + '</td>' +
+        '<td class="num">' + ids.length + '</td><td class="num">' + (held ? pre : '\u2014') + '</td>' +
+        '<td class="num">' + (held ? pctText(pre, ids.length) : '\u2014') + '</td>' +
+        '<td>' + esc(st) + '</td></tr>';
+    });
+    return docSection(ui('Sessions on this device', 'المحاضرات على الجهاز ده'),
+      accTable([ui('Date', 'التاريخ'), ui('Session', 'المحاضرة'), ui('Course', 'الكورس'),
+        ui('Start', 'البداية'), ui('End', 'النهاية'), ui('Length', 'المدة'),
+        ui('Expected', 'متوقع'), ui('Present', 'حاضر'), ui('Present %', 'نسبة الحضور'), ui('Status', 'الحالة')],
+        rows.length ? rows : ['<tr><td colspan="10" class="acc-empty">' +
+          esc(ui('No session recorded yet.', 'مفيش محاضرات متسجّلة لسه.')) + '</td></tr>']));
+  }
+
+  function coverageSectionHtml(course) {
+    var map = {}, order = [];
+    courseSessions(course).forEach(function (s) {
+      if (isCancelled(s)) return;
+      var c = sessionCourse(s) || ui('No course', 'بدون كورس');
+      var t = activityKind(s);
+      var k = c + '|' + t;
+      var r = map[k];
+      if (!r) { r = map[k] = { course: c, type: t, held: 0, expected: 0, present: 0, notRecorded: 0 }; order.push(k); }
+      if (!sessionHeld(s)) { r.notRecorded++; return; }
+      r.held++;
+      var ids = expectedIds(s);
+      r.expected += ids.length;
+      r.present += presentCount(attendanceFor(s.Id), ids);
+    });
+    order.sort(function (a, b) {
+      var x = map[a], y = map[b];
+      if (x.course !== y.course) return String(x.course).localeCompare(String(y.course));
+      return String(x.type).localeCompare(String(y.type));
+    });
+    var rows = order.map(function (k) {
+      var r = map[k], planned = typeTotal(r.type), left = planned - r.held;
+      return '<tr><td>' + esc(r.course) + '</td><td>' + esc(typeLabel(r.type)) + '</td>' +
+        '<td class="num">' + planned + '</td><td class="num">' + r.held + '</td>' +
+        '<td class="num">' + (left > 0 ? left : 0) + '</td>' +
+        '<td class="num">' + r.notRecorded + '</td>' +
+        '<td class="num">' + r.expected + '</td><td class="num">' + r.present + '</td>' +
+        '<td class="num">' + pctText(r.present, r.expected) + '</td></tr>';
+    });
+    return docSection(ui('Held against the plan', 'اللي اتقدّم مقابل الخطة'),
+      accTable([ui('Course', 'الكورس'), ui('Type', 'النوع'), ui('Planned', 'المخطط'),
+        ui('Held', 'اتقدّمت'), ui('Still to go', 'الباقي'), ui('Never recorded', 'ما اتسجلش'),
+        ui('Expected', 'متوقع'), ui('Present', 'حاضر'), ui('Present %', 'نسبة الحضور')],
+        rows.length ? rows : ['<tr><td colspan="9" class="acc-empty">' +
+          esc(ui('Nothing recorded yet.', 'مفيش حاجة متسجّلة لسه.')) + '</td></tr>']));
+  }
+
+  function nearSectionHtml(course) {
+    var kinds = absenceKinds(), out = [];
+    (db.students || []).forEach(function (st) {
+      var id = String(st.field_1 || '').trim();
+      ['lecture', 'lab', 'practical'].forEach(function (kind) {
+        var a = absenceOfKinds(id, kinds[kind], course);
+        if (!a.held) return;
+        var allow = Math.floor(a.held * ABS_DENY[kind] / 100 + 1e-9);
+        var st2 = warningAt(a.rate, kind);
+        out.push({
+          name: st.Title || id, id: id, kind: kind, held: a.held, missed: a.missed,
+          allow: allow, left: allow - a.missed, warn: st2
+        });
+      });
+    });
+    out.sort(function (a, b) {
+      if (a.left !== b.left) return a.left - b.left;
+      return b.missed - a.missed;
+    });
+    var rows = out.map(function (x) {
+      return '<tr><td>' + esc(x.name) + '</td><td>' + esc(x.id) + '</td>' +
+        '<td>' + esc(kindLabel(x.kind)) + '</td>' +
+        '<td class="num">' + x.held + '</td><td class="num">' + x.missed + '</td>' +
+        '<td class="num">' + x.allow + '</td>' +
+        '<td class="num">' + (x.left < 0 ? ui('over by ', 'زاد ') + Math.abs(x.left) : x.left) + '</td>' +
+        '<td>' + esc(x.warn ? docWarnName(x.warn.n) : ui('none', 'لا شيء')) + '</td></tr>';
+    });
+    return docSection(ui('Closest to the limit first', 'الأقرب للحد الأول'),
+      accTable([ui('Student', 'الطالب'), ui('ID', 'الرقم'), ui('Type', 'النوع'),
+        ui('Sessions held', 'محاضرات اتقدّمت'), ui('Absences used', 'غياب مستخدم'),
+        ui('Absences allowed', 'غياب مسموح'), ui('Left', 'الباقي'), ui('Level', 'الإنذار')],
+        rows.length ? rows : ['<tr><td colspan="8" class="acc-empty">' +
+          esc(ui('No held session yet.', 'مفيش محاضرات اتقدّمت لسه.')) + '</td></tr>']));
+  }
+
+  function sectionsSectionHtml(course) {
+    var map = {}, order = [];
+    (db.students || []).forEach(function (st) {
+      var g = String(st.group || '').trim() || ui('No section', 'بدون سكشن');
+      var r = map[g];
+      if (!r) { r = map[g] = { name: g, students: 0, held: 0, missed: 0 }; order.push(g); }
+      r.students++;
+      var a = absenceOfKinds(String(st.field_1 || '').trim(), ['lecture', 'section', 'lab', 'practical'], course);
+      r.held += a.held;
+      r.missed += a.missed;
+    });
+    order.sort(function (a, b) {
+      var x = map[a], y = map[b];
+      var rx = x.held ? x.missed / x.held : -1, ry = y.held ? y.missed / y.held : -1;
+      return ry - rx;
+    });
+    var rows = order.map(function (g) {
+      var r = map[g];
+      return '<tr><td>' + esc(r.name) + '</td><td class="num">' + r.students + '</td>' +
+        '<td class="num">' + r.held + '</td><td class="num">' + r.missed + '</td>' +
+        '<td class="num">' + pctText(r.missed, r.held) + '</td></tr>';
+    });
+    return docSection(ui('Absence by section, highest first', 'الغياب حسب السكشن، الأعلى الأول'),
+      accTable([ui('Section', 'السكشن'), ui('Students', 'الطلبة'), ui('Sessions held', 'محاضرات اتقدّمت'),
+        ui('Absences', 'غياب'), ui('Absent %', 'نسبة الغياب')],
+        rows.length ? rows : ['<tr><td colspan="5" class="acc-empty">' +
+          esc(ui('No students yet.', 'مفيش طلبة لسه.')) + '</td></tr>']));
+  }
+
+  var PACK_NOTES = {
+    audit: ['Every line is written by the app when a change is made on this device: who did it, when, which session, which student, the value before and the value after. A change cannot be made without a line, and lines cannot be edited or deleted from the app. The log starts with this version; before it, only cancellations were recorded with who, when and why.',
+      'كل سطر بيكتبه التطبيق لما يتعمل تغيير على الجهاز ده: مين عمله، وامتى، وأنهي محاضرة، وأنهي طالب، والقيمة قبل وبعد. مفيش تغيير بيتعمل من غير سطر، ومفيش سطر بيتعدل أو يتمسح من التطبيق. السجل بيبدأ من النسخة دي؛ قبلها كان بيتسجل الإلغاء بس ومين عمله وامتى وليه.'],
+    lectures: ['One row per session: when it started, when it ended, how long it ran, how many students were expected and how many were recorded. A session that was started and never ended says so instead of showing a length.',
+      'سطر لكل محاضرة: بدأت امتى، وخلصت امتى، ومدةها، وكام طالب متوقع وكام اتسجل. المحاضرة اللي بدأت وما اتقفلتش بيقول كده بدل ما يعرض مدة.'],
+    coverage: ['Held against the plan for that course and type. The plan is the app plan for each type, the same for every course, until the Sheet carries a plan per course. A cancelled session is in no count; a session that was never recorded is counted on its own.',
+      'اللي اتقدّم مقابل الخطة للكورس والنوع. الخطة هي خطة التطبيق لكل نوع، زي بعضها لكل الكورسات، لحد ما الشيت يبقى فيه خطة لكل كورس. المحاضرة الملغاة مش داخلة في أي حساب، واللي ما اتسجلتش بتتحسب لوحدها.'],
+    near: ['Absences allowed is the limit for that activity type applied to the sessions held so far, and Left is what the student can still miss without passing it. Counts, not thresholds: a student exactly on the limit is inside the rule.',
+      'الغياب المسموح هو الحد لنوع النشاط ده مطبّق على المحاضرات اللي اتقدّمت لحد دلوقتي، والباقي هو اللي الطالب يقدر يغيبه من غير ما يعدّي الحد. أعداد مش نسب: والطالب اللي على الحد بالظبط جوّه القاعدة.'],
+    sections: ['Absence per section: every held session a student in that section was expected in, and the ones he missed. The percentage is the section total, so the highest ones stand out first.',
+      'الغياب حسب السكشن: كل محاضرة اتقدّمت وكان طالب السكشن ده متوقع فيها، واللي غابها. النسبة إجمالي السكشن، فالأعلى بيظهر الأول.'],
+    pack: ['The whole term in one document: the audit trail, every session with its length, coverage against the plan, the students closest to the limit, and absence per section. Ready to drop into an accreditation file. No threshold percentages are printed anywhere: the warning is a word, and the figures are the student\u2019s own.',
+      'الترم كله في مستند واحد: سجل التغييرات، وكل محاضرة بمدةها، والتغطية مقابل الخطة، والأقرب للحد، والغياب حسب السكشن. جاهز يتحط في ملف الاعتماد. مفيش نسب حد مطبوعة في أي مكان: الإنذار كلمة، والأرقام بتاعة الطالب نفسه.']
+  };
+  function packBody(id, course) {
+    if (id === 'audit') return auditSectionHtml(course);
+    if (id === 'lectures') return lecturesSectionHtml(course);
+    if (id === 'coverage') return coverageSectionHtml(course);
+    if (id === 'near') return nearSectionHtml(course);
+    if (id === 'sections') return sectionsSectionHtml(course);
+    return auditSectionHtml(course) + lecturesSectionHtml(course) + coverageSectionHtml(course) +
+      nearSectionHtml(course) + sectionsSectionHtml(course);
+  }
+  function packDocFor(id, course) {
+    var d = null;
+    for (var i = 0; i < PACK_DOCS.length; i++) if (PACK_DOCS[i].id === id) d = PACK_DOCS[i];
+    if (!d) d = PACK_DOCS[0];
+    var note = PACK_NOTES[d.id] || PACK_NOTES.audit;
+    return docShell({
+      title: ui(d.en, d.ar),
+      meta: packMeta(course),
+      note: ui(note[0], note[1]),
+      body: packBody(d.id, course)
+    });
+  }
+
+  function renderPacks() {
+    if (!db.me) { go({ name: 'signin' }); return; }
+    var courses = accCourses();
+    if (packState.course && courses.indexOf(packState.course) < 0) packState.course = '';
+    var courseChips = '<button class="lvlchip' + (packState.course ? '' : ' on') + '" data-pcourse="" type="button">' +
+        esc(ui('All courses', 'كل الكورسات')) + '</button>' +
+      courses.map(function (c) {
+        return '<button class="lvlchip' + (packState.course === c ? ' on' : '') + '" data-pcourse="' + esc(c) + '" type="button">' +
+          esc(c) + '</button>';
+      }).join('');
+    var docChips = PACK_DOCS.map(function (d) {
+      return '<button class="lvlchip' + (packState.doc === d.id ? ' on' : '') + '" data-pdoc="' + d.id + '" type="button">' +
+        esc(ui(d.en, d.ar)) + '</button>';
+    }).join('');
+    app.innerHTML =
+      '<main class="screen sheets docscren">' +
+        '<div class="topbar">' +
+          '<a class="back" data-nav="settings" href="#" aria-label="Back">' + ICON_BACK + '</a>' +
+          '<div class="head-text"><h1>' + esc(ui('Reports', 'التقارير')) + '</h1><p>' +
+            esc(ui('Six reports, ready to print', 'ست تقارير، جاهزة للطباعة')) + '</p></div>' +
+        '</div>' +
+        '<div class="lvlrow">' + courseChips + '</div>' +
+        '<div class="lvlrow">' + docChips + '</div>' +
+        printBar('packPrint') +
+        packDocFor(packState.doc, packState.course) +
+      '</main>';
+    bindPrint();
+    [].forEach.call(document.querySelectorAll('[data-pcourse]'), function (b) {
+      b.addEventListener('click', function () { packState.course = b.getAttribute('data-pcourse') || ''; renderPacks(); });
+    });
+    [].forEach.call(document.querySelectorAll('[data-pdoc]'), function (b) {
+      b.addEventListener('click', function () { packState.doc = b.getAttribute('data-pdoc') || 'audit'; renderPacks(); });
+    });
+  }
+
   function renderAccredit() {
     var d = accCompute();
     var months = accMonths(), courses = accCourses(), levels = levelList();
@@ -2330,7 +2955,7 @@
 
     var lectureLine = function (s) {
       var audit = cancelAuditText(s);
-      return esc((s.field_1 || 'Lecture') + ' \u00b7 ' + (s.field_2 ? fmtDateShort(s.field_2) : '') +
+      return esc(sessionName(s) + ' \u00b7 ' + (s.field_2 ? fmtDateShort(s.field_2) : '') +
         (sessionCourse(s) ? ' \u00b7 ' + sessionCourse(s) : '')) +
         (audit ? '<span class="acc-audit">' + esc(audit) + '</span>' : '');
     };
@@ -2398,8 +3023,8 @@
             outside +
           '</section>' +
           '<footer class="acc-foot">' + esc(ui(
-            'Compiled from the attendance records on this device. It is not a consolidated record of the sheet or of the other doctors\u2019 phones. A lecture counts as held when it was not cancelled and at least one check-in or an end time was recorded. Every cancellation is recorded with who cancelled it, when and why, and the lecture is listed above instead of being counted.',
-            'مُجمَّع من سجلات الحضور على الجهاز ده. مش سجل مجمّع من الشيت ولا من تليفونات الدكاترة التانية. المحاضرة بتتحسب اتقدّمت لو ما اتلغتش واتسجل عليها حضور واحد على الأقل أو وقت إنهاء. وكل إلغاء متسجّل بمين ألغى وامتى وليه، والمحاضرة مذكورة فوق بدل ما تتحسب.')) + '</footer>' +
+            'Compiled from the attendance records on this device. It is not a consolidated record of the sheet or of the other doctors\u2019 phones. A lecture counts as held when it was not cancelled and at least one check-in or an end time was recorded. Every cancellation is recorded with who cancelled it, when and why, and the lecture is listed above instead of being counted. Absence is counted by activity type: lectures and sections as one fraction, lab and practical each on its own. The student is denied when his absence passes the limit set for that activity type, and a student sitting exactly on the limit is still inside the rule.',
+            'مُجمَّع من سجلات الحضور على الجهاز ده. مش سجل مجمّع من الشيت ولا من تليفونات الدكاترة التانية. المحاضرة بتتحسب اتقدّمت لو ما اتلغتش واتسجل عليها حضور واحد على الأقل أو وقت إنهاء. وكل إلغاء متسجّل بمين ألغى وامتى وليه، والمحاضرة مذكورة فوق بدل ما تتحسب. والغياب بيتحسب حسب نوع النشاط: المحاضرات والسكاشن نسبة واحدة، والمعمل والعملي كل واحد لوحده. والطالب بيتحرم لما غيابه يعدّي الحد المحدد لنوع النشاط، واللي على الحد بالظبط لسه جوّه القاعدة.')) + '</footer>' +
         '</article>' +
       '</main>';
 
@@ -2441,19 +3066,20 @@
     var doneByType = LECTURE_TYPES_ON ? recordedByType() : null;
 
     var cards = rows.map(function (x) {
-      return '<li class="lecrow"><a class="rowcard leccard" data-nav="roster:' + esc(x.roster.id) + '" href="#">' +
-        '<span class="chip">' + ICON_DOC + '</span>' +
+      var inner = '<span class="chip">' + ICON_DOC + '</span>' +
         '<div class="txt"><h2>' + (x.roster.subject ? datum(x.roster.subject) : I18N.t('Roster')) + '</h2>' +
-        '<p>' + esc(rosterLabel(x.roster)) + '</p>' +
-        '<p class="sub2">' + esc(reportLine(x)) + '</p></div>' +
-        ICON_CHEV + '</a></li>';
+        '<p>' + esc(x.roster.id ? rosterLabel(x.roster) : ui('Started from the device list', 'بدأت من قائمة الجهاز')) + '</p>' +
+        '<p class="sub2">' + esc(reportLine(x)) + '</p></div>';
+      return x.roster.id
+        ? '<li class="lecrow"><a class="rowcard leccard" data-nav="roster:' + esc(x.roster.id) + '" href="#">' + inner + ICON_CHEV + '</a></li>'
+        : '<li class="lecrow"><div class="rowcard leccard">' + inner + '</div></li>';
     }).join('') || '<li class="emptyrow">No rosters yet, so there is nothing to report.</li>';
 
     app.innerHTML =
       '<main class="screen sheets docscren">' +
         '<div class="topbar">' +
           '<a class="back" data-nav="settings" href="#" aria-label="Back">' + ICON_BACK + '</a>' +
-          '<div class="head-text"><h1>Term report</h1><p>Expected against actual</p></div>' +
+          '<div class="head-text"><h1>' + esc(ui('Term report', 'تقرير الترم')) + '</h1><p>' + esc(ui('Expected against actual', 'المتوقع مقابل الحاضر')) + '</p></div>' +
         '</div>' +
         (LECTURE_TYPES_ON ?
         '<section class="card">' +
@@ -2465,11 +3091,19 @@
           '<p class="cline">' + esc(ui('Recorded by you on this device.', 'مسجّلة باسمك على الجهاز ده.')) + '</p>' +
         '</section>' : '') +
         '<section class="card">' +
-          '<p class="cstat">Roster totals</p>' +
+          '<p class="cstat">' + esc(ui('Roster totals', 'إجمالي الكشوف')) + '</p>' +
           '<p class="bigpct">' + Math.round(pct) + '%</p>' +
-          '<p class="cline">' + esc(tot.actual + ' of ' + tot.expected + ' expected attendances \u00b7 ' +
-            tot.recorded + ' lectures counted \u00b7 ' + tot.missing + ' not recorded' +
-            (tot.cancelled ? ' \u00b7 ' + tot.cancelled + ' cancelled' : '')) + '</p><p class="cline">This view uses all lectures linked to these rosters on this device. It has no term or year filter.</p>' +
+          '<p class="cline">' + esc((I18N.lang() === 'ar'
+            ? tot.actual + ' من ' + tot.expected + ' حضور متوقع \u00b7 ' +
+              countOf(tot.recorded, 'counted', 'محاضرة واحدة محسوبة', 'محاضرتين محسوبتين', 'محاضرات محسوبة') +
+              ' \u00b7 ' + countOf(tot.missing, 'not recorded', 'ما اتسجلش', 'ما اتسجلوش', 'ما اتسجلوش') +
+              (tot.cancelled ? ' \u00b7 ' + countOf(tot.cancelled, 'cancelled', 'ملغاة', 'ملغيتين', 'ملغاة') : '')
+            : tot.actual + ' of ' + tot.expected + ' expected attendances \u00b7 ' +
+              tot.recorded + (tot.recorded === 1 ? ' lecture counted' : ' lectures counted') + ' \u00b7 ' +
+              tot.missing + ' not recorded' +
+              (tot.cancelled ? ' \u00b7 ' + tot.cancelled + ' cancelled' : ''))) + '</p>' +
+          '<p class="cline">' + esc(ui('This view uses every lecture on this device, including the ones started from the device list with no roster. It has no term or year filter.',
+            'العرض ده بيستخدم كل محاضرة على الجهاز، بما فيها اللي بدأت من قائمة الجهاز من غير كشف. مفيش فلتر ترم أو سنة.')) + '</p>' +
           '<div class="cactions">' +
             '<button class="cbtn ghost" id="repExport" type="button">Download .xlsx</button>' +
             '<button class="cbtn primary" id="repPrint" data-print type="button">' +
@@ -2477,7 +3111,8 @@
           '</div>' +
         '</section>' +
         '<ul class="list">' + cards + '</ul>' +
-        '<p class="cnote">A lecture whose attendance was never recorded is counted on its own and is not treated as an absence. A recorded lecture with nobody present still counts, so a zero is a real zero.</p>' +
+        '<p class="cnote">' + esc(ui('A lecture whose attendance was never recorded is counted on its own and is not treated as an absence. A recorded lecture with nobody present still counts, so a zero is a real zero.',
+          'المحاضرة اللي ما اتسجلش ليها حضور بتتحسب لوحدها ومش بتتحسب غياب. والمحاضرة المسجّلة من غير ولا حاضر بتتحسب برضه، فالصفر صفر حقيقي.')) + '</p>' +
         termDoc() +
       '</main>';
 
@@ -2505,7 +3140,7 @@
       var total = ids.length;
       return '<li class="lecrow"><a class="rowcard leccard" data-nav="sheet:' + s.Id + '" href="#">' +
         '<span class="chip">' + ICON_DOC + '</span>' +
-        '<div class="txt"><h2>' + codeHtml(s.field_1 || I18N.t('Lecture')) + '</h2>' +
+        '<div class="txt"><h2>' + codeHtml(sessionName(s)) + '</h2>' +
         '<p>' + esc(fmtDateShort(s.field_2)) + ' &middot; ' + esc(fmtHM(s.field_3)) + '</p>' +
         '<p class="sub2">' + n + ' of ' + total + ' present</p></div>' +
         (isCancelled(s) ? '<span class="pill upcoming">Cancelled</span>' :
@@ -2514,7 +3149,8 @@
         cancelBtnHtml(s, 'listcancel') +
         (isAdmin() ? '<button class="delrow listdel" data-delsession="' + s.Id + '" type="button" aria-label="Delete lecture">' + ICON_TRASH + '</button>' : '') +
         '</li>';
-    }).join('') || '<li style="list-style:none;color:var(--secondary-readable);font-size:max(13px, 32 * var(--k))">No lectures recorded yet.</li>';
+    }).join('') || '<li style="list-style:none;color:var(--secondary-readable);font-size:max(13px, 32 * var(--k))">' +
+      esc(ui('No lectures recorded yet.', 'مفيش محاضرات متسجّلة لسه.')) + '</li>';
     /* This screen is the lecture list and nothing else. Settings, the
        connection and the sheet tools live behind the Settings icon on Home. */
 
@@ -2522,7 +3158,7 @@
       '<main class="screen sheets">' +
         '<div class="topbar">' +
           '<a class="back" data-nav="home" href="#" aria-label="Back">' + ICON_BACK + '</a>' +
-          '<div class="head-text"><h1>Attendance sheets</h1><p>All lectures</p></div>' +
+          '<div class="head-text"><h1>' + esc(ui('Attendance sheets', 'كشوف الحضور')) + '</h1><p>' + esc(ui('All lectures', 'كل المحاضرات')) + '</p></div>' +
         '</div>' +
         printBar('regPrint') +
         (cloudOn() ? '' :
@@ -2541,7 +3177,7 @@
         var sid = b.getAttribute('data-delsession');
         var lec = sessionById(sid) || {};
         var n = attendanceFor(sid).length;
-        if (!window.confirm(I18N.t('Delete "' + (lec.field_1 || 'Lecture') + '" from this device?\n\nIt removes the lecture and its ' + n + ' check-in' + (n === 1 ? '' : 's') + ' from this phone. The copy in the Google Sheet stays as it is.'))) return;
+        if (!window.confirm(I18N.t('Delete "' + sessionName(lec) + '" from this device?\n\nIt removes the lecture and its ' + n + ' check-in' + (n === 1 ? '' : 's') + ' from this phone. The copy in the Google Sheet stays as it is.'))) return;
         deleteLecture(sid);
         toast('Lecture deleted', 'ok');
         renderSheets();
@@ -2585,7 +3221,7 @@
       '<main class="screen sheet">' +
         '<div class="topbar">' +
           '<a class="back" data-nav="sheets" href="#" aria-label="Back">' + ICON_BACK + '</a>' +
-          '<div class="head-text"><h1>' + codeHtml(s.field_1 || I18N.t('Lecture')) + '</h1>' +
+          '<div class="head-text"><h1>' + codeHtml(sessionName(s)) + '</h1>' +
             '<p>' + esc(fmtDateLong(s.field_2)) + ' &middot; ' + clockLabel(s.field_3) + (isCancelled(s) ? ui(' &middot; Cancelled',' &middot; ملغية') : isEnded(s) ? ' &ndash; ' + clockLabel(s.field_4) : ui(' &middot; running',' &middot; شغالة')) + '</p></div>' +
         '</div>' +
         '<section class="summary">' +
@@ -2600,7 +3236,14 @@
         '<ul class="list">' + rows + '</ul>' +
         printBar('sheetPrint') +
         '<button class="export" id="exportBtn" type="button">Export sheet (xlsx)</button>' +
-        (isAdmin() ? '<button class="export dellect" id="delLecture" type="button">Delete this lecture</button>' : '') +
+        /* One control on this screen, and it says cancel, because cancelling
+           keeps the record and can be undone. Deleting a lecture outright stays
+           on the attendance list, beside the trash, for an Admin only. */
+        (canCancelLecture(s)
+          ? '<button class="cancel-lect sheet-cancel' + (isCancelled(s) ? ' on' : '') + '" id="cancelBtn" type="button">' +
+            (isCancelled(s) ? ICON_UNDO : ICON_NOENTRY) +
+            '<span>' + esc(isCancelled(s) ? ui('Restore lecture', 'رجّع المحاضرة') : ui('Cancel lecture', 'الغِ المحاضرة')) + '</span></button>'
+          : '') +
         lectureDoc(s) +
       '</main>';
 
@@ -2616,13 +3259,20 @@
         renderSheet(sessionById(s.Id) || s);
       });
     });
-    var delLecture = document.getElementById('delLecture');
-    if (delLecture) delLecture.addEventListener('click', function () {
-      var n = attendanceFor(s.Id).length;
-      if (!window.confirm(I18N.t('Delete "' + (s.field_1 || 'Lecture') + '" from this device?\n\nIt removes the lecture and its ' + n + ' check-in' + (n === 1 ? '' : 's') + ' from this phone. The copy in the Google Sheet stays as it is.'))) return;
-      deleteLecture(s.Id);
-      toast('Lecture deleted', 'ok');
-      go({ name: 'sheets' });
+    var cb2 = document.getElementById('cancelBtn');
+    if (cb2) cb2.addEventListener('click', function () {
+      if (!canCancelLecture(s)) {
+        toast(ui('Only the doctor who owns this lecture, or an Admin, can cancel it.',
+          'إلغاء المحاضرة متاح لدكتور المحاضرة أو الأدمن بس.'), 'err');
+        return;
+      }
+      if (isCancelled(s)) {
+        restoreLecture(s);
+        toast(ui('Lecture restored', 'المحاضرة رجعت'), 'ok');
+        renderSheet(sessionById(s.Id) || s);
+        return;
+      }
+      openCancelSheet(s, function () { renderSheet(sessionById(s.Id) || s); });
     });
     bindPrint();
   }
@@ -2642,6 +3292,10 @@
      this device only. The sheet keeps the row it was sent, because that is the
      record the university keeps. */
   function removeCheckin(sid, studentId) {
+    var s0 = sessionById(sid), st0 = studentById(studentId);
+    auditAdd({ action: 'uncheck', session: sid, sessionLabel: (s0 && s0.field_1) || '',
+      student: studentId, studentName: (st0 && st0.Title) || '',
+      before: ui('present', 'حاضر'), after: ui('absent', 'غايب') });
     var d = lsGet(LS_DB, { sessions: [], students: [], attendance: [] });
     d.attendance = (d.attendance || []).filter(function (a) {
       if (sessionOfKey(a.SessionStudentKey) !== String(sid)) return true;
@@ -2752,14 +3406,19 @@
       return (String(st.Title || '') + ' ' + String(st.field_1 || '')).toLowerCase().indexOf(q) >= 0;
     });
     var shown = list.slice(0, 80);
-    var chips = '<button class="lvlchip' + (levelFilter === '' ? ' on' : '') + '" data-level="">' +
-        esc(ui('All levels', 'كل الفرق')) + ' <b>' + all.length + '</b></button>' +
+    /* A chip is a name and a count. In Arabic the count goes inside its own
+       bidi island after the name, so "level 1, nobody in it" never renders as
+       two bare digits reordered by the right-to-left layout. */
+    var chip = function (value, on, label, count) {
+      return '<button class="lvlchip' + (on ? ' on' : '') + '" data-level="' + esc(value) + '">' +
+        '<span class="lvlname">' + esc(label) + '</span>' +
+        '<bdi class="lvlnum">(' + count + ')</bdi></button>';
+    };
+    var chips = chip('', levelFilter === '', ui('All levels', 'كل الفرق'), all.length) +
       levels.map(function (v) {
-        return '<button class="lvlchip' + (levelFilter === v ? ' on' : '') + '" data-level="' + esc(v) + '">' +
-          esc(v) + ' <b>' + byLevel(v) + '</b></button>';
+        return chip(v, levelFilter === v, ui('Level ' + v, 'الفرقة ' + v), byLevel(v));
       }).join('') +
-      '<button class="lvlchip' + (levelFilter === '~none' ? ' on' : '') + '" data-level="~none">' +
-        esc(ui('Unassigned', 'غير محدّد')) + ' <b>' + byLevel('~none') + '</b></button>';
+      chip('~none', levelFilter === '~none', ui('Unassigned', 'غير محدّد'), byLevel('~none'));
     var options = function (cur) {
       return '<option value=""' + (cur ? '' : ' selected') + '>' + esc(ui('\u2014 none', '\u2014 بدون')) + '</option>' +
         levels.map(function (v) {
@@ -2780,18 +3439,25 @@
       '<main class="screen sheet studentslist">' +
         '<div class="topbar">' +
           '<a class="back" data-nav="settings" href="#" aria-label="Back">' + ICON_BACK + '</a>' +
-          '<div class="head-text"><h1>Students</h1><p>' + all.length + ' on this device' +
-            (list.length !== all.length ? ' \u00b7 ' + list.length + ' shown' : '') + '</p></div>' +
+          '<div class="head-text"><h1>' + esc(ui('Students', 'الطلبة')) + '</h1><p>' + esc(
+            I18N.lang() === 'ar'
+              ? all.length + ' على الجهاز ده' + (list.length !== all.length ? ' \u00b7 ' + list.length + ' ظاهر' : '')
+              : all.length + ' on this device' + (list.length !== all.length ? ' \u00b7 ' + list.length + ' shown' : '')
+          ) + '</p></div>' +
         '</div>' +
-        '<input class="searchbox" id="stuSearch" type="search" placeholder="Search name or ID" value="' + esc(studentsQuery) + '">' +
+        '<input class="searchbox" id="stuSearch" type="search" placeholder="' + esc(ui('Search name or ID', 'ابحث بالاسم أو الرقم')) + '" value="' + esc(studentsQuery) + '">' +
         '<div class="lvlrow">' + chips + '</div>' +
         printBar('stuPrint') +
         '<ul class="list">' + rows + '</ul>' +
         (list.length > shown.length ? '<p class="nonote">Showing the first 80. Type a name or ID, or pick a level, to narrow it.</p>' : '') +
         '<div class="cactions"><button class="cbtn ghost" id="stuExport" type="button">' +
           esc(ui('Download this list (.xlsx)', 'نزّل القايمة دي (.xlsx)')) + '</button></div>' +
-        '<p class="cnote">A student with no level is not an error: they are listed as unassigned, they are their own row in every count, and you can set the level here or fill it in the sheet.</p>' +
-        '<p class="cnote">This list comes from the Students tab of the sheet. To remove a student, delete their row there and sync again: one list, one place to change it, and no phone can hide a student the others still see.</p>' +
+        '<p class="cnote">' + esc(ui('A student with no level is not an error: they are listed as unassigned, they are their own row in every count, and you can set the level here or fill it in the sheet.',
+          'الطالب اللي من غير فرقة مش مشكلة: بيتكتب «غير محدّد»، وبيبقى سطر لوحده في كل حساب، وتقدر تحدد الفرقة من هنا أو من الشيت.')) + '</p>' +
+        (levelList().length ? '' : '<p class="cnote">' + esc(ui('The sheet does not send a Level column yet, so every student shows as unassigned. Set the level here, and it is kept on this device.',
+          'الشيت لسه مبيبعتش عمود الفرقة، فكل الطلبة ظاهرين «غير محدّد». حدد الفرقة من هنا، وبتتحفظ على الجهاز ده.')) + '</p>') +
+        '<p class="cnote">' + esc(ui('This list comes from the Students tab of the sheet. To remove a student, delete their row there and sync again: one list, one place to change it, and no phone can hide a student the others still see.',
+          'القايمة دي جاية من تبويب الطلبة في الشيت. عشان تشيل طالب، امسح سطره هناك واعمل مزامنة تاني: قايمة واحدة ومكان واحد للتعديل، ومفيش تليفون يقدر يخبي طالب التانيين شايفينه.')) + '</p>' +
         studentsDoc() +
       '</main>';
 
@@ -2814,7 +3480,12 @@
         var id = sel.getAttribute('data-stu');
         var st = studentById(id);
         if (!st) return;
+        var wasLevel = String(st.level || '');
         st.level = String(sel.value || '').trim();
+        if (String(st.level) !== wasLevel) {
+          auditAdd({ action: 'level', student: id, studentName: st.Title || '',
+            before: wasLevel || ui('unassigned', 'غير محدّد'), after: st.level || ui('unassigned', 'غير محدّد') });
+        }
         var d = localRead();
         (d.students || []).forEach(function (x) {
           if (String(x.field_1 || '').trim() === String(id).trim()) x.level = st.level;
@@ -2971,6 +3642,9 @@
      "Section 7"), so a lecture and a section carrying the same number stay two
      different records. */
   var LECTURE_COUNT = 30;
+  /* Practical is exactly 20 days; every other type keeps the term's 30. */
+  var TYPE_TOTAL = { lecture: 30, section: 30, lab: 30, practical: 20 };
+  function typeTotal(t) { return TYPE_TOTAL[t] || LECTURE_COUNT; }
   var ORD_F = ['الأولى', 'الثانية', 'الثالثة', 'الرابعة', 'الخامسة', 'السادسة', 'السابعة', 'الثامنة', 'التاسعة', 'العاشرة',
     'الحادية عشرة', 'الثانية عشرة', 'الثالثة عشرة', 'الرابعة عشرة', 'الخامسة عشرة', 'السادسة عشرة', 'السابعة عشرة', 'الثامنة عشرة', 'التاسعة عشرة', 'العشرون',
     'الحادية والعشرون', 'الثانية والعشرون', 'الثالثة والعشرون', 'الرابعة والعشرون', 'الخامسة والعشرون', 'السادسة والعشرون', 'السابعة والعشرون', 'الثامنة والعشرون', 'التاسعة والعشرون', 'الثلاثون'];
@@ -2993,7 +3667,13 @@
   function lectureKey(n) { return typeById(lecType).en + ' ' + n; }
   function lectureLabel(n) {
     var ty = typeById(lecType);
+    if (lecType === 'practical') return dayName(n);
     return I18N.lang() === 'ar' ? ty.nounAr + ' ' + (ty.ord[n - 1] || n) : ty.en + ' ' + n;
+  }
+  /* «عملي — اليوم الأول» / "Practical - Day 1", the way the practical is named. */
+  function dayName(n) {
+    if (!n) return ui('Practical', 'عملي');
+    return I18N.lang() === 'ar' ? 'عملي — اليوم ' + (ORD_M[n - 1] || n) : 'Practical - Day ' + n;
   }
   /* The lecturer is the Doctor ID when the device is verified, the typed name
      otherwise: the same key decides the lock and the count. */
@@ -3013,6 +3693,10 @@
     var out = { lecture: {}, section: {}, lab: {}, practical: {} };
     (db.sessions || []).forEach(function (s) {
       if (sessionLecturer(s) !== key) return;
+      /* the stored type and day first; the name is only a fallback for records
+         made before those fields existed */
+      var day = parseInt(s.day, 10);
+      if (day > 0) { out[activityKind(s)][day] = true; return; }
       var m = /^(Lecture|Section|Lab|Practical) (\d+)$/.exec(String(s.field_1 || '').trim());
       if (m) out[m[1].toLowerCase()][parseInt(m[2], 10)] = true;
     });
@@ -3020,13 +3704,13 @@
   }
   function typeDone(done, t) { return (done && done[t]) || {}; }
   function typeAllDone(done, t) {
-    var d = typeDone(done, t);
-    for (var i = 1; i <= LECTURE_COUNT; i++) { if (!d[i]) return false; }
+    var d = typeDone(done, t), n = typeTotal(t);
+    for (var i = 1; i <= n; i++) { if (!d[i]) return false; }
     return true;
   }
   function firstOpen(done, t) {
-    var d = typeDone(done, t);
-    for (var i = 1; i <= LECTURE_COUNT; i++) { if (!d[i]) return i; }
+    var d = typeDone(done, t), n = typeTotal(t);
+    for (var i = 1; i <= n; i++) { if (!d[i]) return i; }
     return 1;
   }
   function setLecture(n) {
@@ -3054,7 +3738,7 @@
        again, the smallest way to keep the app usable. */
     var open = typeAllDone(done, lecType);
     var html = '';
-    for (var i = 1; i <= LECTURE_COUNT; i++) {
+    for (var i = 1; i <= typeTotal(lecType); i++) {
       var isDone = !!mine[i] && !open;
       html += '<button type="button" class="lecopt' + (isDone ? ' done' : '') + '" role="option" data-lec="' + i + '"' +
         (isDone ? ' aria-disabled="true"' : '') + ' aria-selected="' + (String(i) === String(sel) ? 'true' : 'false') + '">' +
@@ -3062,8 +3746,8 @@
         (isDone ? '<span class="lecdone">' + esc(ui('Done', 'تم')) + '</span>' : '') + '</button>';
     }
     if (open) {
-      html += '<p class="lecnote">' + esc(ui('All 30 of this type are recorded. You can pick any of them again.',
-        'كل الـ30 من النوع ده مسجّلين. تقدر تختار أي واحد تاني.')) + '</p>';
+      html += '<p class="lecnote">' + esc(ui('All ' + typeTotal(lecType) + ' of this type are recorded. You can pick any of them again.',
+        'كل الـ' + typeTotal(lecType) + ' من النوع ده مسجّلين. تقدر تختار أي واحد تاني.')) + '</p>';
     }
     var list = document.getElementById('fLectureList');
     if (list) list.innerHTML = html;
@@ -3215,6 +3899,7 @@
       '__metadata': { 'type': 'SP.Data.SessionsListItem' },
       'Title': 'S' + num,
       'field_1': lecture,
+      'day': LECTURE_TYPES_ON ? sessionNo({ field_1: lecture }) : 0,
       'field_2': todayISO(),
       'field_3': nowHM(),
       'field_4': '',
@@ -3233,9 +3918,15 @@
       var s = { Id: created.Id, Title: body.Title, field_1: lecture, field_2: body.field_2, field_3: body.field_3, field_4: '',
         DoctorName: doctor, DoctorId: body.DoctorId,
         rosterId: body.rosterId || '', subject: body.subject || '', group: body.group || '',
+        /* the activity type is recorded with the lecture, so a report never has
+           to guess it from the lecture name again */
+        type: LECTURE_TYPES_ON ? lecType : 'lecture',
+        day: body.day || 0,
         expected: body.expected || [] };
       if (ro) { try { localStorage.setItem(LS_LASTROSTER, ro.id); } catch (e2) { } }
       db.sessions.unshift(s);
+      auditAdd({ action: 'start', session: s.Id, sessionLabel: lecture, before: '',
+        after: ui('started', 'بدأت') + ' ' + body.field_3 });
       modal.hidden = true;
       btn.disabled = false;
       go({ name: 'live', id: s.Id });
@@ -4620,7 +5311,7 @@
         '<div class="topbar">' +
           '<a class="back" data-nav="' + back + '" href="#" aria-label="Back">' + ICON_BACK + '</a>' +
           '<div class="head-text"><h1>Connection</h1><p>Web App link and App Key' +
-            (PRODUCT.version ? ' \u00b7 ' + esc(PRODUCT.version) : '') + '</p></div>' +
+            (appVersion() ? ' \u00b7 ' + esc(appVersion()) : '') + '</p></div>' +
         '</div>' +
         keyErrorCard() +
         '<div class="cfield"><label for="cUrl">WEB APP URL</label>' +
@@ -5123,13 +5814,18 @@
               esc(ui('Attendance by course and level, with the denominators, for a reviewer. Print or save as PDF.',
                 'الحضور حسب الكورس والفرقة، بالأرقام اللي اتحسبت منها، للمراجع. اطبعها أو احفظها PDF.')) +
             '</p></div>' + ICON_CHEV + '</a></li>' +
+          '<li><a class="rowcard" data-nav="packs" href="#"><span class="chip">' + ICON_DOC + '</span>' +
+            '<div class="txt"><h2>' + esc(ui('Reports', 'التقارير')) + '</h2><p>' +
+              esc(ui('Audit trail, every session, coverage, students near the limit, sections, and the end-of-term pack. Print or save as PDF.',
+                'سجل التغييرات، وكل محاضرة، والتغطية، والأقرب للحد، والسكاشن، وملف آخر الترم. اطبعها أو احفظها PDF.')) +
+            '</p></div>' + ICON_CHEV + '</a></li>' +
           (CAN_SWITCH
             ? '<li><a class="rowcard" data-nav="identity" href="#"><span class="chip">' + ICON_DOC + '</span>' +
               '<div class="txt"><h2>Institutions</h2><p>' + datum(facultyName() + (universityName() ? ' \u00b7 ' + universityName() : '')) + ui(' · view profiles',' · عرض الجهات') + '</p></div>' + ICON_CHEV + '</a></li>'
             : '') + '</ul>' +
         downloadCard() +
         '<p class="cnote">' + esc(PRODUCT.name || 'SigmaTrack') +
-          (PRODUCT.version ? ' ' + esc(PRODUCT.version) : '') + '</p>' +
+          (appVersion() ? ' ' + esc(appVersion()) : '') + '</p>' +
         degreeSheet() +
       '</main>';
 
@@ -5661,6 +6357,11 @@
   }
 
   function go(r) {
+    var out = routeGo(r);
+    syncNav();
+    return out;
+  }
+  function routeGo(r) {
     route = r;
     if (r.name === 'live') { var s = sessionById(r.id); if (s) return renderLive(s); }
     if (r.name === 'sheet') { var s2 = sessionById(r.id); if (s2) return renderSheet(s2); }
@@ -5669,6 +6370,7 @@
     if (r.name === 'roster') return renderRoster(r.id);
     if (r.name === 'report') return renderReport();
     if (r.name === 'accredit') return renderAccredit();
+    if (r.name === 'packs') return renderPacks();
     if (r.name === 'admin') {
       if (!canReport()) {
         toast('Merging sheets is for an Admin or a Supervisor', 'err');
@@ -5764,6 +6466,13 @@
      is on, that doctor was checked against the sheet. */
   function entryRoute() {
     var inApp = db.me && (!requireId() || meVerified());
+    /* The PIN is not kept on the device any more, so a doctor who reopens the
+       app types it again. Without it the sheet would refuse every check-in, so
+       the app asks before the first row is written rather than after. */
+    if (inApp && requireId() && cloudOn() && !(db.me && db.me.pin)) {
+      signin = { view: 'pin', busy: false, error: '', note: '', id: String(db.me.id || ''), name: db.me.name || '' };
+      return { name: 'signin' };
+    }
     return inApp ? { name: 'home' } : { name: 'signin' };
   }
 
@@ -5822,13 +6531,58 @@
     });
   }
 
+  /* ---------------- wide screens ----------------
+     A phone-shaped app on a desktop leaves most of the window empty. From
+     1024px the sections move into a side rail and the content uses the rest.
+     The rail is created once and lives outside #app, so every re-render keeps
+     it; every style for it sits inside one media query, so a phone is untouched. */
+  var dnav = null;
+  var ICON_NAV_HOME = '<svg viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10.4 12 4l8 6.4V20a1 1 0 0 1-1 1h-4.6v-6H9.6v6H5a1 1 0 0 1-1-1z"/></g></svg>';
+  var ICON_NAV_STUDENTS = '<svg viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8.4" r="3.2"/><path d="M3.6 19.4c.5-3 2.8-4.8 5.4-4.8s4.9 1.8 5.4 4.8"/><path d="M16.4 6.4a2.6 2.6 0 0 1 0 5.2M18 19.4c-.2-1.6-.7-2.9-1.6-3.8 2 .3 3.5 1.7 4 3.8z"/></g></svg>';
+  var ICON_NAV_REPORT = '<svg viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 19.5h15"/><path d="M7 19.5v-6.2M12 19.5V7.4M17 19.5v-9"/></g></svg>';
+  var ICON_NAV_GEAR = '<svg viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3.1"/><path d="M12 3.4v2.2M12 18.4v2.2M4.9 7.9l1.9 1.1M17.2 15l1.9 1.1M4.9 16.1l1.9-1.1M17.2 9l1.9-1.1"/></g></svg>';
+  var ICON_NAV_ACCREDIT = '<svg viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3.6h7.4L19 8.2V20a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4.6a1 1 0 0 1 1-1z"/><path d="M14 3.8V8h4.2"/><path d="m9.4 14.4 1.9 1.9 3.6-3.9"/></g></svg>';
+
+  function navItems() {
+    var out = [
+      { r: 'home', label: ui('Home', 'الرئيسية'), icon: ICON_NAV_HOME },
+      { r: 'sheets', label: ui('Lectures', 'المحاضرات'), icon: ICON_DOC }
+    ];
+    if (isAdmin()) out.push({ r: 'students', label: ui('Students', 'الطلبة'), icon: ICON_NAV_STUDENTS });
+    out.push({ r: 'report', label: ui('Term report', 'تقرير الترم'), icon: ICON_NAV_REPORT });
+    out.push({ r: 'accredit', label: ui('Accreditation', 'الاعتماد'), icon: ICON_NAV_ACCREDIT });
+    out.push({ r: 'settings', label: ui('Settings', 'الإعدادات'), icon: ICON_NAV_GEAR });
+    return out;
+  }
+  function syncNav() {
+    if (!dnav) return;
+    var here = route && route.name ? route.name : 'home';
+    dnav.innerHTML =
+      '<div class="dnav-mark">' + instMarkup() + '</div>' +
+      '<ul>' + navItems().map(function (it) {
+        var on = here === it.r || (it.r === 'sheets' && (here === 'sheet' || here === 'live'));
+        return '<li><a href="#" data-nav="' + it.r + '" class="dnavitem' + (on ? ' on' : '') + '">' +
+          it.icon + '<span>' + esc(it.label) + '</span></a></li>';
+      }).join('') + '</ul>' +
+      '<div class="dnav-foot">' +
+        '<b>' + esc((db.me && db.me.name) || ui('Not signed in', 'مش مسجّل')) + '</b>' +
+        '<span>' + esc(roleOf() || '') + '</span>' +
+      '</div>';
+  }
+
   function boot() {
+    dnav = document.createElement('nav');
+    dnav.id = 'dnav';
+    dnav.setAttribute('aria-label', ui('Sections', 'الأقسام'));
+    document.body.insertBefore(dnav, app);
+
     fitWidth();
     window.addEventListener('resize', fitWidth);
     window.addEventListener('orientationchange', fitWidth);
     applyTheme();
     watchUpdates();
     migrateLegacy();
+    scrubStoredPins();
     appSetLoad();
     try { db.doctor = localStorage.getItem(LS_DOCTOR) || ''; } catch (e) { }
     app.innerHTML = '<main class="screen home"><p style="padding:40px;font:16px system-ui;color:var(--secondary-readable)">Loading…</p></main>';

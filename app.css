@@ -2570,3 +2570,148 @@ html[data-theme="dark"] .accactions .cbtn.ghost,
 html[data-theme="dark"] .docscren .cactions .cbtn.ghost { background: #232E36; color: #E7EDF0; }
 html[data-theme="dark"] .accactions .cbtn.primary,
 html[data-theme="dark"] .docscren .cactions .cbtn.primary { background: #1F4E5F; color: #FFFFFF; }
+
+/* =====================================================================
+   v80 · wide screens
+   Every rule in this block lives inside one min-width query. A phone never
+   matches it, so 393 and 360 render exactly as they did: same column, same
+   rhythm, same sizes. From 1024px the sections move into a side rail and the
+   content uses the width of the window. Same colours, type, icons and
+   components - only the arrangement changes.
+   ===================================================================== */
+#dnav { display: none; }
+
+@media (min-width: 1024px) {
+  body { display: grid; grid-template-columns: 264px minmax(0, 1fr); min-height: 100dvh; background: #F7F8FA; }
+  #dnav {
+    display: flex; flex-direction: column; gap: 8px;
+    height: 100dvh; padding: 26px 16px 18px; box-sizing: border-box;
+    background: #fff; border-right: 1px solid #E6EAED; overflow-y: auto;
+  }
+  .dnav-mark { padding: 0 8px 16px; border-bottom: 1px solid #EDF0F2; margin-bottom: 6px; }
+  .dnav-mark .imark { max-width: 100%; height: auto; }
+  #dnav ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+  .dnavitem {
+    display: flex; align-items: center; gap: 12px; padding: 11px 12px; border-radius: 12px;
+    color: var(--ink); text-decoration: none; font-size: 15px; font-weight: 600; line-height: 1.2;
+  }
+  .dnavitem svg { width: 20px; height: 20px; flex: 0 0 auto; color: #8A939D; }
+  .dnavitem:hover { background: #F3F6F7; }
+  .dnavitem.on { background: #EAF2F0; color: var(--teal); }
+  .dnavitem.on svg { color: var(--teal); }
+  .dnav-foot { margin-top: auto; padding: 14px 10px 0; border-top: 1px solid #EDF0F2;
+    display: flex; flex-direction: column; gap: 2px; font-size: 12.5px; color: var(--muted); }
+  .dnav-foot b { color: var(--ink); font-weight: 600; }
+  html[data-theme="dark"] #dnav { background: #141C22; border-right-color: #22303A; }
+  html[data-theme="dark"] .dnavitem { color: #E7EDF0; }
+  html[data-theme="dark"] .dnavitem.on { background: #14251C; color: #9AD3B4; }
+  html[data-theme="dark"] .dnav-foot b { color: #E7EDF0; }
+
+  /* the column becomes the content pane */
+  #app { min-height: 100dvh; }
+  .screen { width: 100%; max-width: none; margin: 0; height: 100dvh; }
+
+  /* one column of cards becomes rows of cards */
+  .home .lectures { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .sheets .list, .live .attendees, .now .list, .admin .list, .identity .list {
+    display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-content: start; align-items: start;
+  }
+  .sheet .list { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-content: start; align-items: start; }
+  .attendees .att-div, .list .att-div { grid-column: 1 / -1; }
+  .sheets .lecrow, .sheet .list > li, .home .lectures li { min-width: 0; }
+  .sheet .summary, .live .summary { max-width: 720px; }
+
+  /* documents and their tables take the room */
+  .acc-doc { max-width: none; }
+  .accfilters, .accactions { max-width: none; }
+
+  /* Settings, the team card and the admin tools: two cards to a row */
+  .screen.settings, .screen.admin, .screen.identity, .screen.docscren {
+    display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-auto-rows: min-content; gap: 18px; align-content: start;
+    height: 100dvh; overflow-y: auto; padding-bottom: 40px;
+  }
+  .screen.settings > .topbar, .screen.settings > .docbar,
+  .screen.admin > .topbar, .screen.identity > .topbar, .screen.docscren > .topbar,
+  .screen.settings > .cnote, .screen.docscren > .cnote,
+  .screen.admin > .cnote, .screen.identity > .cnote { grid-column: 1 / -1; }
+  .screen.settings > section, .screen.admin > section, .screen.identity > section { min-width: 0; margin: 0; }
+  .screen.settings .cloudcard, .screen.admin .card, .screen.identity .card { margin: 0; }
+  .screen.settings .topbar, .screen.admin .topbar, .screen.identity .topbar, .screen.docscren .topbar { margin-bottom: 4px; }
+}
+
+/* fixes inside the wide query */
+@media (min-width: 1024px) {
+  .dnav-mark .imark, .dnav-mark img, .dnav-mark svg { display: block; width: 150px; max-width: 150px; height: auto; }
+  .screen { min-width: 0; }
+  .screen.settings .topbar, .screen.admin .topbar, .screen.identity .topbar, .screen.docscren .topbar {
+    display: flex; align-items: center; gap: 18px; position: relative; }
+  .screen.settings .topbar .back, .screen.admin .topbar .back,
+  .screen.identity .topbar .back, .screen.docscren .topbar .back { position: static; flex: 0 0 auto; }
+  .screen.settings .topbar .head-text, .screen.admin .topbar .head-text,
+  .screen.identity .topbar .head-text, .screen.docscren .topbar .head-text { position: static; flex: 1 1 auto; min-width: 0; }
+  .screen.docscren > .card, .screen.docscren > .list { grid-column: 1 / -1; }
+  .screen.docscren .list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+}
+
+/* =====================================================================
+   v81 · the live lecture screen on a wide window
+   The ID/scan bar and the buttons are pinned to the bottom edge on a phone,
+   where the list scrolls under them. On a wide screen there is no need to
+   overlap anything, so they go back into the flow, and the print action moves
+   up beside the figures it prints. Phone rules are untouched.
+   ===================================================================== */
+@media (min-width: 1024px) {
+  .screen.live {
+    display: grid; grid-template-columns: minmax(0, 1fr) auto;
+    grid-auto-rows: min-content; gap: 14px 18px; align-content: start;
+    height: 100dvh; overflow-y: auto; padding-bottom: 28px;
+  }
+  .live > .topbar { grid-column: 1 / -1; }
+  .live > .summary { grid-column: 1; max-width: none; }
+  .live > .docbar { grid-column: 2; grid-row: 2; align-self: center; justify-content: flex-end; margin: 0; }
+  .live > .att-head { grid-column: 1 / -1; }
+  .live > .attendees { grid-column: 1 / -1; overflow: visible; }
+  .live > .checkin, .live > .end, .live > .cancel-lect, .live > .cancelnote {
+    grid-column: 1 / -1; position: relative; top: auto; bottom: auto; left: auto; right: auto;
+    width: 100%; margin-left: 0; margin-right: 0;
+  }
+  .live > .checkin { margin-top: 6px; }
+  .live > .end { margin-top: 0; }
+  .live > .cancel-lect { margin-top: 0; }
+  .live > .cancelnote { margin-top: 0; }
+}
+
+/* v81 · the cancel control on the lecture sheet, and chips that survive RTL */
+.sheet .cancel-lect {
+  display: flex; align-items: center; justify-content: center; gap: calc(26 * var(--k));
+  margin: calc(10 * var(--k)) calc(60 * var(--k)) 0; min-height: 48px;
+  padding: calc(16 * var(--k)) calc(24 * var(--k)); width: auto;
+  border-radius: calc(24 * var(--k)); border: calc(2 * var(--k)) solid #E3E8EB; background: #fff;
+  color: var(--ink); font: inherit; font-size: max(15px, calc(30 * var(--k))); font-weight: 600; cursor: pointer;
+}
+.sheet .cancel-lect svg { width: calc(40 * var(--k)); height: calc(40 * var(--k)); flex: 0 0 auto; color: #8A939D; }
+.sheet .cancel-lect.on { border-color: #CFE0DA; background: #F3F8F6; color: var(--teal); }
+.sheet .cancel-lect.on svg { color: var(--teal); }
+html[data-theme="dark"] .sheet .cancel-lect { background: #1B242A; border-color: #2A343B; color: #E7EDF0; }
+html[data-theme="dark"] .sheet .cancel-lect.on { background: #14251C; border-color: #24402C; color: #9AD3B4; }
+
+.lvlchip .lvlname { margin-inline-end: calc(10 * var(--k)); }
+.lvlchip .lvlnum { font-weight: 700; }
+
+/* =====================================================================
+   v83 · absence warnings by activity type
+   Green is the first warning, orange the second, red the third - the colour is
+   Ali's choice and matches the traffic light a doctor already reads.
+   ===================================================================== */
+.absmark { display: inline-flex; align-items: center; gap: calc(6 * var(--k)); }
+.absmark i { font-style: normal; font-size: max(9px, calc(18 * var(--k))); font-weight: 700; opacity: .8; }
+.absmark.green { color: #1B7A46; background: #E9F6EE; border-color: #BFE3CE; }
+.absmark.orange, .absmark.amber { color: #9A5B00; background: #FFF4E3; border-color: #F2D6A8; }
+.absmark.red { color: #A3121F; background: #FCEBEC; border-color: #F0C9CC; }
+html[data-theme="dark"] .absmark.green { color: #8FE0B4; background: #12251A; border-color: #24402C; }
+html[data-theme="dark"] .absmark.orange, html[data-theme="dark"] .absmark.amber { color: #F3C07B; background: #241D12; border-color: #4A3A20; }
+html[data-theme="dark"] .absmark.red { color: #FF9AA2; background: #241315; border-color: #5A2A30; }
+/* the standing of a student against the denial line, under the warning name in the printed table */
+.acc-doc .thin { display: inline-block; font-weight: 400; font-size: 10.5px; color: #555; line-height: 1.35; }
