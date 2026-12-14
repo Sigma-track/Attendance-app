@@ -76,6 +76,11 @@ window.BRAND = {
       facultyEn: 'Faculty of Nursing',
       universityAr: 'الجامعة البريطانية في مصر',
       universityEn: 'British University in Egypt',
+      /* The list now carries two nursing entries: this one is the doctor's
+         app, and the row under it opens the student page. The role line is
+         what tells a doctor reading the list which one is which. */
+      roleAr: 'تطبيق الدكتور',
+      roleEn: 'Doctor app',
       /* The badge beside the name: a square PNG for this faculty, transparent
          background, drawn at the same box as the letter. Empty falls back to
          the letter in `short`. */
@@ -95,6 +100,26 @@ window.BRAND = {
       }
     }
   },
+  /* Rows in the hub that open another build instead of switching this one.
+     They are not institutions holding records on this phone, so they carry no
+     data and no `canSwitch`: tapping one leaves the app for that build, and
+     the browser's back returns here. Same card as the rows above them. */
+  links: [
+    {
+      id: 'nursing-student',
+      href: 'nursing-student/',
+      facultyAr: 'كلية التمريض',
+      facultyEn: 'Faculty of Nursing',
+      roleAr: 'تسجيل الطلبة',
+      roleEn: 'Student registration',
+      subAr: 'صفحة الطالب وشاشة التسجيل',
+      subEn: 'Student page and the registration screen',
+      badgeLogo: 'assets/faculty-badge.png',
+      uniLogo: 'assets/university-mark.png',
+      uniLogoDark: 'assets/university-mark-dark.png'
+    }
+  ],
+
   /* The product identity. Transparent light and dark footer artworks.
      show:false takes the logo out of the app. */
   product: {

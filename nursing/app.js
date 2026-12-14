@@ -156,6 +156,13 @@
     var pr = p || PROFILE;
     return nameIn(pr.facultyAr, pr.facultyEn) || pr.name || 'Attendance';
   }
+  /* The role line a row shows under the institution's name: two nursing rows
+     are the same faculty, so each one says which it is. Empty when the
+     institution carries no role. */
+  function roleLine(p) {
+    var r = nameIn(p.roleAr, p.roleEn);
+    return r ? '<span class="rrole">' + esc(r) + '</span>' : '';
+  }
   function universityName(p) {
     var pr = p || PROFILE;
     return nameIn(pr.universityAr, pr.universityEn);
@@ -6125,9 +6132,22 @@
         lead = '<span class="chip">' + esc((p.short || p.name || '?').slice(0, 2).toUpperCase()) + '</span>';
       }
       return '<li><button class="rowcard" data-pick="' + esc(id) + '" type="button">' + lead +
-        '<div class="txt"><h2>' + esc(facultyName(p) || id) + '</h2>' +
+        '<div class="txt"><h2>' + esc(facultyName(p) || id) + roleLine(p) + '</h2>' +
         '<p>' + (on ? 'Showing now' : 'Tap to switch') + '</p></div>' +
         (on ? '<span class="tick">' + ICON_TICK + '</span>' : ICON_CHEV) + '</button></li>';
+    }).join('');
+
+    /* A row that opens another build rather than switching this one: the same
+       card, with the role line saying which institution it is and a line under
+       it saying what it opens. It is a plain link, so the browser's back
+       returns to this screen. */
+    var linkRows = (BRAND.links || []).map(function (l) {
+      var lead = l.badgeLogo
+        ? '<span class="idlock">' + badgeImg(l, 'lgfac') + crestImg(l) + '</span>'
+        : '<span class="chip">' + esc((l.short || l.nameEn || '?').slice(0, 2).toUpperCase()) + '</span>';
+      return '<li><a class="rowcard linkrow" href="' + esc(l.href) + '">' + lead +
+        '<div class="txt"><h2>' + esc(nameIn(l.facultyAr, l.facultyEn)) + roleLine(l) + '</h2>' +
+        '<p>' + esc(nameIn(l.subAr, l.subEn)) + '</p></div>' + ICON_CHEV + '</a></li>';
     }).join('');
 
     app.innerHTML =
@@ -6139,7 +6159,7 @@
           '<a class="back" data-nav="home" href="#" aria-label="Back">' + ICON_BACK + '</a>' +
           '<div class="head-text"><h1>Institutions</h1><p>Name and logo per university</p></div>' +
         '</div>' +
-        '<ul class="list">' + rows +
+        '<ul class="list">' + rows + linkRows +
           /* The note lives inside the list, so it sits right under the rows
              instead of floating at the foot of the page. */
           '<li class="idhelp-li"><section class="idhelp">' +

@@ -52,6 +52,20 @@ a { color: var(--teal); }
 
 /* the landing page */
 .pick { width: 100%; max-width: 430px; padding: calc(18px + env(safe-area-inset-top)) calc(16px + env(safe-area-inset-right)) calc(28px + env(safe-area-inset-bottom)) calc(16px + env(safe-area-inset-left)); display: flex; flex-direction: column; gap: 14px; }
+/* Back to the doctor's app, where this page is opened from. A pill with a
+   thumb-sized target (44px) rather than a bare arrow, so it also says where it
+   goes. It sits on its own line above the header, so it never crowds the
+   faculty's mark or name. The arrow points the way back reads in the page's
+   direction the page lays out in: left here, right if it is ever set to rtl. */
+.pick .backapp {
+  align-self: flex-start; display: inline-flex; align-items: center; gap: 4px;
+  min-height: 44px; padding: 0 14px; border-radius: 999px;
+  background: var(--card); border: 1px solid var(--track); color: var(--teal);
+  text-decoration: none; font-size: 13.5px; font-weight: 600;
+}
+.pick .backapp svg { width: 18px; height: 18px; flex: 0 0 auto; }
+html[dir="rtl"] .pick .backapp svg { transform: scaleX(-1); }
+html[data-theme="dark"] .pick .backapp { background: #16202A; border-color: #26323C; color: #8AD6E9; }
 .pick h1 { margin: 6px 0 0; font-size: 21px; }
 .pick p { margin: 0; font-size: 14px; line-height: 1.55; color: var(--muted); }
 .pick a.tile {

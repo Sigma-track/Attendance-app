@@ -1008,6 +1008,16 @@ html[data-theme="dark"] .lecopt.done { color: #7C8890; }
 .screen.identity .list { margin-top: calc(34 * var(--k)); }
 .screen.identity .rowcard { width: 100%; border: 0; text-align: left; font: inherit; color: inherit; cursor: pointer; }
 .screen.identity .rowcard h2 { white-space: normal; }
+/* The role line inside a row's title: the list carries two nursing entries, the
+   doctor's app and the student page, so each says which it is on its own line
+   under the faculty's name. */
+.screen.identity .rrole {
+  display: block; margin-top: calc(6 * var(--k));
+  font-size: max(12px, calc(27 * var(--k))); font-weight: 600; color: var(--teal);
+}
+html[data-theme="dark"] .screen.identity .rrole { color: #05A5D7; }
+/* A row that opens another build is a link, so it gets no button chrome. */
+.screen.identity a.rowcard { text-decoration: none; }
 .screen.identity .idlogo { flex: 0 0 auto; width: calc(150 * var(--k)); height: calc(96 * var(--k)); display: flex; align-items: center; }
 .screen.identity .idlogo img { max-width: 100%; max-height: 100%; display: block; }
 /* The faculty row: the faculty's badge and the university's crest side by side,
