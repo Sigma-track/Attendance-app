@@ -65,6 +65,8 @@
     minutes: ['يفضل مفتوح', 'Stays open'],
     min: ['دقيقة', 'min'],
     hall: ['حدّد القاعة من موقعي', 'Use my location as the hall'],
+    needHall: ['لازم تحدّد القاعة من موقعك عشان تفتح التسجيل.', 'Turn on the hall from your location to open registration.'],
+    noGeo: ['مش قادرين ناخد موقعك. اسمح للمتصفح بالموقع وحاول تاني.', 'We could not read your location. Allow location in the browser and try again.'],
     hallNote: ['الضغط جوه ١٢٠ متر يتأكد؛ بره أو من غير موقع بيتسجل وميتعلّمش كمؤكد.',
       'A tap inside 120 m is confirmed; outside it, or with no location, it is kept and marked unconfirmed.'],
     open: ['افتح التسجيل', 'Open registration'],
@@ -293,7 +295,8 @@
         '<div class="rg-rowtext"><b>' + esc(t('hall')) + '</b><span>' + esc(t('hallNote')) + '</span></div>' +
         '<button class="rg-switch' + (st.hall ? ' on' : '') + '" id="rgHall" type="button" role="switch" aria-checked="' + (st.hall ? 'true' : 'false') + '"><i></i></button>' +
       '</div>' +
-      '<button class="rg-btn" type="button" id="rgOpen"' + (st.busy === 'open' ? ' disabled' : '') + '>' +
+      (st.hall ? '' : '<p class="rg-note rg-why">' + esc(t('needHall')) + '</p>') +
+      '<button class="rg-btn" type="button" id="rgOpen"' + ((st.busy === 'open' || !st.hall) ? ' disabled' : '') + '>' +
         esc(st.busy === 'open' ? t('opening') : t('open')) + '</button>' +
       '</div>';
   }
@@ -504,6 +507,9 @@
   }
 
   function openWindow() {
+    /* The hall is compulsory: without it there is no radius, and every tap
+       would count. */
+    if (!st.hall) { st.err = t('needHall'); render(); return; }
     var course = String(st.course || '').trim();
     if (!course) {
       var el = document.getElementById('rgCourse');
@@ -531,7 +537,7 @@
         pull();
       }, function (e) {
         st.busy = '';
-        st.err = e.message || t('noNet');
+        st.err = e.code === 'NO_PLACE' ? t('noGeo') : (e.message || t('noNet'));
         render();
       });
     };

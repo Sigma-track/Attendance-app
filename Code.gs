@@ -1437,6 +1437,17 @@ function openWindow_(actorId, spec) {
   if (closes.getTime() <= opens.getTime()) {
     return { ok: false, code: 'BAD_REQUEST', error: 'The window closes before it opens' };
   }
+  /* The hall is compulsory: the radius is what decides present from absent, so
+     a lecture opened without a place would count everyone who taps. The screen
+     keeps the button disabled; this refuses a caller that skips the screen. */
+  var lat = (s.lat == null || s.lat === '' ? null : Number(s.lat));
+  var lng = (s.lng == null || s.lng === '' ? null : Number(s.lng));
+  if (lat == null || lng == null || isNaN(lat) || isNaN(lng)) {
+    return {
+      ok: false, code: 'NO_PLACE',
+      error: 'A self registration lecture needs the hall: open it from your location'
+    };
+  }
   var key = date + '|' + course + '|' + type + '|' + opens.getTime();
   var win = {
     key: key,
@@ -1446,13 +1457,13 @@ function openWindow_(actorId, spec) {
     date: date,
     opensAt: opens.toISOString(),
     closesAt: closes.toISOString(),
-    hall: !!s.hall,
+    hall: true,
     level: clean_(s.level),
     group: clean_(s.group),
     doctorId: d.id,
     doctor: d.name,
-    lat: (s.lat == null || s.lat === '' ? null : Number(s.lat)),
-    lng: (s.lng == null || s.lng === '' ? null : Number(s.lng)),
+    lat: lat,
+    lng: lng,
     radius: (s.radius == null || s.radius === '' ? 100 : Math.min(Math.max(Number(s.radius) || 100, 20), 120)),
     max: (s.max == null || s.max === '' ? 500 : Number(s.max)),
     spot: (s.spot == null || s.spot === '' ? 0 : Number(s.spot))
@@ -1564,6 +1575,15 @@ function confirmWindow_(actorId, windowKey) {
   }
   if (msOf_(w.closesAt) > Date.now()) {
     return { ok: false, code: 'STILL_OPEN', error: 'Close the registration first' };
+  }
+  /* A lecture with no hall has no radius, so nothing in it can be called
+     present. Windows opened before the hall became compulsory cannot be
+     confirmed. */
+  if (w.lat == null || w.lng == null) {
+    return {
+      ok: false, code: 'NO_PLACE',
+      error: 'This lecture has no hall, so nothing can be confirmed for it'
+    };
   }
 
   var rows = selfRegRows_(w.key);
