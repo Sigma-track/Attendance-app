@@ -209,7 +209,7 @@
 
   /* The build this file is. Bump it with the cache name so a doctor can tell
      from the app itself whether the phone took the new version. */
-  var BUILD_VERSION = 'V85';
+  var BUILD_VERSION = 'V93';
   function appVersion() { return BUILD_VERSION; }
   function productMarkup(cls) {
     return PRODUCT.show && PRODUCT.logo ? themedLogo(PRODUCT, cls, PRODUCT.name || '') : '';
@@ -276,7 +276,10 @@
   }
   function initials(name) {
     var p = String(name || '').trim().split(/\s+/);
-    return ((p[0] || '')[0] || '') + ((p[1] || '')[0] || '');
+    var a = (p[0] || '')[0] || '', b = (p[1] || '')[0] || '';
+    /* A thin space between the two letters, so Arabic initials never join into
+       one shape that reads as a different letter. */
+    return b ? a + '\u2009' + b : a;
   }
   function toast(msg, kind) {
     toastEl.textContent = I18N.t(msg);
@@ -639,6 +642,14 @@
     return 0;
   }
   function sessionName(s) {
+    /* A build without numbered lecture types has no number to show: the
+       doctor typed the name himself, so that name is the title. The number
+       rule below belongs to a faculty that teaches in numbered lectures. */
+    if (!LECTURE_TYPES_ON) {
+      var typed = String((s && s.field_1) || '').trim();
+      if (typed) return typed;
+      return I18N.lang() === 'ar' ? 'محاضرة' : 'Lecture';
+    }
     var kind = activityKind(s), n = sessionNo(s);
     if (kind === 'practical') return dayName(n);
     var ty = (typeof typeById === 'function' ? typeById(kind) : null) || { ar: 'محاضرة', en: 'Lecture' };
@@ -1626,7 +1637,7 @@
       return '<li class="lectrow"><a class="lecture" data-nav="live:' + s.Id + '" href="#">' +
         '<span class="chip">' + ICON_DOC + '</span>' +
         '<div class="ltext"><h2>' + codeHtml(sessionName(s)) + '</h2>' +
-        '<p><span class="lecture-when">' + esc(fmtDateShort(s.field_2)) + ' &middot; ' + clockLabel(s.field_3) + '</span><span class="lecture-divider" aria-hidden="true"> &middot; </span><span class="lecture-count">' + n + ' of ' + tot + ' present</span>' + legacy + '</p></div>' +
+        '<p><span class="lecture-when">' + esc(fmtDateShort(s.field_2)) + ' &middot; ' + clockLabel(s.field_3) + '</span><span class="lecture-count">' + n + ' of ' + tot + ' present</span>' + legacy + '</p></div>' +
         pill + '</a>' + act + '</li>';
     }).join('');
 
@@ -1696,6 +1707,96 @@
     cloudBindNote();
   }
 
+  /* ---------------- the self registration light ----------------
+     The new institution's server answers one question with no key: is a window
+     open right now, and is the switch on. The light is that answer and nothing
+     else, so it can never be green because this phone guessed: green means the
+     server said a window is open, red means it said no, and grey means it did
+     not answer at all. */
+  var selfReg = { state: '', windows: [], at: 0, timer: null };
+  var SELFREG_TIMEOUT = 8000;
+  function selfRegUrl() { return String((PROFILE.cloud && PROFILE.cloud.exec) || '').trim(); }
+  /* Only a profile that carries the institution's own server shows the light:
+     the product profile and the faculty's own build have nothing to ask. */
+  function selfRegOn() { return !!(PROFILE.selfReg && selfRegUrl()); }
+  function selfRegRequest() {
+    var u = selfRegUrl(), join = u.indexOf('?') < 0 ? '?' : '&';
+    var ctl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+    var timer = setTimeout(function () { if (ctl) { try { ctl.abort(); } catch (e) { } } }, SELFREG_TIMEOUT);
+    var opts = { method: 'GET', cache: 'no-store' };
+    if (ctl) opts.signal = ctl.signal;
+    /* Its own request, not the app's sheet helper: the key in the address is
+       not this app's, and a good answer here must not clear a warning that
+       belongs to the doctor's own sheet. */
+    return fetch(u + join + 'action=student_open&t=' + Date.now(), opts).then(function (r) {
+      clearTimeout(timer);
+      return r.text();
+    }, function (e) { clearTimeout(timer); throw e; }).then(function (t) {
+      var j = null;
+      try { j = JSON.parse(String(t || '').replace(/^\)\]\}'\s*/, '').trim()); } catch (e) { j = null; }
+      if (!j || typeof j !== 'object') throw new Error('The sheet did not answer with data');
+      return j;
+    });
+  }
+  function selfRegRead() {
+    if (!selfRegOn()) return Promise.resolve(selfReg);
+    return selfRegRequest().then(function (j) {
+      var open = ((j && j.windows) || []).filter(function (w) { return w && w.open; });
+      selfReg.state = (j && j.enabled === false) ? 'off' : (open.length ? 'open' : 'closed');
+      selfReg.windows = open;
+      selfReg.at = Date.now();
+      return selfReg;
+    }).catch(function () {
+      selfReg.state = 'unknown';
+      selfReg.windows = [];
+      selfReg.at = Date.now();
+      return selfReg;
+    });
+  }
+  /* Minutes until the window closes, from the server's own close time. */
+  function selfRegLeft() {
+    var best = 0;
+    selfReg.windows.forEach(function (w) {
+      var ms = Date.parse(w.closesAt) - Date.now();
+      if (ms > 0 && (!best || ms < best)) best = ms;
+    });
+    return best ? Math.max(1, Math.round(best / 60000)) : 0;
+  }
+  function selfRegChip() {
+    if (!selfRegOn()) return '';
+    var s = selfReg.state;
+    var cls = s === 'open' ? 'on' : (s === 'closed' || s === 'off' ? 'off' : 'wait');
+    var label = s === 'open' ? ui('Registration open', 'التسجيل مفتوح')
+      : s === 'off' ? ui('Self registration is off', 'التسجيل الذاتي مقفول')
+        : s === 'closed' ? ui('Registration closed', 'التسجيل مقفول')
+          : s === 'unknown' ? ui('The sheet is not answering', 'الشيت مش بيرد')
+            : ui('Reading the state\u2026', 'بيقرا الحالة\u2026');
+    var tail = '';
+    if (s === 'open') {
+      var m = selfRegLeft();
+      if (m) tail = ' \u00b7 ' + m + ui(' min left', ' دقيقة فاضلة');
+    }
+    return '<span class="srstat ' + cls + '"><i class="srlight" aria-hidden="true"></i>' +
+      '<span class="srlbl">' + esc(label) + '</span>' + esc(tail) + '</span>';
+  }
+  function selfRegPaint() {
+    var row = document.querySelector('.screen.live .srrow');
+    if (row) row.innerHTML = selfRegChip();
+  }
+  function selfRegStart() {
+    if (!selfRegOn()) return;
+    selfRegRead().then(selfRegPaint);
+    if (selfReg.timer) return;
+    selfReg.timer = setInterval(function () {
+      if (!document.querySelector('.screen.live .srrow')) {
+        clearInterval(selfReg.timer);
+        selfReg.timer = null;
+        return;
+      }
+      selfRegRead().then(selfRegPaint);
+    }, 30000);
+  }
+
   function renderLive(s) {
     var expected = expectedIds(s);
     var rows = attendanceFor(s.Id).slice().sort(function (a, b) { return b.Id - a.Id; });
@@ -1744,6 +1845,7 @@
           '<p class="cap">Checked in so far</p>' +
           '<div class="bar"><i style="width:' + pct.toFixed(1) + '%"></i></div>' +
           '<p class="started">' + ICON_CLOCK + '<span>' + esc(fmtDateShort(s.field_2)) + ' &middot; ' + clockLabel(s.field_3) + ' &middot; ' + datum(sessionName(s)) + '</span>' + '</p>' +
+          (selfRegOn() ? '<p class="srrow">' + selfRegChip() + '</p>' : '') +
         '</section>' +
         printBar('lecPrint') +
         '<div class="att-head"><span class="label">ATTENDEES</span><span class="sort">Newest first</span></div>' +
@@ -1811,6 +1913,7 @@
     if (eb) eb.addEventListener('click', function () { endLecture(s); });
     bindPrint();
     cloudBindNote();
+    selfRegStart();
   }
 
   function checkIn(s, rawId) {
@@ -1892,6 +1995,11 @@
   function rosterLabel(r) {
     return [r.subject || '', r.year || '', r.group || ''].filter(Boolean).join(' \u00b7 ');
   }
+  /* The line under a roster's name: the year and the group only. The name is
+     already the title above it, so repeating it there says nothing. */
+  function rosterMeta(r) {
+    return [r.year || '', r.group || ''].filter(Boolean).join(' \u00b7 ');
+  }
 
   /* ---------------- rosters screen ---------------- */
   function renderRosters() {
@@ -1945,7 +2053,7 @@
         '<div class="topbar">' +
           '<a class="back" data-nav="rosters" href="#" aria-label="Back">' + ICON_BACK + '</a>' +
           '<div class="head-text"><h1>' + (isNew ? I18N.t('New roster') : (r.subject ? datum(r.subject) : I18N.t('Roster'))) + '</h1>' +
-          '<p>' + esc(isNew ? 'Subject, year and group' : rosterLabel(r)) + '</p></div>' +
+          '<p>' + esc(isNew ? 'Subject, year and group' : (rosterMeta(r) || I18N.t('No group'))) + '</p></div>' +
         '</div>' +
         '<section class="card">' +
           '<p class="cstat">Subject</p>' +
@@ -2820,7 +2928,7 @@
         esc(ui(d.en, d.ar)) + '</button>';
     }).join('');
     app.innerHTML =
-      '<main class="screen sheets docscren">' +
+      '<main class="screen sheets docscren packdoc">' +
         '<div class="topbar">' +
           '<a class="back" data-nav="settings" href="#" aria-label="Back">' + ICON_BACK + '</a>' +
           '<div class="head-text"><h1>' + esc(ui('Reports', 'التقارير')) + '</h1><p>' +
@@ -2994,7 +3102,7 @@
     var cards = rows.map(function (x) {
       var inner = '<span class="chip">' + ICON_DOC + '</span>' +
         '<div class="txt"><h2>' + (x.roster.subject ? datum(x.roster.subject) : I18N.t('Roster')) + '</h2>' +
-        '<p>' + esc(x.roster.id ? rosterLabel(x.roster) : ui('Started from the device list', 'بدأت من قائمة الجهاز')) + '</p>' +
+        '<p>' + esc(x.roster.id ? (rosterMeta(x.roster) || I18N.t('No group')) : ui('Started from the device list', 'بدأت من قائمة الجهاز')) + '</p>' +
         '<p class="sub2">' + esc(reportLine(x)) + '</p></div>';
       return x.roster.id
         ? '<li class="lecrow"><a class="rowcard leccard" data-nav="roster:' + esc(x.roster.id) + '" href="#">' + inner + ICON_CHEV + '</a></li>'

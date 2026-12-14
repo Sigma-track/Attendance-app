@@ -180,6 +180,9 @@ function doGet(e) {
     if (action === 'verify') {
       return json_({ ok: true, service: 'attendance', keyOk: true });
     }
+    if (action === 'coursenames') {
+      return json_({ ok: true, names: courseNames_() });
+    }
     if (action === 'rotatekey') {
       return json_(rotateKey_(p.id));
     }
@@ -1341,6 +1344,36 @@ function studentCfg_() {
   return out;
 }
 
+/* The lecture names this institution has opened before, most recent first.
+   They live in the Settings sheet, not in one browser, so the list survives a
+   closed page and follows the doctor to another phone. */
+function rememberCourse_(name) {
+  var n = clean_(name);
+  if (!n) return;
+  var out = [{ name: n, at: new Date().toISOString() }];
+  courseNames_().forEach(function (x) {
+    if (String((x && x.name) || '').toLowerCase() !== n.toLowerCase()) out.push(x);
+  });
+  if (out.length > 12) out = out.slice(0, 12);
+  setSetting_('studentcourses', JSON.stringify(out));
+}
+
+function courseNames_() {
+  var sh = settingsSheet_();
+  var last = sh.getLastRow();
+  if (last < 2) return [];
+  var values = sh.getRange(1, 1, last, Math.max(sh.getLastColumn(), 2)).getValues();
+  for (var r = 1; r < values.length; r++) {
+    if (settingKey_(values[r][0]) === 'studentcourses') {
+      try {
+        var j = JSON.parse(String(values[r][1] == null ? '[]' : values[r][1]));
+        return Array.isArray(j) ? j : [];
+      } catch (e) { return []; }
+    }
+  }
+  return [];
+}
+
 function setSetting_(name, value) {
   var sh = settingsSheet_();
   var last = sh.getLastRow();
@@ -1475,6 +1508,9 @@ function openWindow_(actorId, spec) {
   kept = kept.filter(function (w) { return msOf_(w.closesAt) > nowMs - 7 * 24 * 3600 * 1000; });
   kept.push(win);
   saveStudentWindows_(kept);
+  /* The name he just used is remembered for the next time, in Settings, so it
+     is a tap on any phone instead of typing it again. */
+  rememberCourse_(course);
   upsertRegistration_(win, []);
   return { ok: true, window: publicWindow_(win, nowMs) };
 }

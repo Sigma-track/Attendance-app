@@ -65,7 +65,7 @@
     needName: ['اكتب اسمك', 'Type your name'],
     here: ['أنا هنا', 'I am here'],
     hereHint: ['اضغط وأنت في القاعة', 'Tap while you are in the hall'],
-    noWindow: ['مفيش محاضرة مفتوحة للتسجيل دلوقتي.', 'No lecture is open for registration right now.'],
+    noWindow: ['مفيش محاضرة مفتوحة دلوقتي.', 'No lecture is open right now.'],
     openIn: ['التسجيل يفتح بعد', 'registration opens in'],
     noWindowHint: ['لو الدكتور فتح التسجيل، اسحب الصفحة تحت عشان تتحدث.', 'If the doctor has opened it, pull the page down to refresh.'],
     openNow: ['التسجيل مفتوح', 'Registration open'],
@@ -103,6 +103,10 @@
   var state = {
     me: lsGet(LS_ME, null),
     windows: lsGet(LS_WIN, []),
+    /* True only after the server answered in this visit. Until then nothing is
+       shown as open: a window cached on this phone is never evidence that it is
+       open now, and a closed one must not keep its name on the screen. */
+    fresh: false,
     chosen: '',
     busy: false,
     fetching: false,
@@ -127,21 +131,12 @@
     return m + ':' + (s < 10 ? '0' : '') + s;
   }
   function liveWindow() {
+    if (!state.fresh) return [];
     var now = Date.now(), out = [];
     state.windows.forEach(function (w) {
       if (parseAt(w.opensAt) <= now && parseAt(w.closesAt) > now) out.push(w);
     });
     return out;
-  }
-  /* A window that has not opened yet, so the page can say when instead of
-     pretending there is nothing. */
-  function nextWindow() {
-    var now = Date.now(), best = null;
-    state.windows.forEach(function (w) {
-      var o = parseAt(w.opensAt);
-      if (o > now && parseAt(w.closesAt) > now && (!best || o < parseAt(best.opensAt))) best = w;
-    });
-    return best;
   }
   function chosenWindow() {
     var open = liveWindow();
@@ -161,6 +156,7 @@
       .then(function (j) {
         if (!j || !j.ok) throw new Error((j && j.error) || 'bad answer');
         state.offline = false;
+        state.fresh = true;
         if (j.now) {
           var skew = Date.now() - Number(j.now);
           state.skew = skew;
@@ -178,6 +174,9 @@
         return state.windows;
       }, function (e) {
         state.offline = true;
+        /* No answer means no claim: the light and the lecture name go, and the
+           page says the lecture list could not be read. */
+        state.fresh = false;
         throw e;
       });
   }
@@ -356,13 +355,7 @@
     var line = w
       ? '<div class="st-open stack"><b dir="auto">' + esc((w.course || '') + (w.type ? ' · ' + w.type : '')) + '</b>' +
         '<span id="stClock">' + esc(t('closesIn')) + ' ' + mmss(parseAt(w.closesAt) - Date.now()) + '</span></div>'
-      : (function () {
-          var nx = nextWindow();
-          if (nx) return '<div class="st-open stack"><b dir="auto">' + esc((nx.course || '') + (nx.type ? ' · ' + nx.type : '')) + '</b>' +
-            '<span>' + esc(t('openIn')) + ' ' + mmss(parseAt(nx.opensAt) - Date.now()) + '</span></div>' +
-            '<p class="st-note">' + esc(t('noWindowHint')) + '</p>';
-          return '<p>' + esc(t('noWindow')) + '</p><p class="st-note">' + esc(t('noWindowHint')) + '</p>';
-        })();
+      : '<p>' + esc(t('noWindow')) + '</p><p class="st-note">' + esc(t('noWindowHint')) + '</p>';
     return '<div class="st-card">' + line + choices +
       '<button class="st-here" type="button" id="stHere"' + (w && !state.busy ? '' : ' disabled') + '>' +
         esc(t('here')) + '<small>' + esc(t('hereHint')) + '</small></button>' +

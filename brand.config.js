@@ -81,6 +81,10 @@ window.BRAND = {
          what tells a doctor reading the list which one is which. */
       roleAr: 'تطبيق الدكتور',
       roleEn: 'Doctor app',
+      /* This institution runs self registration on its own server: the doctor's
+         app asks that server whether a window is open and shows the light on
+         the lecture he is running. A profile without this shows no light. */
+      selfReg: true,
       /* The badge beside the name: a square PNG for this faculty, transparent
          background, drawn at the same box as the letter. Empty falls back to
          the letter in `short`. */

@@ -137,7 +137,7 @@
     "No more students to add.": "مفيش طلاب تانيين يتضافوا.",
     "Subject, year and group": "المادة والفرقة والمجموعة",
     "Not on this lecture’s roster": "الطالب مش في كشف المحاضرة دي",
-    "Download .xlsx": "نزّل .xlsx",
+    "Download .xlsx": "نزّل ملف xlsx",
     "This term": "الترم ده",
     "Roster": "كشف",
     "Roster not found": "الكشف مش موجود",
@@ -702,6 +702,23 @@
       .replace(/ \u00b7 (\d+) ended with nobody/g, ' \u00b7 $1 خلصت من غير حضور');
   }
 
+  /* Arabic counts. A number and a noun do not just sit next to each other:
+     1 is one word, 2 has its own dual form, 3-10 take the plural, 11 and up go
+     back to the singular. One helper, so no screen can print "1 محاضرات". */
+  function arLectures(n) {
+    n = parseInt(n, 10) || 0;
+    if (n === 1) return 'محاضرة واحدة';
+    if (n === 2) return 'محاضرتين';
+    if (n >= 3 && n <= 10) return n + ' محاضرات';
+    return n + ' محاضرة';
+  }
+  function arStudents(n) {
+    n = parseInt(n, 10) || 0;
+    if (n === 1) return 'طالب واحد';
+    if (n === 2) return 'طالبين';
+    if (n >= 3 && n <= 10) return n + ' طلاب';
+    return n + ' طالب';
+  }
   var RULES = [
     [/^Delete "(.*)" from this device\?\n\nIt removes the lecture and its (\d+) check-ins? from this phone\. The copy in the Google Sheet stays as it is\.$/, function (m) { return 'تحذف محاضرة «' + m[1] + '» من الجهاز ده؟\n\nهتتمسح المحاضرة وتسجيلات حضورها (' + m[2] + ') من الموبايل. النسخة على جوجل شيت هتفضل زي ما هي.'; }],
     [/^Remove the check-in of (.*) from this lecture\?\n\nIt goes back to absent on this phone\. The row in the Google Sheet stays as it is\.$/, function (m) { return 'تحذف تسجيل حضور ' + m[1] + ' من المحاضرة دي؟\n\nهتتحسب غياب على الجهاز ده. الصف في جوجل شيت هيفضل زي ما هو.'; }],
@@ -757,14 +774,12 @@
       return 'رقم الدكتور ' + m[1] + ' \u00b7 غيّر الدكتور من الإعدادات' + (m[2] || '');
     }],
     [/^(\d+) students \u00b7 (\d+) lectures \u00b7 (.+)$/, function (m) {
-      var n = parseInt(m[2], 10);
-      return m[1] + ' طالب \u00b7 ' + m[2] + ' ' + (n === 0 || n > 10 ? 'محاضرة' : 'محاضرات') + ' \u00b7 ' + m[3];
+      return arStudents(m[1]) + ' \u00b7 ' + arLectures(m[2]) + ' \u00b7 ' + m[3];
     }],
-    [/^(\d+) students \u00b7 (\d+) lectures$/, function (m) { return m[1] + ' طالب \u00b7 ' + m[2] + ' محاضرة'; }],
+    [/^(\d+) students \u00b7 (\d+) lectures$/, function (m) { return arStudents(m[1]) + ' \u00b7 ' + arLectures(m[2]); }],
     [/^(\d+) of (\d+) expected \u00b7 (\d+)% \u00b7 (\d+) not recorded((?: \u00b7 \d+ [a-z ]+)*)$/, function (m) { return '\u2066' + m[1] + '/' + m[2] + '\u2069 متوقع \u00b7 \u2066' + m[3] + '%\u2069 \u00b7 ' + m[4] + ' مش مسجّلة' + arTail(m[5]); }],
     [/^(\d+) of (\d+) expected attendances \u00b7 (\d+) lectures counted \u00b7 (\d+) not recorded((?: \u00b7 \d+ [a-z ]+)*)$/, function (m) {
-      var n = parseInt(m[3], 10);
-      return '\u2066' + m[1] + '/' + m[2] + '\u2069 حضور متوقع \u00b7 ' + m[3] + ' ' + (n === 0 || n > 10 ? 'محاضرة' : 'محاضرات') + ' محسوبة \u00b7 ' + m[4] + ' مش مسجّلة' + arTail(m[5]);
+      return '\u2066' + m[1] + '/' + m[2] + '\u2069 حضور متوقع \u00b7 ' + arLectures(m[3]) + ' محسوبة \u00b7 ' + m[4] + ' مش مسجّلة' + arTail(m[5]);
     }],
     [/^No recorded lecture yet \u00b7 (\d+) not recorded((?: \u00b7 \d+ [a-z ]+)*)$/, function (m) { return 'مفيش محاضرة مسجّلة لسه \u00b7 ' + m[1] + ' مش مسجّلة' + arTail(m[2]); }],
     [/^All students on this device \((\d+)\)$/, function (m) { return 'كل الطلاب على الجهاز (' + m[1] + ')'; }],
@@ -774,8 +789,8 @@
     }],
     [/^No Doctor ID \u00b7 not verified$/, function () { return 'من غير رقم دكتور \u00b7 مش متأكد'; }],
     [/^(\d+) students \u00b7 \.xlsx or \.csv: ID, Name, QR code$/, function (m) { return m[1] + ' طالب \u00b7 .xlsx أو .csv (رقم، اسم، QR)'; }],
-    [/^(\d+) lectures? and (\d+) students on this device\. One Excel file with the lectures, the check-ins and the students\.$/, function (m) { return m[1] + ' محاضرة و' + m[2] + ' طالب على الجهاز ده. ملف Excel واحد فيه المحاضرات والحضور والطلاب.'; }],
-    [/^(\d+) lecture and (\d+) students on this device\. One Excel file with the lectures, the check-ins and the students\.$/, function (m) { return 'محاضرة واحدة و' + m[2] + ' طالب على الجهاز ده. ملف Excel واحد فيه المحاضرات والحضور والطلاب.'; }],
+    [/^(\d+) lectures? and (\d+) students on this device\. One Excel file with the lectures, the check-ins and the students\.$/, function (m) { return arLectures(m[1]) + ' و' + arStudents(m[2]) + ' على الجهاز ده. ملف Excel واحد فيه المحاضرات والحضور والطلاب.'; }],
+    [/^(\d+) lecture and (\d+) students on this device\. One Excel file with the lectures, the check-ins and the students\.$/, function (m) { return arLectures(1) + ' و' + arStudents(m[2]) + ' على الجهاز ده. ملف Excel واحد فيه المحاضرات والحضور والطلاب.'; }],
     [/^\u0622\u062e\u0631 \u0645\u0632\u0627\u0645\u0646\u0629 (\d+) (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) \u00b7 ([\d:]+)$/, function (m) {
       var mo = { Jan: 'يناير', Feb: 'فبراير', Mar: 'مارس', Apr: 'أبريل', May: 'مايو', Jun: 'يونيو', Jul: 'يوليو', Aug: 'أغسطس', Sep: 'سبتمبر', Oct: 'أكتوبر', Nov: 'نوفمبر', Dec: 'ديسمبر' };
       return 'آخر مزامنة ' + m[1] + ' ' + mo[m[2]] + ' \u00b7 ' + m[3];
@@ -785,7 +800,7 @@
     }],
     [/^(\d+) of (\d+) checked in today$/, function (m) { return m[1] + ' من ' + m[2] + ' سجّلوا النهاردة'; }],
     [/^(\d+) of (\d+) present$/, function (m) { return m[1] + ' من ' + m[2] + ' حاضر'; }],
-    [/^(\d+) lectures? today$/, function (m) { return m[1] + ' محاضرات النهاردة'; }],
+    [/^(\d+) lectures? today$/, function (m) { return arLectures(m[1]) + ' النهاردة'; }],
     [/^This lecture ended at (.+), so the record is read-only\.$/, function (m) { return 'المحاضرة دي خلصت الساعة ' + m[1] + '، فالسجل للعرض بس.'; }],
     [/^\/ (\d+) students$/, function (m) { return '/ ' + m[1] + ' طالب'; }],
     [/^of (\d+) checked in today$/, function (m) { return 'من ' + m[1] + ' سجّلوا النهاردة'; }],

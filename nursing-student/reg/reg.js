@@ -78,6 +78,10 @@
     draw: ['اسحب ١٠ طلاب', 'Draw 10 students'],
     openState: ['مفتوح', 'open'],
     closedState: ['مقفول', 'closed'],
+    chipOpen: ['التسجيل مفتوح', 'Registration open'],
+    chipClosed: ['التسجيل مقفول', 'Registration closed'],
+    chipLeft: ['يفضل', 'left'],
+    noNetShort: ['الشيت مش بيرد', 'The sheet is not answering'],
     registered: ['سجّل', 'registered'],
     confirmed: ['مؤكد', 'confirmed'],
     unconfirmed: ['غير مؤكد', 'not confirmed'],
@@ -137,6 +141,7 @@
     minutes: 15,
     hall: true,
     course: String(lsGet(LS_COURSE, '') || ''),
+    names: [],
     type: String(lsGet(LS_TYPE, 'lecture') || 'lecture'),
     formKey: '',
     formDoc: '',
@@ -181,6 +186,12 @@
     call('regstate').then(function (j) {
       st.err = '';
       st.data = j;
+      /* The names he opened before live in the sheet, so they come with the
+         state; a server that does not know them yet simply has none. */
+      return call('coursenames').then(function (n) {
+        st.names = ((n && n.names) || []).map(function (x) { return String((x && x.name) || x || ''); }).filter(Boolean);
+      }, function () { });
+    }).then(function () {
       render();
     }, function (e) {
       st.err = e.code === 'BAD_KEY' ? t('badKey') : (e.message || t('noNet'));
@@ -281,8 +292,15 @@
     return '<div class="rg-card">' +
       '<h1>' + esc(t('openTitle')) + '</h1>' +
       '<label class="rg-label" for="rgCourse">' + esc(t('course')) + '</label>' +
-      '<input id="rgCourse" type="text" list="rgCourses" autocomplete="off" placeholder="' + esc(t('coursePh')) + '" value="' + esc(st.course) + '">' +
-      '<datalist id="rgCourses">' + recent.map(function (c) { return '<option value="' + esc(c) + '"></option>'; }).join('') + '</datalist>' +
+      '<input id="rgCourse" type="text" autocomplete="off" placeholder="' + esc(t('coursePh')) + '" value="' + esc(st.course) + '">' +
+      /* The names he opened before, most recent first, as taps in one row that
+         scrolls sideways, so the list never pushes the Open button off the
+         screen however many names it holds. */
+      (st.names.length
+        ? '<div class="rg-names">' + st.names.slice(0, 6).map(function (c) {
+            return '<button class="rg-name' + (String(st.course || '').trim() === c ? ' on' : '') + '" type="button" dir="auto" data-name="' + esc(c) + '">' + esc(c) + '</button>';
+          }).join('') + '</div>'
+        : '') +
       '<label class="rg-label" for="rgType">' + esc(t('type')) + '</label>' +
       '<select id="rgType">' + TYPES.map(function (x) {
         return '<option value="' + x.v + '"' + (st.type === x.v ? ' selected' : '') + '>' + esc(lang() === 'ar' ? x.ar : x.en) + '</option>';
@@ -299,6 +317,20 @@
       '<button class="rg-btn" type="button" id="rgOpen"' + ((st.busy === 'open' || !st.hall) ? ' disabled' : '') + '>' +
         esc(st.busy === 'open' ? t('opening') : t('open')) + '</button>' +
       '</div>';
+  }
+
+  /* The light that says whether students can check in right now: green only
+     while the server says this window is open, red while it is closed. The time
+     left rides inside it, so the answer is read at a glance. */
+  function statusChip(win) {
+    var on = !!win.open;
+    var tail = on
+      ? ' · ' + (lang() === 'ar' ? t('chipLeft') + ' ' : '') +
+        '<b id="rgLeft" data-closes="' + esc(win.closesAt) + '">' + esc(left(win.closesAt)) + '</b>' +
+        (lang() === 'ar' ? '' : ' ' + t('chipLeft'))
+      : '';
+    return '<span class="srstat ' + (on ? 'on' : 'off') + '"><i class="srlight" aria-hidden="true"></i>' +
+      '<span class="srlbl">' + esc(on ? t('chipOpen') : t('chipClosed')) + '</span>' + tail + '</span>';
   }
 
   function windowCard(w) {
@@ -321,9 +353,8 @@
 
     return '<div class="rg-card rg-live">' +
       '<div class="rg-livehead"><b dir="auto">' + esc(win.course || '') + (win.type ? ' · ' + esc(typeLabel(win.type)) : '') + '</b></div>' +
-      '<p class="rg-note"><span class="rg-pill ' + (win.open ? 'on' : '') + '">' + esc(win.open ? t('openState') : t('closedState')) + '</span> ' +
+      '<p class="rg-note">' + statusChip(win) + ' ' +
         esc(dayOf(win.date)) + ' · ' + esc(hm(win.opensAt)) + ' → ' + esc(hm(win.closesAt)) +
-        (win.open ? ' · <b id="rgLeft" data-closes="' + esc(win.closesAt) + '">' + esc(left(win.closesAt)) + '</b>' : '') +
         ' · ' + esc(win.hall ? t('hallLabel') : t('noHall')) + '</p>' +
       '<div class="rg-counts">' +
         '<div class="rg-num"><b>' + counts.total + '</b><span>' + esc(t('registered')) + '</span></div>' +
@@ -365,6 +396,19 @@
       '</div></div>';
   }
 
+  /* The same light the doctor's app shows, so the two screens never disagree:
+     green only while the server says a window is open, red when it says the
+     switch is off or nothing is open, grey while it has not answered. */
+  function stateChip() {
+    if (st.err && !st.data) return '<span class="srstat wait"><i class="srlight"></i><span class="srlbl">' + esc(t('noNetShort')) + '</span></span>';
+    if (!st.data) return '<span class="srstat wait"><i class="srlight"></i><span class="srlbl">' + esc(t('reading')) + '</span></span>';
+    if (!st.data.enabled) return '<span class="srstat off"><i class="srlight"></i><span class="srlbl">' + esc(t('switchOff')) + '</span></span>';
+    var live = (st.data.windows || []).filter(function (w) { return w.window.open; });
+    if (!live.length) return '<span class="srstat off"><i class="srlight"></i><span class="srlbl">' + esc(t('chipClosed')) + '</span></span>';
+    return '<span class="srstat on"><i class="srlight"></i><span class="srlbl">' + esc(t('chipOpen')) + '</span>' +
+      (live[0].window.course ? '<span class="srcourse"> · ' + esc(live[0].window.course) + '</span>' : '') + '</span>';
+  }
+
   function render() {
     var ar = lang() === 'ar';
     document.documentElement.lang = ar ? 'ar' : 'en';
@@ -375,15 +419,7 @@
     if (!st.key || !st.doc) {
       body = setupScreen();
     } else {
-      var state;
-      if (st.err) state = st.err;
-      else if (!st.data) state = t('reading');
-      else if (!st.data.enabled) state = t('switchOff');
-      else {
-        var live = (st.data.windows || []).filter(function (w) { return w.window.open; });
-        state = live.length ? t('openOk') + ' · ' + live[0].window.course : t('switchOn');
-      }
-      body = '<p class="rg-state">' + esc(state) + '</p>' +
+      body = '<p class="rg-state">' + stateChip() + '</p>' +
         (st.done === 0
           ? '<p class="rg-note rg-oknote">' + esc(t('confirmNone')) + '</p>'
           : (st.msg ? '<p class="rg-note rg-oknote">' + esc(st.msg) + '</p>' : '')) +
@@ -440,6 +476,13 @@
 
     var course = document.getElementById('rgCourse');
     if (course) course.addEventListener('input', function () { st.course = course.value; });
+    [].forEach.call(document.querySelectorAll('[data-name]'), function (b) {
+      b.addEventListener('click', function () {
+        st.course = b.getAttribute('data-name') || '';
+        lsSet(LS_COURSE, st.course);
+        render();
+      });
+    });
     var type = document.getElementById('rgType');
     if (type) type.addEventListener('change', function () { st.type = type.value; lsSet(LS_TYPE, st.type); });
     [].forEach.call(document.querySelectorAll('[data-min]'), function (b) {

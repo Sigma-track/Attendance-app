@@ -86,6 +86,41 @@ html[dir="rtl"] .rg-switch.on i { transform: translateX(-22px); }
 /* a live window */
 .rg-livehead { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .rg-livehead b { font-size: 16.5px; color: var(--ink); }
+/* The registration light: a lamp and a word, green only while the window is
+   open, red while it is closed, with the time left beside it. */
+.srstat {
+  display: inline-flex; align-items: center; gap: 8px;
+  padding: 5px 12px 5px 10px; border-radius: 999px;
+  background: #F1F3F5; color: var(--muted); font-size: 12.5px; font-weight: 700;
+}
+.srstat .srlbl { white-space: nowrap; }
+.srstat b { font-variant-numeric: tabular-nums; }
+.srlight { width: 10px; height: 10px; border-radius: 50%; flex: 0 0 auto; background: #B4BCC4; box-shadow: 0 0 0 3px rgba(180, 188, 196, .22); }
+.srstat.on { background: var(--green-soft); color: var(--green); }
+.srstat.on .srlight { background: var(--green); box-shadow: 0 0 0 3px rgba(46, 125, 50, .20); }
+.srstat.off { background: #FDECEC; color: var(--red); }
+.srstat.off .srlight { background: var(--red); box-shadow: 0 0 0 3px rgba(206, 11, 33, .16); }
+/* The lecture names he opened before: taps, one line each, most recent first. */
+.rg-nameslabel { margin-bottom: 6px; }
+.rg-names { display: flex; flex-wrap: nowrap; gap: 8px; margin: 0 0 14px; overflow-x: auto; scrollbar-width: none; padding-bottom: 2px; width: 100%; align-self: stretch; }
+.rg-names::-webkit-scrollbar { display: none; }
+.rg-name {
+  flex: 0 0 auto; max-width: calc(50% - 4px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer;
+  padding: 8px 12px; border-radius: 999px;
+  background: var(--teal-soft); color: var(--teal); border: 1px solid transparent;
+}
+.rg-name.on { background: var(--teal); color: #fff; border-color: var(--teal); }
+html[data-theme="dark"] .rg-name { background: #16202A; color: #8AD6E9; border-color: #26323C; }
+html[data-theme="dark"] .rg-name.on { background: #1F4E5F; color: #fff; border-color: #1F4E5F; }
+.srstat .srcourse { font-weight: 600; opacity: .9; }
+html[data-theme="dark"] .srstat { background: #1B242A; color: #ABB7C0; }
+html[data-theme="dark"] .srstat .srlight { background: #6E7A83; box-shadow: 0 0 0 3px rgba(110, 122, 131, .18); }
+html[data-theme="dark"] .srstat.on { background: #17301D; color: #7FD08A; }
+html[data-theme="dark"] .srstat.on .srlight { background: #7FD08A; }
+html[data-theme="dark"] .srstat.off { background: #33171A; color: #FF9090; }
+html[data-theme="dark"] .srstat.off .srlight { background: #FF9090; }
+
 .rg-pill { display: inline-block; font-size: 11.5px; font-weight: 700; border-radius: 999px; padding: 4px 10px; background: #EDEEF0; color: var(--muted); margin-inline-end: 6px; }
 .rg-pill.on { background: var(--green-soft); color: var(--green); }
 .rg-counts { display: flex; gap: 8px; }
