@@ -1030,6 +1030,42 @@ html[data-theme="dark"] .home .imark .pdark { display: inline-block !important; 
 .screen.identity .idnote { margin: calc(22 * var(--k)) calc(60 * var(--k)) 0; font-size: max(12px, calc(29 * var(--k))); line-height: 1.45; color: var(--muted); }
 .screen.identity .idnote b { font-weight: 600; color: var(--ink); }
 
+/* The note under the institutions list: a card with a heading and rows, so it
+   reads as part of the page instead of loose lines at the foot of it. */
+.screen.identity .idhelp-li { list-style: none; }
+.screen.identity .idhelp {
+  margin: calc(12 * var(--k)) 0 calc(24 * var(--k));
+  background: #fff;
+  border: 1px solid var(--track);
+  border-radius: calc(28 * var(--k));
+  padding: calc(24 * var(--k)) calc(28 * var(--k));
+}
+.screen.identity .idhelp h2 {
+  margin: 0 0 calc(16 * var(--k));
+  display: flex; align-items: center; gap: calc(12 * var(--k));
+  font-size: max(13px, calc(30 * var(--k))); font-weight: 700; color: var(--ink);
+}
+.screen.identity .idhelp h2::before {
+  content: ''; flex: 0 0 auto;
+  width: calc(8 * var(--k)); height: calc(26 * var(--k));
+  border-radius: 999px; background: var(--teal);
+}
+.screen.identity .idhelp ul { margin: 0; padding: 0; list-style: none; }
+.screen.identity .idhelp li {
+  position: relative; margin: 0 0 calc(14 * var(--k));
+  padding-inline-start: calc(28 * var(--k));
+  font-size: max(12.5px, calc(28 * var(--k))); line-height: 1.5; color: var(--muted);
+}
+.screen.identity .idhelp li:last-child { margin-bottom: 0; }
+.screen.identity .idhelp li::before {
+  content: ''; position: absolute; inset-inline-start: 0; top: calc(10 * var(--k));
+  width: calc(11 * var(--k)); height: calc(11 * var(--k)); border-radius: 50%;
+  background: var(--teal); opacity: .5;
+}
+html[data-theme="dark"] .screen.identity .idhelp { background: #16202A; border-color: #26323C; }
+html[data-theme="dark"] .screen.identity .idhelp h2 { color: #E7EDF0; }
+html[data-theme="dark"] .screen.identity .idhelp li { color: #ABB7C0; }
+
 /* new version prompt */
 .update-bar {
   position: fixed; left: 50%; transform: translateX(-50%);

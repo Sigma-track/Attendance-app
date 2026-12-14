@@ -6133,19 +6133,32 @@
     app.innerHTML =
       '<main class="screen sheets identity">' +
         '<div class="topbar">' +
-          '<a class="back" data-nav="sheets" href="#" aria-label="Back">' + ICON_BACK + '</a>' +
+          /* Back from here goes home, not to the sheets list: this screen is
+             reached from Settings, and leaving it used to drop the doctor into
+             «كشوف الحضور» instead of the home page he came from. */
+          '<a class="back" data-nav="home" href="#" aria-label="Back">' + ICON_BACK + '</a>' +
           '<div class="head-text"><h1>Institutions</h1><p>Name and logo per university</p></div>' +
         '</div>' +
-        '<ul class="list">' + rows + '</ul>' +
-        '<p class="idnote">Each institution keeps its own lectures, students and imported sheets on this device. Switching shows that institution\u2019s records only.</p>' +
-        '<p class="idnote">Only institutions set up for this app appear here. Switching does not move records between institutions.</p>' +
+        '<ul class="list">' + rows +
+          /* The note lives inside the list, so it sits right under the rows
+             instead of floating at the foot of the page. */
+          '<li class="idhelp-li"><section class="idhelp">' +
+            '<h2>' + esc(ui('How institutions work', 'الجهات بتشتغل إزاي')) + '</h2>' +
+            '<ul>' +
+              '<li>' + esc(ui('Each institution keeps its own lectures, students and imported sheets on this phone.', 'كل جهة بتحتفظ بمحاضراتها وطلبتها وكشوفها المستوردة على الموبايل ده لوحدها.')) + '</li>' +
+              '<li>' + esc(ui('Switching shows that institution\u2019s records only.', 'التبديل بيوريك سجلات الجهة اللي تختارها بس.')) + '</li>' +
+              '<li>' + esc(ui('Nothing moves from one institution to another.', 'ومفيش أي سجل بينتقل من جهة لجهة.')) + '</li>' +
+              '<li>' + esc(ui('Only institutions set up for this app appear here.', 'الجهات المتظبطة على التطبيق ده بس هي اللي بتظهر هنا.')) + '</li>' +
+            '</ul>' +
+          '</section></li>' +
+        '</ul>' +
       '</main>';
 
     [].forEach.call(app.querySelectorAll('[data-pick]'), function (b) {
       b.addEventListener('click', function () {
         if (!CAN_SWITCH) return;
         var id = b.getAttribute('data-pick');
-        if (id === PROFILE_ID) { go({ name: 'sheets' }); return; }
+        if (id === PROFILE_ID) { go({ name: 'home' }); return; }
         try { localStorage.setItem('att.profile', id); } catch (e) { }
         window.location.reload();
       });
