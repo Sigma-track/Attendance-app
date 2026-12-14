@@ -202,7 +202,7 @@
 
   /* The build this file is. Bump it with the cache name so a doctor can tell
      from the app itself whether the phone took the new version. */
-  var BUILD_VERSION = 'V83';
+  var BUILD_VERSION = 'V84';
   function appVersion() { return BUILD_VERSION; }
   function productMarkup(cls) {
     return PRODUCT.show && PRODUCT.logo ? themedLogo(PRODUCT, cls, PRODUCT.name || '') : '';
@@ -958,10 +958,8 @@
 
   function cloudQueue(rec) {
     if (!cloudOn()) return;
-    /* The row waits in the queue without the PIN. The sheet compares the PIN
-       with the one stored for the Doctor ID on the row and refuses a mismatch,
-       so the PIN is attached at the moment the row is sent (cloudFlush) and
-       never written to the device. */
+    /* A row carries the doctor's number and nothing secret: the sheet takes the
+       Doctor ID on its own. */
     if (rec) delete rec.pin;
     var key = cloudKey(rec);
     var q = queueList();
@@ -976,19 +974,11 @@
     var q = queueList();
     if (!q.length) return;
     if (typeof navigator !== 'undefined' && navigator.onLine === false) { cloudScheduleRetry(); return; }
-    /* The sheet needs the PIN on every row and the PIN is not on the device any
-       more: a queue that woke up before the doctor signed in waits for him. */
-    if (requireId() && !(db.me && db.me.pin)) { cloudScheduleRetry(); return; }
     cloud.sending = true;
     var batch = q.slice(0, 20);
     var mine = String((db.me && db.me.id) || '').toLowerCase();
     cloudPost(batch.map(function (i) {
-      /* A copy goes out, so the queue item on the device stays without a PIN. */
-      var rec = Object.assign({}, i.rec || {});
-      if (!rec.pin && db.me && db.me.pin && String(rec.doctorId || '').toLowerCase() === mine) {
-        rec.pin = String(db.me.pin);
-      }
-      return rec;
+      return Object.assign({}, i.rec || {});
     })).then(function (j) {
       /* The sheet answers in the order it was asked, and normalises the key,
          so an answer is matched by position first and by key second. */
@@ -1160,14 +1150,10 @@
     } catch (e) { }
   }
   function meSet(m) {
-    /* The PIN is a secret the doctor types, so it is held in memory for this
-       session only. Everything else about the doctor is saved as before. */
-    var mem = m && m.pin != null ? String(m.pin) : '';
     var save = Object.assign({}, m);
     delete save.pin;
     lsSet(LS_ME, save);
     db.me = save;
-    if (mem) db.me.pin = mem;
     db.doctor = save.name || '';
     try { localStorage.setItem(LS_DOCTOR, db.doctor); } catch (e) { }
   }
@@ -1218,12 +1204,11 @@
       .then(looseJson);
   }
 
-  function doctorSignIn(id, pin) {
+  function doctorSignIn(id) {
     if (!cloudOn()) return Promise.resolve({ ok: false, code: 'OFFLINE', error: 'Google Sheets is not connected' });
     var u = cloudUrl();
-    var body = JSON.stringify({ action: 'doctor', id: id, pin: String(pin || '') });
+    var body = JSON.stringify({ action: 'doctor', id: id });
     var join = u.indexOf('?') < 0 ? '?' : '&';
-    /* The PIN travels in the body of a POST, not in the URL. */
     return cloudFetch(u, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: body })
       .then(looseJson)
       .catch(function () {
@@ -5367,18 +5352,6 @@
     bindFixKey();
   }
 
-  function cloudSetPin(doctorId, pin, confirmPin) {
-    var u = cloudUrl();
-    if (!u) return Promise.reject(new Error('No link saved'));
-    var body = JSON.stringify({ action: 'setpin', doctorId: doctorId, pin: pin, confirmPin: confirmPin });
-    var join = u.indexOf('?') < 0 ? '?' : '&';
-    return cloudFetch(u, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: body })
-      .then(looseJson)
-      .catch(function () {
-        return cloudFetch(u + join + 'action=setpin&data=' + encodeURIComponent(body), { method: 'GET' }).then(looseJson);
-      });
-  }
-
   function loadAppKey() {
     if (keyState.loaded || keyState.loading || !cloudOn() || !isAdmin() || (db.me && db.me.legacy)) return;
     keyState.loading = true;
@@ -6034,31 +6007,13 @@
      older Web App falls through to a typed name that is marked as not
      verified, so the app is never locked out. */
   function renderSignIn() {
-    if (requireId() && signin.view !== 'pin' && signin.view !== 'setpin') signin.view = 'id';
+    if (requireId() && signin.view !== 'name') signin.view = 'id';
     var idView = signin.view === 'id';
-    var pinView = signin.view === 'pin';
-    var setView = signin.view === 'setpin';
     var note = signin.note || (!cloudOn()
       ? 'Google Sheets is not connected on this device, so a Doctor ID cannot be checked here.'
       : '');
     var required = requireId();
-    var body = setView
-      ? '<label for="p1">NEW PIN</label>' +
-        '<input id="p1" type="tel" inputmode="numeric" autocomplete="off" maxlength="4" placeholder="4 digits" value="">' +
-        '<label for="p2" style="margin-top:calc(16 * var(--k))">TYPE IT AGAIN</label>' +
-        '<input id="p2" type="tel" inputmode="numeric" autocomplete="off" maxlength="4" placeholder="4 digits" value="">' +
-        (signin.error ? '<p class="serr">' + esc(signin.error) + '</p>' : '') +
-        '<button class="sgo" id="pinSave" type="button"' + (signin.busy ? ' disabled' : '') + '>' +
-          (signin.busy ? 'Saving\u2026' : 'Save PIN and sign in') + '</button>' +
-        '<button class="slink" id="pinBack" type="button">Use another Doctor ID</button>'
-      : pinView
-      ? '<label for="dPin">PIN</label>' +
-        '<input id="dPin" type="tel" inputmode="numeric" autocomplete="off" maxlength="4" placeholder="Your 4-digit PIN" value="">' +
-        (signin.error ? '<p class="serr">' + esc(signin.error) + '</p>' : '') +
-        '<button class="sgo" id="pinGo" type="button"' + (signin.busy ? ' disabled' : '') + '>' +
-          (signin.busy ? 'Checking\u2026' : 'Sign in') + '</button>' +
-        '<button class="slink" id="pinBack" type="button">Use another Doctor ID</button>'
-      : idView
+    var body = idView
       ? '<label for="dId">DOCTOR ID</label>' +
         '<div class="srow">' +
           '<input id="dId" type="text" autocomplete="off" spellcheck="false" placeholder="Your Doctor ID" value="' + esc(signin.id || '') + '">' +
@@ -6078,12 +6033,8 @@
       '<main class="screen signin">' +
         '<div class="sbrand">' + uniMarkup('slogo') + '</div>' +
         '<div class="smain">' +
-          '<h1>' + (setView ? 'Choose your PIN' : pinView ? 'Enter your PIN' : idView ? 'Doctor sign-in' : 'Your name') + '</h1>' +
-          '<p class="ssub">' + (setView
-            ? 'Choose your own 4-digit PIN when the app asks. Use it each time you sign in.'
-            : pinView
-            ? 'Type the 4-digit PIN you chose for ' + esc(signin.id || 'your Doctor ID') + '.'
-            : idView
+          '<h1>' + (idView ? 'Doctor sign-in' : 'Your name') + '</h1>' +
+          '<p class="ssub">' + (idView
             ? 'Type the Doctor ID from the Doctors tab of your sheet, or scan the code on your card.'
             : 'No Doctor ID was used, so this device is marked as not verified.') + '</p>' +
           '<div class="scard">' + body + '</div>' +
@@ -6124,100 +6075,17 @@
       return;
     }
 
-    if (pinView || setView) {
-      var backBtn = document.getElementById('pinBack');
-      if (backBtn) backBtn.addEventListener('click', function () {
-        signin.view = 'id';
-        signin.error = '';
-        signin.busy = false;
-        renderSignIn();
-      });
-      var digits = function (el) {
-        if (!el) return;
-        el.addEventListener('input', function () {
-          el.value = String(el.value || '').replace(/[^0-9]/g, '').slice(0, 4);
-        });
-      };
-      if (setView) {
-        var p1El = document.getElementById('p1');
-        var p2El = document.getElementById('p2');
-        digits(p1El); digits(p2El);
-        var saveBtn = document.getElementById('pinSave');
-        var save = function () {
-          if (signin.busy) return;
-          var a = String(p1El.value || '').trim();
-          var b = String(p2El.value || '').trim();
-          if (!/^[0-9]{4}$/.test(a)) { signin.error = 'The PIN is 4 digits'; return renderSignIn(); }
-          if (a !== b) { signin.error = 'The two PINs are not the same'; return renderSignIn(); }
-          signin.busy = true;
-          signin.error = '';
-          renderSignIn();
-          cloudSetPin(signin.id, a, b).then(function (j) {
-            signin.busy = false;
-            if (j && j.ok && j.doctor) {
-              signedIn(j.doctor, a);
-              return;
-            }
-            /* Someone set a PIN in the meantime: send him to the PIN screen. */
-            if (j && j.code === 'PIN_EXISTS') { signin.view = 'pin'; signin.error = ''; return renderSignIn(); }
-            signin.error = (j && j.error) || 'Could not save the PIN';
-            renderSignIn();
-          }, function (e) {
-            signin.busy = false;
-            signin.error = (e && e.message) || 'Could not reach the sheet';
-            renderSignIn();
-          });
-        };
-        if (saveBtn) saveBtn.addEventListener('click', save);
-        [p1El, p2El].forEach(function (el) {
-          if (el) el.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); save(); } });
-        });
-        setTimeout(function () { if (p1El && !signin.busy) p1El.focus(); }, 60);
-      } else {
-        var pinEl = document.getElementById('dPin');
-        digits(pinEl);
-        var pinGo = document.getElementById('pinGo');
-        var goPin = function () {
-          if (signin.busy) return;
-          var v = String(pinEl.value || '').trim();
-          if (!/^[0-9]{4}$/.test(v)) { signin.error = 'The PIN is 4 digits'; return renderSignIn(); }
-          signin.busy = true;
-          signin.error = '';
-          renderSignIn();
-          doctorSignIn(signin.id, v).then(function (r) {
-            signin.busy = false;
-            if (r.ok) { signedIn(r.doctor, v); return; }
-            /* A wrong PIN says only that. */
-            signin.view = 'pin';
-            signin.error = r.code === 'BAD_PIN' ? 'Wrong PIN. Try again.' : (r.error || 'Could not sign in');
-            renderSignIn();
-          }, function (e) {
-            signin.busy = false;
-            signin.error = (e && e.message) || 'Could not reach the sheet';
-            renderSignIn();
-          });
-        };
-        if (pinGo) pinGo.addEventListener('click', goPin);
-        if (pinEl) pinEl.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); goPin(); } });
-        setTimeout(function () { if (pinEl && !signin.busy) pinEl.focus(); }, 60);
-      }
-      return;
-    }
-
     var idEl = document.getElementById('dId');
     var goBtn = document.getElementById('dGo');
 
-    /* The PIN the doctor typed is kept on the device: every check-in row
-       carries it, and the sheet refuses a row whose PIN does not match the
-       Doctor ID on it. */
-    function signedIn(doctor, pin) {
+    function signedIn(doctor) {
       meSet({
         id: doctor.id, name: doctor.name, verified: true,
         role: doctor.role || '', admin: !!doctor.admin,
         live: !!doctor.live,
         title: doctor.title || '',
         status: doctor.status || 'Active', statusNote: doctor.statusNote || '',
-        anyAdmin: doctor.anyAdmin, legacy: !!doctor.legacy, pin: String(pin || ''), at: Date.now()
+        anyAdmin: doctor.anyAdmin, legacy: !!doctor.legacy, at: Date.now()
       });
       signin = { view: 'id', busy: false, error: '', note: '', id: '', name: '' };
       go({ name: 'home' });
@@ -6233,20 +6101,15 @@
       signin.error = '';
       signin.note = '';
       renderSignIn();
-      doctorSignIn(id, '').then(function (r) {
+      doctorSignIn(id).then(function (r) {
         signin.busy = false;
-        /* No PIN yet on the sheet: he chooses one now and is signed in. */
-        if (r.code === 'NO_PIN') {
-          signin.view = 'setpin';
-          signin.error = '';
+        if (r.ok) { signedIn(r.doctor); return; }
+        /* A Web App still on the old script asks for a PIN the app no longer
+           has. It says so plainly instead of pretending the ID is wrong. */
+        if (r.code === 'PIN_REQUIRED' || r.code === 'NO_PIN' || r.code === 'BAD_PIN') {
+          signin.error = 'This Web App still asks for a PIN. Deploy the new Code.gs from the app repository, then sign in again.';
           return renderSignIn();
         }
-        if (r.code === 'PIN_REQUIRED' || r.code === 'BAD_PIN') {
-          signin.view = 'pin';
-          signin.error = '';
-          return renderSignIn();
-        }
-        if (r.ok) { signedIn(r.doctor, ''); return; }
         if ((r.code === 'NO_DOCTORS' || r.code === 'UNSUPPORTED' || r.code === 'OFFLINE') && requireId()) {
           signin.error = r.code === 'OFFLINE'
             ? (cloudOn()
@@ -6466,13 +6329,6 @@
      is on, that doctor was checked against the sheet. */
   function entryRoute() {
     var inApp = db.me && (!requireId() || meVerified());
-    /* The PIN is not kept on the device any more, so a doctor who reopens the
-       app types it again. Without it the sheet would refuse every check-in, so
-       the app asks before the first row is written rather than after. */
-    if (inApp && requireId() && cloudOn() && !(db.me && db.me.pin)) {
-      signin = { view: 'pin', busy: false, error: '', note: '', id: String(db.me.id || ''), name: db.me.name || '' };
-      return { name: 'signin' };
-    }
     return inApp ? { name: 'home' } : { name: 'signin' };
   }
 

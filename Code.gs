@@ -7,7 +7,7 @@
  * Setup (once):
  *   1. Create a Google Sheet. The script creates the tabs it needs with their
  *      header rows:
- *        Students    ID | Name | QR code
+ *        Students    ID | Name | QR code | Group | Level
  *        Doctors     Doctor ID | Name | Role   (Admin | Supervisor | Doctor)
  *        Settings    Setting | Value   (one row: Require Doctor ID | ON)
  *        Attendance  Timestamp | Lecture | Date | Doctor | Doctor ID |
@@ -63,7 +63,7 @@ var CFG = {
      copy of this file can never write into another university's sheet. */
 };
 
-var STUDENT_HEADERS = ['ID', 'Name', 'QR code', 'Group'];
+var STUDENT_HEADERS = ['ID', 'Name', 'QR code', 'Group', 'Level'];
 var GROUPS_HEADERS = ['Doctor ID', 'Groups'];
 var MESSAGE_HEADERS = ['Doctor ID', 'Text', 'Sender', 'Date', 'Read', 'Key'];
 var DOCTOR_HEADERS = ['Doctor ID', 'Name', 'Role', 'Live now', 'Status', 'Status note', 'Title', 'PIN'];
@@ -645,6 +645,10 @@ function readStudents_() {
   var iName = indexOfHeader_(header, /^(name|student name|full name)$/);
   var iQr = indexOfHeader_(header, /^(qr|qr code|code|barcode)$/);
   var iGroup = indexOfHeader_(header, /^(group|section|class|\u0627\u0644\u0641\u0631\u0642\u0629)$/);
+  /* The level (\u0627\u0644\u0645\u0633\u062a\u0648\u0649 / \u0627\u0644\u0633\u0646\u0629) is its own column and its own
+     field: a sheet without one is not an error, every student simply arrives
+     with an empty level and the app shows them as unassigned. */
+  var iLevel = indexOfHeader_(header, /^(level|academic level|study level|year|study year|academic year|grade|\u0627\u0644\u0645\u0633\u062a\u0648\u0649|\u0627\u0644\u0633\u0646\u0629|\u0627\u0644\u0633\u0646\u0629 \u0627\u0644\u062f\u0631\u0627\u0633\u064a\u0629)$/);
   if (iId < 0) iId = 0;
   if (iName < 0) iName = 1;
   if (iQr < 0) iQr = 2;
@@ -657,7 +661,8 @@ function readStudents_() {
       id: id,
       name: String(values[r][iName] == null ? '' : values[r][iName]).trim(),
       code: iQr >= 0 ? String(values[r][iQr] == null ? '' : values[r][iQr]).trim() : '',
-      group: iGroup >= 0 ? String(values[r][iGroup] == null ? '' : values[r][iGroup]).trim() : ''
+      group: iGroup >= 0 ? String(values[r][iGroup] == null ? '' : values[r][iGroup]).trim() : '',
+      level: iLevel >= 0 ? String(values[r][iLevel] == null ? '' : values[r][iLevel]).trim() : ''
     });
   }
   return out;
@@ -978,7 +983,10 @@ function publicDoctor_(d) {
     status: d.status, statusNote: d.statusNote || '', title: d.title || '' };
 }
 
-function verifyDoctor_(id, pin) {
+/* Sign-in is the Doctor ID and nothing else. The PIN column may still hold
+   values from an older setup; it is not read here, and the app no longer asks
+   for one. */
+function verifyDoctor_(id) {
   var doctors = readDoctors_();
   if (!doctors.length) {
     return { ok: false, code: 'NO_DOCTORS', error: 'The Doctors tab is empty' };
@@ -988,54 +996,15 @@ function verifyDoctor_(id, pin) {
   for (var i = 0; i < doctors.length; i++) {
     var d = doctors[i];
     if (d.id.toLowerCase() !== wanted) continue;
-    /* No PIN yet: this is the first sign-in on a phone, and the app asks him
-       to choose one. The doctor's details go back so that screen can name him. */
-    if (!d.pinHash) {
-      return { ok: false, code: 'NO_PIN', error: 'No PIN yet for this Doctor ID', doctor: publicDoctor_(d), anyAdmin: anyAdmin };
-    }
-    var given = String(pin == null ? '' : pin).trim();
-    if (!given) {
-      return { ok: false, code: 'PIN_REQUIRED', error: 'Enter your PIN', anyAdmin: anyAdmin };
-    }
-    /* A wrong PIN says only that: nothing else about the account is returned. */
-    if (!pinMatches_(d.pinHash, given)) {
-      return { ok: false, code: 'BAD_PIN', error: 'Wrong PIN', anyAdmin: anyAdmin };
-    }
     return { ok: true, doctor: publicDoctor_(d), anyAdmin: anyAdmin };
   }
   return { ok: false, code: 'NO_DOCTOR', error: 'Doctor ID not found', anyAdmin: anyAdmin };
 }
 
-/* First PIN for a doctor. Refused once a PIN exists: only an Admin can reset
-   one, by emptying the cell in the Doctors tab. */
+/* PINs are gone: the app no longer sets one, and this refuses instead of
+   writing the column, so nothing new lands in it. The column itself stays. */
 function setPin_(doctorId, pin, confirmPin) {
-  var d = doctorById_(doctorId);
-  if (!d) return { ok: false, code: 'NO_DOCTOR', error: 'Doctor ID not found' };
-  var p1 = String(pin == null ? '' : pin).trim();
-  var p2 = String(confirmPin == null ? '' : confirmPin).trim();
-  if (!/^[0-9]{4}$/.test(p1)) return { ok: false, code: 'BAD_PIN_FORMAT', error: 'The PIN is 4 digits' };
-  if (p1 !== p2) return { ok: false, code: 'PIN_MISMATCH', error: 'The two PINs are not the same' };
-  if (d.pinHash) return { ok: false, code: 'PIN_EXISTS', error: 'This Doctor ID already has a PIN. Ask the admin to clear it.' };
-
-  var sh = doctorsSheet_();
-  ensureColumns_(sh, DOCTOR_HEADERS);
-  var last = sh.getLastRow();
-  var width = Math.max(sh.getLastColumn(), DOCTOR_HEADERS.length);
-  var values = sh.getRange(1, 1, last, width).getValues();
-  var iId = findCol_(values[0], 'Doctor ID');
-  var iPin = findCol_(values[0], 'PIN');
-  if (iId < 0 || iPin < 0) return { ok: false, code: 'NO_PIN_COLUMN', error: 'The Doctors tab has no PIN column' };
-  for (var r = 1; r < values.length; r++) {
-    if (clean_(values[r][iId]).toLowerCase() !== d.id.toLowerCase()) continue;
-    var salt = pinSalt_();
-    sh.getRange(r + 1, iPin + 1).setValue('s1$' + salt + '$' + pinHash_(p1, salt));
-    SpreadsheetApp.flush();
-    var after = doctorById_(d.id);
-    var doctors = readDoctors_();
-    return { ok: true, doctor: publicDoctor_(after),
-      anyAdmin: doctors.some(function (x) { return x.role === 'Admin'; }) };
-  }
-  return { ok: false, code: 'NO_DOCTOR', error: 'Doctor ID not found' };
+  return { ok: false, code: 'NO_PIN_SUPPORTED', error: 'PINs are no longer used. Sign in with the Doctor ID.' };
 }
 
 function readAttendance_(lecture, date) {
@@ -1122,15 +1091,8 @@ function writeCheckins_(items) {
             });
             return;
           }
-          /* The PIN has to match the Doctor ID on the row, so a phone cannot
-             write attendance under another doctor's name. */
-          if (known && known.pinHash && !pinMatches_(known.pinHash, rec.pin)) {
-            results.push({
-              key: rec.key, added: false, duplicate: false, code: 'BAD_PIN',
-              error: 'PIN does not match ' + rec.doctorId
-            });
-            return;
-          }
+          /* The row is written under the Doctor ID it carries, and that ID has
+             to be in the Doctors tab. No PIN is asked for or checked. */
           if (!rec.doctor) rec.doctor = known.name;
         }
       }
