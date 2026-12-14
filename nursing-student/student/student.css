@@ -21,6 +21,11 @@ body { background: #F4F6F8; }
 /* The crest sits on the page background: no white plate behind it. */
 .st-mark { width: 46px; height: 46px; flex: 0 0 46px; display: grid; place-items: center; }
 .st-mark img { width: 100%; height: 100%; object-fit: contain; }
+/* The mark follows the theme: the white tile in light, the teal tile in dark. */
+.st-mark img.st-mark-dark { display: none; }
+html[data-theme="dark"] .st-mark img.st-mark-light { display: none; }
+html[data-theme="dark"] .st-mark img.st-mark-dark { display: block; }
+
 .st-crest { width: 26px; height: 30px; object-fit: contain; }
 .st-names { flex: 1 1 auto; min-width: 0; }
 .st-names b { display: block; font-size: 17px; line-height: 1.2; color: var(--ink); font-weight: 700; }

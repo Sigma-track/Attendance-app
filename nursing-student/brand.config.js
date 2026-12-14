@@ -18,6 +18,10 @@ window.STUDENT_BRAND = {
   universityEn: 'British University in Egypt',
   universityAr: 'الجامعة البريطانية في مصر',
   badge: '../../assets/faculty-badge.png',
+  /* The mark as the icon shows it: white tile in light, teal tile in dark,
+     chosen by the theme the page is showing. */
+  badgeTile: '../badge-tile.png',
+  badgeTileDark: '../badge-tile-dark.png',
   crest: '../../assets/university-mark.png',
   crestDark: '../../assets/university-mark-dark.png',
   /* The faculty's own deployment, the same one the doctor app uses. */
@@ -34,6 +38,8 @@ window.REG_BRAND = {
   universityEn: 'British University in Egypt',
   universityAr: 'الجامعة البريطانية في مصر',
   badge: '../../assets/faculty-badge.png',
+  badgeTile: '../badge-tile.png',
+  badgeTileDark: '../badge-tile-dark.png',
   api: window.STUDENT_BRAND.api,
   cache: 'attendance-nursing-student',
   keySeed: ''
