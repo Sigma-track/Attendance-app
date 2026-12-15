@@ -4759,6 +4759,7 @@
       decodeFromVideo().then(function (text) {
         scan.busy = false;
         if (!scan.active) return;
+        if (text && !scan.markedDecode) { scan.markedDecode = true; perfMark('scan:first-decode'); }
         if (noteRead(text)) handleCode(text);
         scan.raf = requestAnimationFrame(scanLoop);
       }).catch(function () {
@@ -4791,6 +4792,11 @@
   /* The scanner serves two cards now: a student's, which checks the student
      in, and the doctor's own, which only fills the Doctor ID field. `purpose`
      carries what changes between them; without it the student flow is used. */
+  /* Timing marks for the scanner, so its speed can be measured from outside
+     instead of guessed: open -> camera stream -> first frame -> first decode. */
+  function perfMark(name) {
+    try { if (window.performance && performance.mark) performance.mark(name); } catch (e) { }
+  }
   function openScanner(s, purpose) {
     var p = purpose || {};
     if (scan.active) return;
@@ -4822,6 +4828,7 @@
         .catch(function (e) { toast((e && e.message) || 'Check-in failed', 'err'); throw e; });
     };
     scan.active = true;
+    perfMark('scan:open');
     scan.warned = false;
     scan.last = 0;
     scan.busy = false;
@@ -4913,6 +4920,8 @@
       scan.track = stream.getVideoTracks()[0] || null;
       tuneCamera();
       scan.video.srcObject = stream;
+      perfMark('scan:stream');
+      scan.video.addEventListener('loadeddata', function () { perfMark('scan:first-frame'); }, { once: true });
       var playing = scan.video.play();
       if (playing && playing.catch) playing.catch(function () { });
       scan.raf = requestAnimationFrame(scanLoop);
