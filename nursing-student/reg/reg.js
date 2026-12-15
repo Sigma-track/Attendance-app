@@ -266,8 +266,8 @@
   function header() {
     var ar = lang() === 'ar';
     return '<div class="rg-head">' +
-      '<img class="rg-mark-light" src="' + esc(B.badgeTile || B.badge || '../../assets/faculty-badge.png') + '" alt="">' +
-      '<img class="rg-mark-dark" src="' + esc(B.badgeTileDark || B.badgeTile || B.badge || '../../assets/faculty-badge.png') + '" alt="">' +
+      /* The crest alone, no plate, the same artwork in both themes. */
+      '<img class="rg-crest" src="' + esc(B.badge || '../../assets/faculty-badge.png') + '" alt="">' +
       '<div class="rg-names"><b>' + esc(ar ? (B.nameAr || '') : (B.nameEn || '')) + '</b>' +
         '<span>' + esc(ar ? (B.universityAr || '') : (B.universityEn || '')) + '</span></div>' +
       '<div class="rg-sw">' +

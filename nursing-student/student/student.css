@@ -18,13 +18,11 @@ body { background: #F4F6F8; }
 
 /* header: badge, the two names, and the two switches */
 .st-head { display: flex; align-items: center; gap: 10px; }
-/* The crest sits on the page background: no white plate behind it. */
-.st-mark { width: 46px; height: 46px; flex: 0 0 46px; display: grid; place-items: center; }
-.st-mark img { width: 100%; height: 100%; object-fit: contain; }
-/* The mark follows the theme: the white tile in light, the teal tile in dark. */
-.st-mark img.st-mark-dark { display: none; }
-html[data-theme="dark"] .st-mark img.st-mark-light { display: none; }
-html[data-theme="dark"] .st-mark img.st-mark-dark { display: block; }
+/* The crest sits on the page background: no plate behind it, in either theme.
+   The artwork is the cut-out mark, so it reads on white and on the night
+   background without a second asset. */
+.st-mark { width: 52px; height: 52px; flex: 0 0 52px; display: grid; place-items: center; }
+.st-mark img { width: 100%; height: 100%; object-fit: contain; display: block; }
 
 .st-crest { width: 26px; height: 30px; object-fit: contain; }
 .st-names { flex: 1 1 auto; min-width: 0; }

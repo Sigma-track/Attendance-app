@@ -305,10 +305,10 @@
   function head() {
     var ar = lang() === 'ar';
     return '<div class="st-head">' +
-      '<span class="st-mark">' +
-        '<img class="st-mark-light" src="' + esc(B.badgeTile || B.badge || '') + '" alt="">' +
-        '<img class="st-mark-dark" src="' + esc(B.badgeTileDark || B.badgeTile || B.badge || '') + '" alt="">' +
-      '</span>' +
+      /* The crest alone, on the page background: no plate behind it, in either
+         theme. It is the same artwork the app header uses, so the mark never
+         changes shape between the app and this page. */
+      '<span class="st-mark"><img src="' + esc(B.badge || '../../assets/faculty-badge.png') + '" alt=""></span>' +
       '<span class="st-names"><b>' + esc(ar ? (B.nameAr || '') : (B.nameEn || '')) + '</b>' +
         '<span>' + esc(ar ? (B.universityAr || '') : (B.universityEn || '')) + '</span></span>' +
       '<span class="st-sw">' +
