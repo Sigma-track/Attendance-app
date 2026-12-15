@@ -1710,14 +1710,13 @@
          denominator, and it is labelled on the sheet screen instead of adding
          a second tag to this line, which ran under the status badge. */
       var legacy = '';
-      var act = cancelBtnHtml(s);
       /* The one lecture he is running: prominent, its three counters in front
          of him, and one way in. */
       return '<li class="livecard"><div class="lc-head"><h2>' + codeHtml(sessionName(s)) + '</h2>' + pill + '</div>' +
         '<p class="lc-sub">' + esc(fmtDateShort(s.field_2)) + ' &middot; ' + clockLabel(s.field_3) + '</p>' +
         stageCountsHtml() +
         '<p class="lc-foot"><span class="lecture-count">' + n + ' of ' + tot + ' present</span></p>' +
-        '<a class="lc-open" data-nav="live:' + s.Id + '" href="#">' + esc(ui('Open the lecture', 'افتح المحاضرة')) + '</a>' + act + '</li>';
+        '<a class="lc-open" data-nav="live:' + s.Id + '" href="#">' + esc(ui('Open the lecture', 'افتح المحاضرة')) + '</a></li>';
     }).join('');
 
     var empty = live ? '' :
