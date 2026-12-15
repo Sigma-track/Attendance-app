@@ -323,7 +323,7 @@
     var w = state.who;
     var line = '';
     if (w.state === 'busy') line = '<p class="st-note">' + esc(t('checking')) + '</p>';
-    else if (w.state === 'found') line = '<div class="st-who"><b dir="auto">' + esc(t('whoAsk') + ' ' + w.name + '؟') + '</b>' +
+    else if (w.state === 'found') line = '<div class="st-who"><b dir="auto">' + esc(t('whoAsk') + ' ' + w.name + (lang() === 'ar' ? '؟' : '?')) + '</b>' +
       '<button class="st-choice on" type="button" id="stWhoYes">' + esc(t('whoYes')) + '</button></div>';
     else if (w.state === 'none') line = '<p class="st-bad">' + esc(t('notOnList')) + '</p>';
     return '<div class="st-card">' +
