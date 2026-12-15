@@ -169,6 +169,11 @@ function doGet(e) {
     if (action === 'student_open') {
       return json_(studentOpen_());
     }
+    if (action === 'student_who') {
+      var wrec = {};
+      try { wrec = p.data ? JSON.parse(p.data) : {}; } catch (eWho) { wrec = {}; }
+      return json_(studentWho_(wrec));
+    }
     if (action === 'student_checkin') {
       var srec = {};
       try { srec = p.data ? JSON.parse(p.data) : {}; } catch (eStu) { srec = {}; }
@@ -1815,6 +1820,29 @@ function updateSelfRegRow_(windowKey, studentId, patch) {
 /* The tap itself. Everything here is judged against the window's own times and
    the phone's own tap time, so a tap taken in a hall with no signal is counted
    when it was taken, not when it finally arrived. */
+/* The student page asks this as the number is typed: is this number on the
+   roster, and what name does the sheet carry for it? It answers for one number
+   at a time and only while a lecture is open, so it is not a way to read the
+   roster. The name it returns is the one a check-in will store: the student
+   never types his own name. */
+function studentWho_(body) {
+  var cfg = studentCfg_();
+  if (!cfg.enabled) return { ok: false, code: 'DISABLED', error: 'Self registration is not available right now' };
+  var b = body || {};
+  var id = clean_(b.studentId);
+  var windowKey = clean_(b.sessionKey);
+  if (!id || !windowKey) return { ok: false, code: 'BAD_REQUEST', error: 'Missing student or session' };
+  var w = studentWindow_(windowKey);
+  if (!w) return { ok: false, code: 'CLOSED', error: 'This lecture is not open for registration' };
+  var roster = readStudents_();
+  for (var i = 0; i < roster.length; i++) {
+    if (clean_(roster[i].id).toLowerCase() === id.toLowerCase()) {
+      return { ok: true, studentId: clean_(roster[i].id), name: clean_(roster[i].name) };
+    }
+  }
+  return { ok: false, code: 'UNKNOWN_STUDENT', error: 'This ID is not on the students list' };
+}
+
 function studentCheckin_(rec) {
   var cfg = studentCfg_();
   /* A switch that is ON means the structure is there; make sure of it before a
@@ -1935,7 +1963,7 @@ function studentCheckin_(rec) {
         var attempt = {
           tap: tap, received: now, lecture: clean_(w.course), date: clean_(w.date),
           course: clean_(w.course), type: clean_(w.type), doctorId: clean_(w.doctorId),
-          studentId: studentId, name: found.name || clean_(body.name), device: device,
+          studentId: studentId, name: found.name || '', device: device,
           status: 'refused', late: late, distance: distance, accuracy: accuracy,
           lat: lat, lng: lng, spot: false,
           note: 'refused: device already used by ' + counted[b].studentId
@@ -1960,13 +1988,14 @@ function studentCheckin_(rec) {
     writeSelfReg_({
       tap: tap, received: now, lecture: clean_(w.course), date: clean_(w.date),
       course: clean_(w.course), type: clean_(w.type), doctorId: clean_(w.doctorId),
-      studentId: found.id || studentId, name: found.name || clean_(body.name), device: device,
+      studentId: found.id || studentId, name: found.name || '', device: device,
       status: status, late: late, distance: distance, accuracy: accuracy,
       lat: lat, lng: lng, spot: spot, note: note.join('; ')
     }, windowKey);
 
     return {
       ok: true, duplicate: false, status: status, late: late,
+      name: clean_(found.name), studentId: clean_(found.id || studentId),
       distance: (distance == null ? null : Math.round(distance)),
       spot: spot, sentAt: now.toISOString()
     };
