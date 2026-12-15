@@ -146,6 +146,17 @@ function build(targetRoot) {
     for (const f of SHARED) {
       if (fs.existsSync(path.join(ROOT, f))) copyFile(path.join(ROOT, f), path.join(dir, f));
     }
+    /* The tab and the installed name carry the product, not the platform, so
+       a doctor with both apps open can tell which one is which before the
+       app has even booted. */
+    const idx = path.join(dir, 'index.html');
+    if (fs.existsSync(idx)) {
+      const html = fs.readFileSync(idx, 'utf8')
+        .replace('<title>SigmaTrack</title>', '<title>' + p.name + '</title>')
+        .replace('name="apple-mobile-web-app-title" content="SigmaTrack"',
+          'name="apple-mobile-web-app-title" content="' + p.name + '"');
+      fs.writeFileSync(idx, html);
+    }
     /* The product's own config is source, not output: it is carried as it
        stands, so the built folder is complete on its own. */
     copyFile(path.join(OUT, p.id, 'brand.config.js'), path.join(dir, 'brand.config.js'));

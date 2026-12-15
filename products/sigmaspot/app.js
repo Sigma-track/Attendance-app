@@ -130,6 +130,22 @@
   function productMark(cls) {
     return '<span class="' + (cls || 'pmark') + '">' + (IS_SPOT ? SPOT_MARK : CARD_MARK) + '</span>';
   }
+  /* The product, on the doctor's sign-in screen too. The first screen of a
+     link is what the Faculty sees before any sheet is linked, so it says
+     which of the two apps this is: the mark, the name, and the platform line
+     under it. A build that is not a product carries none of it. */
+  function signInProduct() {
+    if (!PRODUCT_SPEC) return '';
+    var tag = productTag();
+    return '<div class="sprod">' +
+      productMark('pmark') +
+      '<div class="pnames">' +
+        '<div class="pname">' + esc(productName()) + '</div>' +
+        '<div class="ptag">' + (tag ? esc(tag) : '') +
+          '<i>' + esc(productPlatform()) + '</i></div>' +
+      '</div>' +
+    '</div>';
+  }
 
   /* The layout is sized from the real client width, not 100vw, so a visible
      scrollbar can never make the app wider than the screen. */
@@ -6579,6 +6595,7 @@
     app.innerHTML =
       '<main class="screen signin">' +
         '<div class="sbrand">' + uniMarkup('slogo') + '</div>' +
+        signInProduct() +
         '<div class="smain">' +
           '<h1>' + (idView ? 'Doctor sign-in' : 'Your name') + '</h1>' +
           '<p class="ssub">' + (idView
