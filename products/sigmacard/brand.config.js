@@ -53,19 +53,19 @@ window.BRAND = {
     exec: 'https://script.google.com/macros/s/AKfycbynhoqK6Y_FmooqenEqboYD3pM85PfLIzvI04Rytd4mLJSRKuW_kwViD8A4vupLg2IW-Q/exec',
     key: ''
   },
-  /* ink, paper and a gold hairline: the card product's own palette. */
+  /* the app's palette, unchanged: both products wear the app's own colours,
+     so a doctor who has been using it for days sees the same teal, the same
+     surfaces and the same dark theme. What differs is the name, the mark,
+     the tagline and the footer, not the palette. */
   colors: {
-    ink: '#16243C',
+    ink: '#1F4E5F',
     blue: '#1F3A93',
-    sky: '#2F6E8F',
-    highlight: '#B8892B',
-    ok: '#2C6B4F',
-    danger: '#B3261E',
-    text: '#16243C',
-    muted: '#5C6880',
-    label: '#8B8574',
-    track: '#E4DED0',
-    accent: '#B8892B',
-    greenSoft: '#EDF3EE'
+    sky: '#04A6D5',
+    highlight: '#EA222C',
+    ok: '#2E7D32',
+    danger: '#CE0B21',
+    text: '#1B1B1B',
+    muted: '#6B7480',
+    label: '#9AA3AE'
   }
 };

@@ -156,9 +156,6 @@
 
   function applyTheme() {
     var r = document.documentElement.style;
-    /* The product, on the root, so one stylesheet can dress both and a rule
-       never has to guess which app it is in. */
-    document.documentElement.setAttribute('data-product', CAPTURE);
     r.setProperty('--teal', C.ink);
     r.setProperty('--link', C.blue);
     r.setProperty('--red', C.danger);
@@ -167,11 +164,6 @@
     r.setProperty('--ink', C.text);
     r.setProperty('--muted', C.muted);
     r.setProperty('--label', C.label);
-    /* A product may carry its own hairline, accent and soft green. They are
-       optional: a profile without them keeps the app's own. */
-    if (C.track) r.setProperty('--track', C.track);
-    if (C.accent) r.setProperty('--accent', C.accent);
-    if (C.greenSoft) r.setProperty('--green-soft', C.greenSoft);
     document.title = (PRODUCT_SPEC ? productName() : 'Attendance Sheet') + (PROFILE.short ? ' \u00b7 ' + PROFILE.short : '');
   }
 

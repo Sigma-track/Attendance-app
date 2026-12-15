@@ -50,20 +50,20 @@ window.BRAND = {
     exec: 'https://script.google.com/macros/s/AKfycbynhoqK6Y_FmooqenEqboYD3pM85PfLIzvI04Rytd4mLJSRKuW_kwViD8A4vupLg2IW-Q/exec',
     key: ''
   },
-  /* air, mint and rings: the place product's own palette. */
+  /* the app's palette, unchanged: both products wear the app's own colours,
+     so a doctor who has been using it for days sees the same teal, the same
+     surfaces and the same dark theme. What differs is the name, the mark,
+     the tagline and the footer, not the palette. */
   colors: {
-    ink: '#0F4A47',
+    ink: '#1F4E5F',
     blue: '#1F3A93',
-    sky: '#2F8FA8',
-    highlight: '#2FBF9B',
-    ok: '#1B9C79',
-    danger: '#B3261E',
-    text: '#0C3B3A',
-    muted: '#4F6E6B',
-    label: '#7C9A96',
-    track: '#D8EAE5',
-    accent: '#2FBF9B',
-    greenSoft: '#E8F7F2'
+    sky: '#04A6D5',
+    highlight: '#EA222C',
+    ok: '#2E7D32',
+    danger: '#CE0B21',
+    text: '#1B1B1B',
+    muted: '#6B7480',
+    label: '#9AA3AE'
   }
 };
 

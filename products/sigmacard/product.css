@@ -3,13 +3,15 @@
 
    One engine, two apps. SigmaCard takes attendance by scanning the printed
    card; SigmaSpot takes it by the student's own phone inside the hall. They
-   share every screen that is not the capture, so this file dresses them apart
-   instead of forking the code: the mark beside the name, the shape of the
-   cards and the button, and the one screen each owns.
+   are the same app in the same colours: what tells them apart is the name,
+   the mark, the tagline and the footer, and the one screen each owns. This
+   file dresses that difference and nothing else.
 
-   The palette comes from the profile's `colors`, which the app writes on the
-   root; the product is on the root too (`data-product`), set from the same
-   profile, so nothing here guesses which app it is in.
+   Every colour here is a variable the app already sets (--teal, --ink,
+   --muted, --track, --green, --green-soft, --red, --sky), or one of the
+   values the app's own stylesheet already uses for the same job, so both
+   products follow the app's palette and its dark theme instead of carrying
+   a palette of their own.
    ============================================================ */
 
 /* ---------------------------------------------------------------- the pair */
@@ -27,6 +29,7 @@
   place-items: center;
   width: calc(96 * var(--k));
   height: calc(96 * var(--k));
+  color: var(--teal);
 }
 .home .prod .pmark svg { display: block; width: 100%; height: 100%; }
 .home .prod .pnames { min-width: 0; }
@@ -36,12 +39,14 @@
   font-size: calc(76 * var(--k));
   line-height: 1.05;
   letter-spacing: -.02em;
+  color: var(--teal);
 }
 .home .prod .ptag {
   margin: calc(6 * var(--k)) 0 0;
   font-size: max(12px, calc(31 * var(--k)));
   font-weight: 700;
   line-height: 1.3;
+  color: var(--secondary-readable);
 }
 .home .prod .ptag i {
   display: block;
@@ -52,228 +57,6 @@
   opacity: .72;
   letter-spacing: .01em;
 }
-
-/* ------------------------------------------------------------- SigmaCard
-   Paper, ink and a gold hairline: the product is a stack of cards, and the
-   screen says so before a word is read. */
-
-html[data-product="card"] body { background: #FAF7F1; }
-
-html[data-product="card"] .home .prod .pmark {
-  padding: calc(14 * var(--k));
-  border-radius: calc(26 * var(--k));
-  color: #B8892B;
-  background: #FFFDF8;
-  border: calc(2 * var(--k)) solid #E4DED0;
-  box-shadow: 0 calc(8 * var(--k)) calc(18 * var(--k)) rgba(22, 36, 60, .10);
-}
-html[data-product="card"] .home .prod .title { color: #16243C; }
-html[data-product="card"] .home .prod .ptag { color: #B8892B; }
-
-/* the lecture sits on the page like a card on a table */
-html[data-product="card"] .screen.home .livecard {
-  border: calc(2 * var(--k)) solid #E4DED0;
-  border-radius: calc(30 * var(--k));
-  background: #FFFDF8;
-  box-shadow: 0 calc(10 * var(--k)) calc(24 * var(--k)) rgba(22, 36, 60, .10),
-              0 calc(26 * var(--k)) calc(30 * var(--k)) rgba(22, 36, 60, .05);
-}
-html[data-product="card"] .screen.home .lc-head h2 { color: #16243C; }
-html[data-product="card"] .home .statcard {
-  background: #FFFDF8;
-  border-color: #E4DED0;
-  box-shadow: none;
-  border-top: calc(4 * var(--k)) solid #B8892B;
-}
-html[data-product="card"] .home .start {
-  border-radius: calc(28 * var(--k));
-  background: #16243C;
-  box-shadow: inset calc(10 * var(--k)) 0 0 #B8892B, 0 calc(10 * var(--k)) calc(24 * var(--k)) rgba(22, 36, 60, .22);
-}
-html[data-product="card"] .home .start .chip {
-  background: rgba(184, 137, 43, .22);
-  border-radius: calc(16 * var(--k));
-}
-html[data-product="card"] .home .lcc { border-radius: calc(20 * var(--k)); }
-html[data-product="card"] .home .lcc.no { background: #FBF3E6; border-color: #EBDCC0; }
-html[data-product="card"] .home .lcc.no b { color: #8A5A0B; }
-
-/* ------------------------------------------------------------- SigmaSpot
-   Air, mint and rings: the product is a place, and the screen says the hall
-   is a circle the student stands inside. */
-
-html[data-product="spot"] body { background: #F3F8F6; }
-
-html[data-product="spot"] .home .prod .pmark {
-  color: #1B9C79;
-  border-radius: 999px;
-  background: radial-gradient(circle at 50% 50%, #DFF5EE 0%, #EDF9F5 60%, #F7FCFA 100%);
-}
-html[data-product="spot"] .home .prod .title { color: #0C3B3A; }
-html[data-product="spot"] .home .prod .ptag { color: #148F70; }
-
-html[data-product="spot"] .screen.home .livecard {
-  border: calc(2 * var(--k)) solid #D8EAE5;
-  border-radius: calc(40 * var(--k));
-  background: #FFFFFF;
-  box-shadow: 0 calc(8 * var(--k)) calc(22 * var(--k)) rgba(12, 59, 58, .07);
-}
-html[data-product="spot"] .screen.home .lc-head h2 { color: #0F4A47; }
-html[data-product="spot"] .home .statcard {
-  background:
-    radial-gradient(circle at 88% 22%, rgba(47, 191, 155, .16) 0, rgba(47, 191, 155, .16) 17%, transparent 18%),
-    radial-gradient(circle at 88% 22%, rgba(47, 191, 155, .10) 0, rgba(47, 191, 155, .10) 30%, transparent 31%),
-    #FFFFFF;
-  border-color: #D8EAE5;
-  box-shadow: none;
-}
-html[data-product="spot"] .home .start {
-  border-radius: 999px;
-  background: #0F4A47;
-  box-shadow: 0 calc(10 * var(--k)) calc(26 * var(--k)) rgba(15, 74, 71, .22);
-}
-html[data-product="spot"] .home .start .chip { background: rgba(47, 191, 155, .30); border-radius: 999px; }
-html[data-product="spot"] .home .lcc { border-radius: 999px; }
-html[data-product="spot"] .home .lcc.no { background: #FFF4E8; border-color: #F0DCC4; }
-html[data-product="spot"] .home .lcc.no b { color: #8A5A0B; }
-
-/* ------------------------------------------------------- the spot screen
-   The lecture, seen as a place: one card, the hall's state at the top, the
-   three counters, then the names as they arrive. It scrolls, because a hall
-   of two hundred is a long list. */
-
-.screen.live.spot { overflow-y: auto; overflow-x: hidden; height: 100vh; padding-bottom: calc(40 * var(--k)); }
-
-.screen.live.spot .spotcard {
-  margin: calc(18 * var(--k)) calc(40 * var(--k)) 0;
-  padding: calc(28 * var(--k)) calc(32 * var(--k));
-  border: calc(2 * var(--k)) solid var(--track);
-  border-radius: calc(34 * var(--k));
-  background: #fff;
-  display: flex;
-  flex-direction: column;
-  gap: calc(16 * var(--k));
-}
-html[data-product="spot"] .screen.live.spot .spotcard { border-radius: calc(44 * var(--k)); }
-
-.screen.live.spot .sphead { display: flex; flex-direction: column; gap: calc(8 * var(--k)); }
-.screen.live.spot .sptime { margin: 0; font-size: max(12px, calc(27 * var(--k))); color: var(--muted); }
-
-.screen.live.spot .spcounts { display: grid; grid-template-columns: repeat(3, 1fr); gap: calc(12 * var(--k)); }
-.screen.live.spot .spn {
-  border: calc(2 * var(--k)) solid var(--track); border-radius: calc(22 * var(--k));
-  padding: calc(14 * var(--k)) calc(8 * var(--k)); text-align: center; background: #fff;
-}
-.screen.live.spot .spn b { display: block; font-size: calc(52 * var(--k)); line-height: 1.05; font-variant-numeric: tabular-nums; color: #16243C; }
-.screen.live.spot .spn span { display: block; margin-top: calc(2 * var(--k)); font-size: max(11px, calc(24 * var(--k))); color: var(--muted); }
-.screen.live.spot .spn.ok { background: #EDF7F2; border-color: #C4EADF; }
-.screen.live.spot .spn.ok b { color: #14795C; }
-.screen.live.spot .spn.warn { background: #FFF4E8; border-color: #F0DCC4; }
-.screen.live.spot .spn.warn b { color: #8A5A0B; }
-
-.screen.live.spot .splabel {
-  margin: 0; font-size: max(11px, calc(24 * var(--k))); font-weight: 700;
-  letter-spacing: .05em; text-transform: uppercase; color: var(--label);
-}
-.screen.live.spot .spnote { margin: 0; font-size: max(12px, calc(27 * var(--k))); line-height: 1.55; color: var(--muted); }
-
-.screen.live.spot .spchips { display: flex; flex-wrap: wrap; gap: calc(8 * var(--k)); }
-.screen.live.spot .spchip {
-  border: calc(2 * var(--k)) solid var(--track); background: #fff; color: #16243C;
-  border-radius: 999px; padding: calc(8 * var(--k)) calc(16 * var(--k));
-  font-family: inherit; font-size: max(12px, calc(26 * var(--k))); cursor: pointer;
-}
-.screen.live.spot .spchip.on { background: var(--teal); border-color: var(--teal); color: #fff; font-weight: 700; }
-.screen.live.spot span.spchip { cursor: default; }
-
-.screen.live.spot .spbtn {
-  width: 100%; min-height: calc(86 * var(--k)); border: 0; border-radius: calc(26 * var(--k));
-  background: var(--teal); color: #fff; font-family: inherit; font-weight: 700;
-  font-size: calc(34 * var(--k)); cursor: pointer;
-}
-html[data-product="spot"] .screen.live.spot .spbtn { border-radius: 999px; }
-.screen.live.spot .spbtn.ghost { background: transparent; color: var(--teal); border: calc(2 * var(--k)) solid var(--track); }
-.screen.live.spot .spbtn[disabled] { opacity: .5; }
-
-.screen.live.spot .splist { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
-.screen.live.spot .sprow {
-  display: flex; align-items: center; gap: calc(12 * var(--k));
-  padding: calc(14 * var(--k)) 0; border-top: calc(2 * var(--k)) solid var(--track);
-}
-.screen.live.spot .sprow:first-child { border-top: 0; }
-.screen.live.spot .spdot { width: calc(12 * var(--k)); height: calc(12 * var(--k)); border-radius: 999px; background: var(--label); flex: 0 0 auto; }
-.screen.live.spot .sprow.ok .spdot { background: #1B9C79; }
-.screen.live.spot .sprow.warn .spdot { background: #C77700; }
-.screen.live.spot .sprow.wait .spdot { background: #2F8FA8; }
-.screen.live.spot .spwho { flex: 1 1 auto; min-width: 0; }
-.screen.live.spot .spwho b { display: block; font-size: max(13px, calc(30 * var(--k))); color: #16243C; }
-.screen.live.spot .spwho span { display: block; font-size: max(11px, calc(24 * var(--k))); color: var(--muted); margin-top: calc(2 * var(--k)); }
-.screen.live.spot .spmark {
-  flex: 0 0 auto; font-size: max(11px, calc(23 * var(--k))); font-weight: 700;
-  padding: calc(5 * var(--k)) calc(12 * var(--k)); border-radius: 999px;
-  background: #EDF7F2; color: #14795C;
-}
-.screen.live.spot .spmark.warn { background: #FFF4E8; color: #8A5A0B; }
-.screen.live.spot .spmark.wait { background: #EAF3F7; color: #1F6A83; }
-.screen.live.spot .spmark.off { background: #F1F2F4; color: #6B7480; }
-.screen.live.spot .spmini {
-  flex: 0 0 auto; border: calc(2 * var(--k)) solid var(--track); background: #fff; color: var(--teal);
-  border-radius: 999px; padding: calc(7 * var(--k)) calc(14 * var(--k));
-  font-family: inherit; font-size: max(11px, calc(23 * var(--k))); font-weight: 700; cursor: pointer;
-}
-.screen.live.spot .spempty { padding: calc(18 * var(--k)) 0; color: var(--muted); font-size: max(12px, calc(27 * var(--k))); }
-.screen.live.spot .spmsg { margin: 0; color: var(--red); font-size: max(12px, calc(27 * var(--k))); }
-.screen.live.spot .spacts { display: flex; flex-direction: column; gap: calc(10 * var(--k)); }
-.screen.live.spot .splink {
-  display: block; margin: calc(16 * var(--k)) calc(40 * var(--k)) 0;
-  font-size: max(11px, calc(24 * var(--k))); color: var(--muted); text-decoration: none;
-  overflow-wrap: anywhere;
-}
-
-/* ------------------------------------------------------------ dark themes */
-
-html[data-theme="dark"][data-product="card"] body { background: #10141C; }
-html[data-theme="dark"][data-product="card"] .home .prod .pmark { background: #171D28; border-color: #2C3340; color: #D8AE5C; }
-html[data-theme="dark"][data-product="card"] .home .prod .title { color: #F1EDE4; }
-html[data-theme="dark"][data-product="card"] .home .prod .ptag { color: #D8AE5C; }
-html[data-theme="dark"][data-product="card"] .screen.home .livecard { background: #171D28; border-color: #2C3340; box-shadow: none; }
-html[data-theme="dark"][data-product="card"] .screen.home .lc-head h2 { color: #F1EDE4; }
-html[data-theme="dark"][data-product="card"] .home .statcard { background: #171D28; border-color: #2C3340; border-top-color: #D8AE5C; }
-html[data-theme="dark"][data-product="card"] .home .start { background: #E8DFC9; color: #16243C; box-shadow: inset calc(10 * var(--k)) 0 0 #D8AE5C; }
-html[data-theme="dark"][data-product="card"] .home .start .chip { background: rgba(184, 137, 43, .30); }
-html[data-theme="dark"][data-product="card"] .home .lcc.no { background: #2A2213; border-color: #4A3B1C; }
-html[data-theme="dark"][data-product="card"] .home .lcc.no b { color: #F0D9A8; }
-
-html[data-theme="dark"][data-product="spot"] body { background: #08110F; }
-html[data-theme="dark"][data-product="spot"] .home .prod .pmark { background: radial-gradient(circle at 50% 50%, #123B36 0%, #0E2A27 70%, #0B1F1D 100%); color: #47D6AE; }
-html[data-theme="dark"][data-product="spot"] .home .prod .title { color: #E6F3F0; }
-html[data-theme="dark"][data-product="spot"] .home .prod .ptag { color: #47D6AE; }
-html[data-theme="dark"][data-product="spot"] .screen.home .livecard { background: #0F1E1C; border-color: #223B3A; box-shadow: none; }
-html[data-theme="dark"][data-product="spot"] .screen.home .lc-head h2 { color: #E6F3F0; }
-html[data-theme="dark"][data-product="spot"] .home .statcard { background: #0F1E1C; border-color: #223B3A; }
-html[data-theme="dark"][data-product="spot"] .home .start { background: #47D6AE; color: #06201C; box-shadow: none; }
-html[data-theme="dark"][data-product="spot"] .home .start .chip { background: rgba(6, 32, 28, .18); }
-html[data-theme="dark"][data-product="spot"] .home .lcc.no { background: #2A2213; border-color: #4A3B1C; }
-html[data-theme="dark"][data-product="spot"] .home .lcc.no b { color: #F0D9A8; }
-
-html[data-theme="dark"] .screen.live.spot .spotcard { background: #0F1E1C; border-color: #223B3A; }
-html[data-theme="dark"] .screen.live.spot .spn { background: #101E1C; border-color: #223B3A; }
-html[data-theme="dark"] .screen.live.spot .spn b { color: #E6F3F0; }
-html[data-theme="dark"] .screen.live.spot .spn.ok { background: #0C2A22; border-color: #1C4A3D; }
-html[data-theme="dark"] .screen.live.spot .spn.ok b { color: #47D6AE; }
-html[data-theme="dark"] .screen.live.spot .spn.warn { background: #2A2213; border-color: #4A3B1C; }
-html[data-theme="dark"] .screen.live.spot .spn.warn b { color: #F0D9A8; }
-html[data-theme="dark"] .screen.live.spot .spchip { background: #101E1C; border-color: #223B3A; color: #E6F3F0; }
-html[data-theme="dark"] .screen.live.spot .spchip.on { background: #47D6AE; border-color: #47D6AE; color: #06201C; }
-html[data-theme="dark"] .screen.live.spot .spbtn { background: #47D6AE; color: #06201C; }
-html[data-theme="dark"] .screen.live.spot .spbtn.ghost { background: transparent; color: #CFEDE6; border-color: #223B3A; }
-html[data-theme="dark"] .screen.live.spot .sprow { border-color: #223B3A; }
-html[data-theme="dark"] .screen.live.spot .spwho b { color: #E6F3F0; }
-html[data-theme="dark"] .screen.live.spot .spmini { background: #101E1C; border-color: #223B3A; color: #CFEDE6; }
-html[data-theme="dark"] .screen.live.spot .spmark { background: #0C2A22; color: #47D6AE; }
-html[data-theme="dark"] .screen.live.spot .spmark.warn { background: #2A2213; color: #F0D9A8; }
-html[data-theme="dark"] .screen.live.spot .spmark.wait { background: #10242A; color: #8AD6E9; }
-html[data-theme="dark"] .screen.live.spot .spmark.off { background: #1A2226; color: #9FBAB5; }
 
 /* ------------------------------------------- the product on the sign-in screen
    The doctor's first screen is the first thing anyone sees when the link is
@@ -290,6 +73,8 @@ html[data-theme="dark"] .screen.live.spot .spmark.off { background: #1A2226; col
   margin: calc(28 * var(--k)) auto 0;
   padding: calc(9 * var(--k)) calc(22 * var(--k)) calc(9 * var(--k)) calc(12 * var(--k));
   border-radius: calc(999 * var(--k));
+  background: #fff;
+  border: calc(2 * var(--k)) solid var(--track);
 }
 .screen.signin .sprod .pmark {
   flex: 0 0 auto;
@@ -297,6 +82,7 @@ html[data-theme="dark"] .screen.live.spot .spmark.off { background: #1A2226; col
   place-items: center;
   width: calc(50 * var(--k));
   height: calc(50 * var(--k));
+  color: var(--teal);
 }
 .screen.signin .sprod .pmark svg { display: block; width: 100%; height: 100%; }
 .screen.signin .sprod .pnames { min-width: 0; text-align: start; }
@@ -306,12 +92,14 @@ html[data-theme="dark"] .screen.live.spot .spmark.off { background: #1A2226; col
   font-weight: 700;
   line-height: 1.12;
   letter-spacing: -.01em;
+  color: var(--teal);
 }
 .screen.signin .sprod .ptag {
   margin: calc(2 * var(--k)) 0 0;
   font-size: max(10px, calc(23 * var(--k)));
   font-weight: 700;
   line-height: 1.2;
+  color: var(--secondary-readable);
 }
 .screen.signin .sprod .ptag i {
   display: block;
@@ -323,22 +111,125 @@ html[data-theme="dark"] .screen.live.spot .spmark.off { background: #1A2226; col
   letter-spacing: .01em;
 }
 
-html[data-product="card"] .screen.signin .sprod { background: #FFFDF8; border: calc(2 * var(--k)) solid #E4DED0; }
-html[data-product="card"] .screen.signin .sprod .pmark { color: #B8892B; }
-html[data-product="card"] .screen.signin .sprod .pname { color: #16243C; }
-html[data-product="card"] .screen.signin .sprod .ptag { color: #B8892B; }
+/* ------------------------------------------------------- the spot screen
+   The lecture, seen as a place: one card, the hall's state at the top, the
+   three counters, then the names as they arrive. It scrolls, because a hall
+   of two hundred is a long list. This is the one screen the card product
+   does not have: it is the capture, not a skin. */
 
-html[data-product="spot"] .screen.signin .sprod { background: #F1FAF6; border: calc(2 * var(--k)) solid #CFE7DC; }
-html[data-product="spot"] .screen.signin .sprod .pmark { color: #148F70; }
-html[data-product="spot"] .screen.signin .sprod .pname { color: #0C3B3A; }
-html[data-product="spot"] .screen.signin .sprod .ptag { color: #148F70; }
+.screen.live.spot { overflow-y: auto; overflow-x: hidden; height: 100vh; padding-bottom: calc(40 * var(--k)); }
 
-html[data-theme="dark"][data-product="card"] .screen.signin .sprod { background: #171D28; border-color: #2C3340; }
-html[data-theme="dark"][data-product="card"] .screen.signin .sprod .pmark { color: #D8AE5C; }
-html[data-theme="dark"][data-product="card"] .screen.signin .sprod .pname { color: #F1EDE4; }
-html[data-theme="dark"][data-product="card"] .screen.signin .sprod .ptag { color: #D8AE5C; }
+.screen.live.spot .spotcard {
+  margin: calc(18 * var(--k)) calc(40 * var(--k)) 0;
+  padding: calc(28 * var(--k)) calc(32 * var(--k));
+  border: calc(2 * var(--k)) solid var(--track);
+  border-radius: calc(34 * var(--k));
+  background: #fff;
+  display: flex;
+  flex-direction: column;
+  gap: calc(16 * var(--k));
+}
 
-html[data-theme="dark"][data-product="spot"] .screen.signin .sprod { background: #10211F; border-color: #1E3B36; }
-html[data-theme="dark"][data-product="spot"] .screen.signin .sprod .pmark { color: #47D6AE; }
-html[data-theme="dark"][data-product="spot"] .screen.signin .sprod .pname { color: #E6F3F0; }
-html[data-theme="dark"][data-product="spot"] .screen.signin .sprod .ptag { color: #47D6AE; }
+.screen.live.spot .sphead { display: flex; flex-direction: column; gap: calc(8 * var(--k)); }
+.screen.live.spot .sptime { margin: 0; font-size: max(12px, calc(27 * var(--k))); color: var(--muted); }
+
+.screen.live.spot .spcounts { display: grid; grid-template-columns: repeat(3, 1fr); gap: calc(12 * var(--k)); }
+.screen.live.spot .spn {
+  border: calc(2 * var(--k)) solid var(--track); border-radius: calc(22 * var(--k));
+  padding: calc(14 * var(--k)) calc(8 * var(--k)); text-align: center; background: #fff;
+}
+.screen.live.spot .spn b { display: block; font-size: calc(52 * var(--k)); line-height: 1.05; font-variant-numeric: tabular-nums; color: var(--ink); }
+.screen.live.spot .spn span { display: block; margin-top: calc(2 * var(--k)); font-size: max(11px, calc(24 * var(--k))); color: var(--muted); }
+.screen.live.spot .spn.ok { background: var(--green-soft); border-color: #CFE3D1; }
+.screen.live.spot .spn.ok b { color: var(--green); }
+.screen.live.spot .spn.warn { background: #FDECEC; border-color: #F3CFCF; }
+.screen.live.spot .spn.warn b { color: var(--red); }
+
+.screen.live.spot .splabel {
+  margin: 0; font-size: max(11px, calc(24 * var(--k))); font-weight: 700;
+  letter-spacing: .05em; text-transform: uppercase; color: var(--label);
+}
+.screen.live.spot .spnote { margin: 0; font-size: max(12px, calc(27 * var(--k))); line-height: 1.55; color: var(--muted); }
+
+.screen.live.spot .spchips { display: flex; flex-wrap: wrap; gap: calc(8 * var(--k)); }
+.screen.live.spot .spchip {
+  border: calc(2 * var(--k)) solid var(--track); background: #fff; color: var(--ink);
+  border-radius: 999px; padding: calc(8 * var(--k)) calc(16 * var(--k));
+  font-family: inherit; font-size: max(12px, calc(26 * var(--k))); cursor: pointer;
+}
+.screen.live.spot .spchip.on { background: var(--teal); border-color: var(--teal); color: #fff; font-weight: 700; }
+.screen.live.spot span.spchip { cursor: default; }
+
+.screen.live.spot .spbtn {
+  width: 100%; min-height: calc(86 * var(--k)); border: 0; border-radius: calc(26 * var(--k));
+  background: var(--teal); color: #fff; font-family: inherit; font-weight: 700;
+  font-size: calc(34 * var(--k)); cursor: pointer;
+}
+.screen.live.spot .spbtn.ghost { background: transparent; color: var(--teal); border: calc(2 * var(--k)) solid var(--track); }
+.screen.live.spot .spbtn[disabled] { opacity: .5; }
+
+.screen.live.spot .splist { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.screen.live.spot .sprow {
+  display: flex; align-items: center; gap: calc(12 * var(--k));
+  padding: calc(14 * var(--k)) 0; border-top: calc(2 * var(--k)) solid var(--track);
+}
+.screen.live.spot .sprow:first-child { border-top: 0; }
+.screen.live.spot .spdot { width: calc(12 * var(--k)); height: calc(12 * var(--k)); border-radius: 999px; background: var(--label); flex: 0 0 auto; }
+.screen.live.spot .sprow.ok .spdot { background: var(--green); }
+.screen.live.spot .sprow.warn .spdot { background: var(--red); }
+.screen.live.spot .sprow.wait .spdot { background: var(--sky); }
+.screen.live.spot .spwho { flex: 1 1 auto; min-width: 0; }
+.screen.live.spot .spwho b { display: block; font-size: max(13px, calc(30 * var(--k))); color: var(--ink); }
+.screen.live.spot .spwho span { display: block; font-size: max(11px, calc(24 * var(--k))); color: var(--muted); margin-top: calc(2 * var(--k)); }
+.screen.live.spot .spmark {
+  flex: 0 0 auto; font-size: max(11px, calc(23 * var(--k))); font-weight: 700;
+  padding: calc(5 * var(--k)) calc(12 * var(--k)); border-radius: 999px;
+  background: var(--green-soft); color: var(--green);
+}
+.screen.live.spot .spmark.warn { background: #FDECEC; color: var(--red); }
+.screen.live.spot .spmark.wait { background: var(--track); color: var(--teal); }
+.screen.live.spot .spmark.off { background: var(--track); color: var(--muted); }
+.screen.live.spot .spmini {
+  flex: 0 0 auto; border: calc(2 * var(--k)) solid var(--track); background: #fff; color: var(--teal);
+  border-radius: 999px; padding: calc(7 * var(--k)) calc(14 * var(--k));
+  font-family: inherit; font-size: max(11px, calc(23 * var(--k))); font-weight: 700; cursor: pointer;
+}
+.screen.live.spot .spempty { padding: calc(18 * var(--k)) 0; color: var(--muted); font-size: max(12px, calc(27 * var(--k))); }
+.screen.live.spot .spmsg { margin: 0; color: var(--red); font-size: max(12px, calc(27 * var(--k))); }
+.screen.live.spot .spacts { display: flex; flex-direction: column; gap: calc(10 * var(--k)); }
+.screen.live.spot .splink {
+  display: block; margin: calc(16 * var(--k)) calc(40 * var(--k)) 0;
+  font-size: max(11px, calc(24 * var(--k))); color: var(--muted); text-decoration: none;
+  overflow-wrap: anywhere;
+}
+
+/* ------------------------------------------------------------ dark themes
+   The app's own dark values, for the pieces the app does not already style:
+   the card on the sign-in screen and the spot screen. */
+
+/* The app's dark heading teal, for the product's name and mark. */
+html[data-theme="dark"] .home .prod .pmark,
+html[data-theme="dark"] .home .prod .title { color: #8AD6E9; }
+
+html[data-theme="dark"] .screen.signin .sprod { background: #0E1418; border-color: #26323C; }
+html[data-theme="dark"] .screen.signin .sprod .pmark,
+html[data-theme="dark"] .screen.signin .sprod .pname { color: #8AD6E9; }
+
+html[data-theme="dark"] .screen.live.spot .spotcard { background: #16202A; border-color: #1F4E5F; }
+html[data-theme="dark"] .screen.live.spot .spn { background: #0E1418; border-color: #26323C; }
+html[data-theme="dark"] .screen.live.spot .spn b { color: #E7EDF0; }
+html[data-theme="dark"] .screen.live.spot .spn.ok { background: #17301D; border-color: #20412A; }
+html[data-theme="dark"] .screen.live.spot .spn.ok b { color: #7FD08A; }
+html[data-theme="dark"] .screen.live.spot .spn.warn { background: #33171A; border-color: #4A2326; }
+html[data-theme="dark"] .screen.live.spot .spn.warn b { color: #FF9090; }
+html[data-theme="dark"] .screen.live.spot .spchip { background: #0E1418; border-color: #26323C; color: #E7EDF0; }
+html[data-theme="dark"] .screen.live.spot .spchip.on { background: #1F4E5F; border-color: #1F4E5F; color: #fff; }
+html[data-theme="dark"] .screen.live.spot .spbtn { background: #1F4E5F; color: #fff; }
+html[data-theme="dark"] .screen.live.spot .spbtn.ghost { background: transparent; color: #8AD6E9; border-color: #26323C; }
+html[data-theme="dark"] .screen.live.spot .sprow { border-color: #26323C; }
+html[data-theme="dark"] .screen.live.spot .spwho b { color: #E7EDF0; }
+html[data-theme="dark"] .screen.live.spot .spmini { background: #0E1418; border-color: #26323C; color: #8AD6E9; }
+html[data-theme="dark"] .screen.live.spot .spmark { background: #17301D; color: #7FD08A; }
+html[data-theme="dark"] .screen.live.spot .spmark.warn { background: #33171A; color: #FF9090; }
+html[data-theme="dark"] .screen.live.spot .spmark.wait { background: #0E1418; color: #8AD6E9; }
+html[data-theme="dark"] .screen.live.spot .spmark.off { background: #26323C; color: #E7EDF0; }

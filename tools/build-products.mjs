@@ -31,8 +31,8 @@ const SHARED = ['app.js', 'app.css', 'product.css', 'i18n.js', 'index.html', 'js
 const DIRS = ['fonts', 'assets'];
 
 const PRODUCTS = [
-  { id: 'sigmacard', name: 'SigmaCard', theme: '#16243C', bg: '#FAF7F1', desc: 'Attendance by card' },
-  { id: 'sigmaspot', name: 'SigmaSpot', theme: '#0F4A47', bg: '#F3F8F6', desc: 'Attendance by place', student: true }
+  { id: 'sigmacard', name: 'SigmaCard', desc: 'Attendance by card' },
+  { id: 'sigmaspot', name: 'SigmaSpot', desc: 'Attendance by place', student: true }
 ];
 
 function copyFile(from, to) {
@@ -59,8 +59,10 @@ function manifestFor(p) {
     display: 'standalone',
     display_override: ['standalone', 'minimal-ui'],
     orientation: 'portrait',
-    background_color: p.bg,
-    theme_color: p.theme,
+    /* The app's own chrome colours, the same ones its manifest carries: a
+       product is the app, not a second palette. */
+    background_color: '#FFFFFF',
+    theme_color: '#1F4E5F',
     lang: 'en',
     dir: 'ltr',
     categories: ['education', 'productivity'],
