@@ -1,0 +1,194 @@
+/* ---------------------------------------------------------------------------
+   The student page. Its own layout, drawn with the app's own tokens so it
+   looks like the same product: the same teal, the same rounded cards, the
+   same font, light and dark.
+   --------------------------------------------------------------------------- */
+html, body { height: 100%; }
+body { background: #F4F6F8; }
+
+.st {
+  width: 100%;
+  max-width: 430px;
+  min-height: 100vh;
+  padding: calc(18px + env(safe-area-inset-top)) calc(16px + env(safe-area-inset-right)) calc(28px + env(safe-area-inset-bottom)) calc(16px + env(safe-area-inset-left));
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+/* header: badge, the two names, and the two switches */
+.st-head { display: flex; align-items: center; gap: 10px; }
+/* The crest sits on the page background: no plate behind it, in either theme.
+   The artwork is the cut-out mark, so it reads on white and on the night
+   background without a second asset. */
+.st-mark { width: 52px; height: 52px; flex: 0 0 52px; display: grid; place-items: center; }
+.st-mark img { width: 100%; height: 100%; object-fit: contain; display: block; }
+
+.st-crest { width: 26px; height: 30px; object-fit: contain; }
+.st-names { flex: 1 1 auto; min-width: 0; }
+.st-names b { display: block; font-size: 17px; line-height: 1.2; color: var(--ink); font-weight: 700; }
+.st-names span { display: block; font-size: 12.5px; color: var(--muted); margin-top: 2px; }
+.st-sw { display: flex; gap: 6px; }
+.st-sw button svg { width: 18px; height: 18px; display: block; margin: 0 auto; }
+.st-sw button {
+  width: 38px; height: 38px; border-radius: 999px; border: 1px solid var(--track);
+  background: #fff; color: var(--teal); font-weight: 700; font-size: 13px; cursor: pointer;
+}
+
+/* the card every state lives in */
+.st-card {
+  background: #fff; border: 1px solid var(--track); border-radius: 18px;
+  padding: 18px 16px; display: flex; flex-direction: column; gap: 12px;
+}
+.st-card h1 { margin: 0; font-size: 20px; line-height: 1.25; color: var(--ink); }
+.st-card p { margin: 0; font-size: 14px; line-height: 1.55; color: var(--muted); }
+.st-label { font-size: 11.5px; letter-spacing: .04em; text-transform: uppercase; color: var(--label); font-weight: 700; }
+.st-card input {
+  width: 100%; min-height: 52px; border: 1px solid var(--track); border-radius: 12px;
+  padding: 0 14px; font-size: 16px; color: var(--ink); background: #fff; font-family: inherit;
+}
+.st-card input:focus { outline: 2px solid var(--teal); outline-offset: 1px; }
+.st-btn {
+  min-height: 52px; border-radius: 14px; border: 0; background: var(--teal); color: #fff;
+  font-size: 16px; font-weight: 700; font-family: inherit; cursor: pointer;
+}
+.st-btn[disabled] { opacity: .45; }
+.st-btn.ghost { background: transparent; color: var(--teal); border: 1px solid var(--track); }
+
+/* the one button that matters */
+.st-here {
+  width: 100%; border: 0; border-radius: 22px; padding: 26px 18px; cursor: pointer;
+  background: var(--teal); color: #fff; font-family: inherit; font-weight: 800;
+  font-size: 30px; line-height: 1.1; letter-spacing: -.01em;
+  box-shadow: 0 12px 28px rgba(31, 78, 95, .22);
+}
+.st-here:active { transform: translateY(1px); }
+.st-here[disabled] { opacity: .4; box-shadow: none; }
+.st-here small { display: block; font-size: 13px; font-weight: 600; opacity: .85; margin-top: 8px; }
+
+/* the open lecture line */
+.st-open { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+.st-open b { font-size: 16px; color: var(--ink); }
+.st-open span { font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+/* the lecture line stacks, so an English course name and the countdown never
+   fight for the same line in an Arabic page */
+.st-open.stack { flex-direction: column; align-items: flex-start; gap: 7px; }
+.st-open.stack b { font-size: 16.5px; line-height: 1.35; text-align: start; }
+.st-open.stack span {
+  display: inline-flex; align-items: center; gap: 6px; background: #EEF4F6; color: var(--teal);
+  border-radius: 999px; padding: 5px 12px; font-weight: 700; font-size: 12.5px;
+}
+.st-choices { display: flex; flex-wrap: wrap; gap: 8px; }
+.st-choice {
+  border: 1px solid var(--track); background: #fff; color: var(--ink); border-radius: 999px;
+  padding: 9px 14px; font-size: 13.5px; font-family: inherit; cursor: pointer;
+}
+.st-choice.on { background: var(--teal); border-color: var(--teal); color: #fff; font-weight: 700; }
+
+/* the answer */
+.st-result { display: flex; gap: 12px; align-items: flex-start; }
+.st-dot { width: 12px; height: 12px; border-radius: 999px; margin-top: 6px; flex: 0 0 12px; background: var(--muted); }
+.st-result.ok .st-dot { background: var(--green); }
+.st-result.warn .st-dot { background: #C77700; }
+.st-result.bad .st-dot { background: var(--red); }
+.st-result b { display: block; font-size: 15.5px; color: var(--ink); }
+.st-result span { display: block; font-size: 13px; color: var(--muted); margin-top: 3px; line-height: 1.5; }
+
+/* the queue strip */
+.st-queue {
+  display: flex; align-items: center; gap: 10px; background: #FFF6E5; border: 1px solid #F0D9A8;
+  color: #6B4A00; border-radius: 14px; padding: 12px 14px; font-size: 13.5px; line-height: 1.45;
+}
+.st-queue b { font-variant-numeric: tabular-nums; }
+.st-qdot { width: 9px; height: 9px; flex: 0 0 9px; border-radius: 999px; background: #C77700; margin-top: 5px; }
+.st-warn { color: #C77700 !important; font-size: 12.5px; font-weight: 600; }
+.st-note { font-size: 12px; color: var(--muted); line-height: 1.5; }
+.st-foot { margin-top: auto; font-size: 11.5px; color: var(--label); text-align: center; }
+
+/* dark */
+html[data-theme="dark"] body { background: #0B1115; }
+html[data-theme="dark"] .st-names b { color: #E7EDF0; }
+html[data-theme="dark"] .st-names span { color: #ABB7C0; }
+html[data-theme="dark"] .st-sw button { background: #16202A; border-color: #26323C; color: #8AD6E9; }
+html[data-theme="dark"] .st-card { background: #121A20; border-color: #26323C; }
+html[data-theme="dark"] .st-card h1 { color: #E7EDF0; }
+html[data-theme="dark"] .st-card p { color: #ABB7C0; }
+html[data-theme="dark"] .st-card input { background: #0E1418; border-color: #657681; color: #E7EDF0; }
+html[data-theme="dark"] .st-open b { color: #E7EDF0; }
+html[data-theme="dark"] .st-open span { color: #ABB7C0; }
+html[data-theme="dark"] .st-open.stack span { background: #16202A; color: #8AD6E9; }
+html[data-theme="dark"] .st-choice { background: #16202A; border-color: #26323C; color: #E7EDF0; }
+html[data-theme="dark"] .st-choice.on { background: #1F4E5F; border-color: #1F4E5F; color: #fff; }
+html[data-theme="dark"] .st-here { background: #1F4E5F; box-shadow: 0 12px 28px rgba(0, 0, 0, .45); }
+html[data-theme="dark"] .st-result b { color: #E7EDF0; }
+html[data-theme="dark"] .st-result span { color: #ABB7C0; }
+html[data-theme="dark"] .st-queue { background: #2A2213; border-color: #4A3B1C; color: #F0D9A8; }
+html[data-theme="dark"] .st-note { color: #ABB7C0; }
+html[data-theme="dark"] .st-foot { color: #657681; }
+html[data-theme="dark"] .st-btn.ghost { color: #8AD6E9; border-color: #26323C; }
+
+/* The number is checked as it is typed: the name comes from the sheet, and the
+   student only says yes to it. */
+.st-who { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 10px; flex-wrap: wrap; }
+.st-who b { font-size: 15px; }
+.st-bad { margin: 10px 0 0; font-size: 13px; color: var(--red); }
+.st-open .st-stage {
+  align-self: flex-start; font-size: 11.5px; font-weight: 700;
+  padding: 3px 10px; border-radius: 999px; background: var(--teal-soft); color: var(--teal);
+}
+html[data-theme="dark"] .st-open .st-stage { background: #16202A; color: #8AD6E9; }
+
+/* ---------------------------------------------------------------------------
+   The offline mode.
+
+   A tap saved on the phone reads as a registration that is done, with the
+   upload still to come: the amber dot of the queue, the same words on the big
+   button, and one way to try the upload now. Nothing here says "error", because
+   nothing has failed.
+   --------------------------------------------------------------------------- */
+.st-result.wait .st-dot { background: #C77700; animation: stpulse 1.6s ease-in-out infinite; }
+@keyframes stpulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: .35; }
+}
+.st-pending { border-color: #F0D9A8; }
+.st-pending .st-btn { margin-top: 2px; }
+
+/* the light on the card that says the lecture is open with no network */
+.st-off {
+  display: inline-flex; align-items: center; gap: 7px; align-self: flex-start;
+  margin: 0; padding: 6px 12px; border-radius: 999px;
+  background: #FFF6E5; border: 1px solid #F0D9A8; color: #6B4A00;
+  font-size: 12.5px; font-weight: 700;
+}
+.st-off i { width: 8px; height: 8px; border-radius: 999px; background: #C77700; }
+
+/* the big button once the tap is saved: still the answer, no longer a question */
+.st-here.saved {
+  background: #EEF4F6; color: var(--teal); box-shadow: none;
+  border: 1px dashed var(--track);
+}
+.st-here.saved small { opacity: .75; }
+/* A saved tap is a state, not a broken control: it stays at full strength so
+   the student reads it as an answer and not as something unavailable. */
+.st-here.saved[disabled] { opacity: 1; }
+html[data-theme="dark"] .st-pending { border-color: #4A3B1C; }
+html[data-theme="dark"] .st-off { background: #2A2213; border-color: #4A3B1C; color: #F0D9A8; }
+html[data-theme="dark"] .st-here.saved { background: #16202A; color: #8AD6E9; border-color: #26323C; }
+
+/* ---------------------------------------------------------------------------
+   SigmaSpot's student page.
+
+   The same page, dressed as the place product: deep teal, mint, and the ring
+   that says the hall is a circle the student stands inside. The product is on
+   the root (`data-product`), so the faculty's own page, which carries no
+   product, keeps the teal it always had.
+   --------------------------------------------------------------------------- */
+html[data-product="spot"] { --teal: #0F4A47; --green: #1B9C79; --teal-soft: #E8F7F2; }
+html[data-product="spot"] body { background: #F3F8F6; }
+html[data-product="spot"] .st-here { background: #0F4A47; border-radius: 26px; box-shadow: 0 12px 28px rgba(15, 74, 71, .22); }
+html[data-product="spot"] .st-open.stack span { background: #E8F7F2; color: #14795C; }
+html[data-product="spot"] .st-here.saved { background: #E8F7F2; color: #0F4A47; }
+html[data-theme="dark"][data-product="spot"] body { background: #08110F; }
+html[data-theme="dark"][data-product="spot"] .st-here { background: #1B9C79; box-shadow: none; }
+html[data-theme="dark"][data-product="spot"] .st-here.saved { background: #10241F; color: #47D6AE; }

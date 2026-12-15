@@ -1,0 +1,195 @@
+/* Build the two products.
+
+   Source of truth:
+     app.js app.css product.css i18n.js index.html jsQR.js xlsx.mini.min.js
+     fonts/ assets/ icons fonts   (shared, at the root)
+     products/<id>/brand.config.js   (that product's identity and palette)
+
+   Output:
+     products/<id>/   a complete, self-contained copy of the app for that
+                      product: the shared files, the product's own config, a
+                      manifest named after it, and an sw.js whose cache belongs
+                      to it alone. SigmaSpot also carries the student page.
+
+   Usage:
+     node tools/build-products.mjs            write both product folders
+     node tools/build-products.mjs --check    fail if the committed folders
+                                              differ from a fresh build
+*/
+import fs from 'node:fs';
+import path from 'node:path';
+import os from 'node:os';
+
+const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
+const OUT = path.join(ROOT, 'products');
+
+const SHARED = ['app.js', 'app.css', 'product.css', 'i18n.js', 'index.html', 'jsQR.js',
+  'xlsx.mini.min.js', 'inter-var.woff2', 'mark.svg', 'sigmatrack-logo.png',
+  'sigmatrack-logo-v2.png', 'sigmatrack-logo-v2-clean.png', 'sigmatrack-lockup-dark.png',
+  'sigmatrack-lockup-navy.png', 'sigmatrack-mark.png', 'bue-logo.png',
+  'icon-192.png', 'icon-512.png', 'icon-maskable-512.png', 'apple-touch-icon.png'];
+const DIRS = ['fonts', 'assets'];
+
+const PRODUCTS = [
+  { id: 'sigmacard', name: 'SigmaCard', theme: '#16243C', bg: '#FAF7F1', desc: 'Attendance by card' },
+  { id: 'sigmaspot', name: 'SigmaSpot', theme: '#0F4A47', bg: '#F3F8F6', desc: 'Attendance by place', student: true }
+];
+
+function copyFile(from, to) {
+  fs.mkdirSync(path.dirname(to), { recursive: true });
+  fs.copyFileSync(from, to);
+}
+function copyDir(from, to) {
+  fs.mkdirSync(to, { recursive: true });
+  for (const name of fs.readdirSync(from)) {
+    const a = path.join(from, name), b = path.join(to, name);
+    if (fs.statSync(a).isDirectory()) copyDir(a, b);
+    else fs.copyFileSync(a, b);
+  }
+}
+
+function manifestFor(p) {
+  return JSON.stringify({
+    name: p.name,
+    short_name: p.name,
+    description: p.name + ' - ' + p.desc + ', by SigmaTrack.',
+    id: './',
+    start_url: './index.html',
+    scope: './',
+    display: 'standalone',
+    display_override: ['standalone', 'minimal-ui'],
+    orientation: 'portrait',
+    background_color: p.bg,
+    theme_color: p.theme,
+    lang: 'en',
+    dir: 'ltr',
+    categories: ['education', 'productivity'],
+    icons: [
+      { src: './icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
+      { src: './icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
+      { src: './icon-maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' }
+    ]
+  }, null, 2) + '\n';
+}
+
+function swFor(p) {
+  const shell = ['./index.html', './app.css', './product.css', './app.js', './brand.config.js',
+    './i18n.js', './jsQR.js', './xlsx.mini.min.js', './manifest.json', './inter-var.woff2',
+    './fonts/el-messiri.css',
+    './fonts/el-messiri/arabic-400.woff2', './fonts/el-messiri/arabic-500.woff2',
+    './fonts/el-messiri/arabic-600.woff2', './fonts/el-messiri/arabic-700.woff2',
+    './assets/faculty-badge.png', './assets/university-mark.png', './assets/university-mark-dark.png',
+    './assets/sigmatrack-full-dark.png', './assets/sigmatrack-badge.png', './assets/sigmatrack-badge-dark.png',
+    './sigmatrack-logo.png', './mark.svg', './icon-192.png', './icon-512.png'];
+  if (p.student) {
+    shell.push('./student/', './student/index.html', './student/student.js', './student/student.css',
+      './student/manifest.json');
+  }
+  return '/* ' + p.name + ' - offline shell. Network first, so an update lands on the\n' +
+    '   next reload and the app still opens with no connection. */\n' +
+    'var CACHE = \'attendance-' + p.id + '-v1\';\n' +
+    'var SHELL = ' + JSON.stringify(shell, null, 2).replace(/\n/g, '\n') + ';\n' +
+    'var BUDGET = 3500;\n' +
+    'var CACHE_FAMILY = CACHE.replace(/(-v\\d+|-v\\d+$)/, \'-\');\n\n' +
+    'self.addEventListener(\'install\', function (e) {\n' +
+    '  e.waitUntil(caches.open(CACHE).then(function (c) { return c.addAll(SHELL); })\n' +
+    '    .then(function () { return self.skipWaiting(); }));\n' +
+    '});\n\n' +
+    'self.addEventListener(\'activate\', function (e) {\n' +
+    '  e.waitUntil(caches.keys().then(function (ks) {\n' +
+    '    return Promise.all(ks.map(function (k) {\n' +
+    '      return (k === CACHE || k.indexOf(CACHE_FAMILY) !== 0) ? null : caches.delete(k);\n' +
+    '    }));\n' +
+    '  }).then(function () { return self.clients.claim(); }));\n' +
+    '});\n\n' +
+    'self.addEventListener(\'fetch\', function (e) {\n' +
+    '  var req = e.request;\n' +
+    '  if (req.method !== \'GET\') return;\n' +
+    '  var url = new URL(req.url);\n' +
+    '  if (url.origin !== self.location.origin) return;\n' +
+    '  if (url.search.indexOf(\'action=\') >= 0) return;\n' +
+    '  e.respondWith(new Promise(function (resolve) {\n' +
+    '    var done = false;\n' +
+    '    var finish = function (r) { if (!done) { done = true; resolve(r); } };\n' +
+    '    var timer = setTimeout(function () { caches.match(req).then(function (h) { if (h) finish(h); }); }, BUDGET);\n' +
+    '    fetch(req).then(function (res) {\n' +
+    '      clearTimeout(timer);\n' +
+    '      if (res && res.ok) { var copy = res.clone(); caches.open(CACHE).then(function (c) { c.put(req, copy); }).catch(function () { }); }\n' +
+    '      finish(res);\n' +
+    '    }).catch(function () {\n' +
+    '      clearTimeout(timer);\n' +
+    '      caches.match(req).then(function (h) { finish(h || new Response(\'Offline\', { status: 504 })); });\n' +
+    '    });\n' +
+    '  }));\n' +
+    '});\n';
+}
+
+/* The student page is written for the faculty folder, two levels down; in a
+   product build it sits one level down, so its paths move up one. */
+function studentFor(dir) {
+  const from = path.join(ROOT, 'nursing-student', 'student');
+  const to = path.join(dir, 'student');
+  copyDir(from, to);
+  ['index.html', 'student.js', 'student.css', 'manifest.json'].forEach(function (f) {
+    const p = path.join(to, f);
+    if (!fs.existsSync(p)) return;
+    let s = fs.readFileSync(p, 'utf8');
+    s = s.split('../../fonts/').join('../fonts/').split('../../assets/').join('../assets/');
+    fs.writeFileSync(p, s);
+  });
+}
+
+function build(targetRoot) {
+  for (const p of PRODUCTS) {
+    const dir = path.join(targetRoot, p.id);
+    fs.mkdirSync(dir, { recursive: true });
+    for (const f of SHARED) {
+      if (fs.existsSync(path.join(ROOT, f))) copyFile(path.join(ROOT, f), path.join(dir, f));
+    }
+    /* The product's own config is source, not output: it is carried as it
+       stands, so the built folder is complete on its own. */
+    copyFile(path.join(OUT, p.id, 'brand.config.js'), path.join(dir, 'brand.config.js'));
+    for (const d of DIRS) {
+      if (fs.existsSync(path.join(ROOT, d))) copyDir(path.join(ROOT, d), path.join(dir, d));
+    }
+    fs.writeFileSync(path.join(dir, 'manifest.json'), manifestFor(p));
+    fs.writeFileSync(path.join(dir, 'sw.js'), swFor(p));
+    if (p.student) studentFor(dir);
+  }
+}
+
+function snapshot(dir) {
+  const out = {};
+  (function walk(d, rel) {
+    for (const name of fs.readdirSync(d).sort()) {
+      const a = path.join(d, name), r = rel ? rel + '/' + name : name;
+      if (fs.statSync(a).isDirectory()) walk(a, r);
+      else out[r] = fs.readFileSync(a);
+    }
+  })(dir, '');
+  return out;
+}
+
+if (process.argv.includes('--check')) {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'products-'));
+  build(tmp);
+  let bad = 0;
+  for (const p of PRODUCTS) {
+    const a = snapshot(path.join(tmp, p.id));
+    const b = fs.existsSync(path.join(OUT, p.id)) ? snapshot(path.join(OUT, p.id)) : {};
+    /* Only the files the build produces are compared: a product folder may
+       carry a hand-written file beside them, and that is not drift. */
+    for (const n of Object.keys(a)) {
+      if (!b[n] || !a[n].equals(b[n])) { console.log('differs: ' + p.id + '/' + n); bad++; }
+    }
+  }
+  fs.rmSync(tmp, { recursive: true, force: true });
+  if (bad) { console.log(bad + ' file(s) differ; run node tools/build-products.mjs'); process.exit(1); }
+  console.log('ok     the product builds are in step with the shared code');
+} else {
+  build(OUT);
+  for (const p of PRODUCTS) {
+    const files = Object.keys(snapshot(path.join(OUT, p.id))).length;
+    console.log('built  ' + p.id + '  ' + files + ' files' + (p.student ? '  (with the student page)' : ''));
+  }
+}

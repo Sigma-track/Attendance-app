@@ -1305,7 +1305,14 @@ function keyOf_(date, lecture, studentId) {
 /* student's name, no key. A key inside a public page would be a public key, */
 /* so the guards live here instead:                                        */
 /*   - the switch must be ON (Settings row Student Self Registration);       */
-/*   - the tap is judged by the window it names, by its own tap time;        */
+/*   - the tap is judged by the window it names, by its own tap time, so a   */
+/*     tap taken in a hall with no signal counts when it was taken and not   */
+/*     when it finally arrived; a tap taken after the window closed is       */
+/*     outside it whatever the phone does afterwards;                       */
+/*   - the distance is measured from the place the phone recorded with the   */
+/*     tap, not from wherever it is when the tap uploads;                    */
+/*   - a tap with no place at all is kept, marked, and left for the doctor   */
+/*     to look at; it is never counted present on its own;                   */
 /*   - the student's ID must be in the Students tab;                        */
 /*   - one phone registers one student in a window; a second student on the  */
 /*     same phone is refused and the attempt is written to the audit trail;  */
@@ -1605,7 +1612,7 @@ function lectureStages_(lectureKey) {
   var order = [];
   function slot(id, name) {
     var k = String(id || '').toLowerCase();
-    if (!by[k]) { by[k] = { id: id, name: name, registered: false, confirmed: false, corrected: '', refused: false, at: '' }; order.push(k); }
+    if (!by[k]) { by[k] = { id: id, name: name, registered: false, confirmed: false, corrected: '', refused: false, noPlace: false, at: '' }; order.push(k); }
     if (name && !by[k].name) by[k].name = name;
     return by[k];
   }
@@ -1614,6 +1621,7 @@ function lectureStages_(lectureKey) {
     if (r.stage === 'correct') { one.corrected = (r.status === 'present' ? 'present' : 'unsure'); one.at = r.at || one.at; return; }
     if (r.status === 'refused') { one.refused = true; return; }
     one.registered = true;
+    if (r.noPlace) one.noPlace = true;
     if (!one.at) one.at = r.at || '';
   });
   conf.forEach(function (r) {
@@ -1626,18 +1634,22 @@ function lectureStages_(lectureKey) {
     if (one.corrected === 'present') state = 'corrected';
     else if (one.corrected === 'unsure') state = 'unsure';
     else if (one.confirmed) state = 'confirmed';
-    else if (one.registered) state = (confirmRound ? 'not-confirmed' : 'registered');
+    /* A registration taken with no place at all is not a present student: it
+       is kept, and it waits for the doctor to say who it was. Marked as its
+       own state so no screen can quietly count it as attendance. */
+    else if (one.registered) state = (confirmRound ? 'not-confirmed' : (one.noPlace ? 'review' : 'registered'));
     else state = 'absent';
     var present = (state === 'corrected' || state === 'confirmed' || (state === 'registered' && !confirmRound));
-    return { id: one.id, name: one.name, state: state, present: present, registered: one.registered, confirmed: one.confirmed, refused: one.refused, at: one.at };
+    return { id: one.id, name: one.name, state: state, present: present, registered: one.registered, confirmed: one.confirmed, refused: one.refused, noPlace: !!one.noPlace, at: one.at };
   });
-  var counts = { registered: 0, confirmed: 0, corrected: 0, unsure: 0, notConfirmed: 0, refused: 0, present: 0, absent: 0 };
+  var counts = { registered: 0, confirmed: 0, corrected: 0, unsure: 0, notConfirmed: 0, refused: 0, present: 0, absent: 0, review: 0 };
   students.forEach(function (x) {
     if (x.registered) counts.registered++;
     if (x.confirmed) counts.confirmed++;
     if (x.state === 'corrected') counts.corrected++;
     if (x.state === 'unsure') counts.unsure++;
     if (x.state === 'not-confirmed') counts.notConfirmed++;
+    if (x.state === 'review') counts.review++;
     if (x.refused) counts.refused++;
     if (x.present) counts.present++; else counts.absent++;
   });
@@ -1867,7 +1879,8 @@ function selfRegRows_(windowKey) {
   var col = function (name) { return header.indexOf(String(name).toLowerCase()); };
   var cKey = col('Key'), cDev = col('Device'), cSid = col('Student ID'), cStatus = col('Status'),
     cRec = col('Received'),
-    cLate = col('Late'), cDist = col('Distance m'), cTap = col('Tap time'), cName = col('Name');
+    cLate = col('Late'), cDist = col('Distance m'), cTap = col('Tap time'), cName = col('Name'),
+    cLat = col('Lat'), cLng = col('Lng');
   var rows = [];
   for (var r = 1; r < values.length; r++) {
     var row = values[r];
@@ -1877,6 +1890,11 @@ function selfRegRows_(windowKey) {
     if (!composite || composite.indexOf(clean_(windowKey) + '#') !== 0) continue;
     var cNote = header.indexOf('note');
     var cStage = header.indexOf('stage');
+    /* A row with neither a latitude nor a longitude was taken on a phone that
+       gave no place. It is a registration that needs the doctor's eye, not a
+       present student, so the flag travels with the row. */
+    var lat = (cLat >= 0 && row[cLat] !== '' && row[cLat] != null ? Number(row[cLat]) : null);
+    var lng = (cLng >= 0 && row[cLng] !== '' && row[cLng] != null ? Number(row[cLng]) : null);
     rows.push({
       stage: (cStage >= 0 && clean_(row[cStage]) ? clean_(row[cStage]).toLowerCase() : 'register'),
       tap: row[cTap],
@@ -1885,6 +1903,9 @@ function selfRegRows_(windowKey) {
       name: clean_(row[cName]), status: clean_(row[cStatus]).toLowerCase(),
       late: truthy_(row[cLate], false),
       distance: (row[cDist] === '' || row[cDist] == null ? null : Number(row[cDist])),
+      lat: (lat == null || isNaN(lat) ? null : lat),
+      lng: (lng == null || isNaN(lng) ? null : lng),
+      noPlace: (lat == null || isNaN(lat)) && (lng == null || isNaN(lng)),
       at: (row[cTap] instanceof Date ? row[cTap].toISOString() : String(row[cTap] == null ? '' : row[cTap])),
       note: (cNote >= 0 ? clean_(row[cNote]) : '')
     });
@@ -2021,7 +2042,16 @@ function studentCheckin_(rec) {
   if (tapMs > closes + 12 * 3600 * 1000) {
     return { ok: false, code: 'OUT_OF_WINDOW', error: 'This tap is older than the registration window' };
   }
-  var late = tapMs > closes;
+  /* The window is measured against the tap, never against the arrival: a tap
+     taken after the window closed is outside it, however much later the phone
+     gets a signal. The button is gone from the student's page by then, so this
+     only catches a phone whose clock runs fast or a caller that skips the page.
+     `late` stays in the row's shape for rows written by an older build; a new
+     tap never carries it. */
+  if (tapMs > closes) {
+    return { ok: false, code: 'OUT_OF_WINDOW', error: 'The window was closed when this tap was taken' };
+  }
+  var late = false;
 
   var roster = readStudents_();
   var found = null;
@@ -2080,13 +2110,15 @@ function studentCheckin_(rec) {
             return {
               ok: true, duplicate: true, status: 'confirmed', late: late,
               distance: (distance == null ? null : Math.round(distance)),
+              noPlace: (lat == null || lng == null),
               sentAt: now.toISOString()
             };
           }
         }
         return {
           ok: true, duplicate: true, status: counted[a].status, late: counted[a].late,
-          distance: counted[a].distance, sentAt: now.toISOString()
+          distance: counted[a].distance, noPlace: !!counted[a].noPlace,
+          sentAt: now.toISOString()
         };
       }
     }
@@ -2113,7 +2145,6 @@ function studentCheckin_(rec) {
 
     var spotPct = (w.spot == null ? 0 : Number(w.spot));
     var spot = spotPct > 0 && (Math.random() * 100) < spotPct;
-    if (late) note.push('tap after close, counted by tap time');
     if (status === 'unconfirmed') {
       note.push(distance == null ? 'no location from the phone' : 'distance ' + Math.round(distance) + 'm');
     }
@@ -2132,6 +2163,7 @@ function studentCheckin_(rec) {
       ok: true, duplicate: false, status: status, late: late,
       name: clean_(found.name), studentId: clean_(found.id || studentId),
       distance: (distance == null ? null : Math.round(distance)),
+      noPlace: (lat == null || lng == null),
       spot: spot, sentAt: now.toISOString()
     };
   } finally {
@@ -2187,18 +2219,20 @@ function regState_(actorId) {
 
   var windows = mine.map(function (w) {
     var rows = selfRegRows_(w.key);
-    var counts = { confirmed: 0, unconfirmed: 0, refused: 0, total: 0 };
+    var counts = { confirmed: 0, unconfirmed: 0, refused: 0, total: 0, review: 0 };
     var drawn = (w.spotDraw || []).map(function (x) { return clean_(x).toLowerCase(); });
     rows.forEach(function (r) {
       if (r.status === 'confirmed') counts.confirmed++;
       else if (r.status === 'unconfirmed') counts.unconfirmed++;
       else if (r.status === 'refused') counts.refused++;
+      /* The ones with no place at all: kept, and waiting for his eye. */
+      if (r.status === 'unconfirmed' && r.noPlace) counts.review++;
       if (r.status !== 'refused') counts.total++;
     });
     var names = rows.map(function (r) {
       return {
         id: r.studentId, name: r.name, status: r.status, late: r.late,
-        distance: r.distance, at: r.at, note: r.note,
+        distance: r.distance, at: r.at, received: r.received, noPlace: !!r.noPlace, note: r.note,
         drawn: drawn.indexOf(clean_(r.studentId).toLowerCase()) >= 0
       };
     });

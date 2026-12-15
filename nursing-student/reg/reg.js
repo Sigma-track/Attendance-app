@@ -126,6 +126,10 @@
     confirmNone: ['مفيش حد جديد ينزل', 'Nobody new to record'],
     confirmFirst: ['اقفل التسجيل الأول، بعدين أكّد.', 'Close the registration first, then confirm.'],
     outside: ['مش في النطاق', 'not in range'],
+    review: ['محتاج مراجعة', 'Needs review'],
+    sentLater: ['اترفع بعدين', 'uploaded later'],
+    offlineNote: ['التسجيل اللي الطالب بيعمله من غير نت بيوصل لوحده لما النت يرجع، ووقت الضغط هو اللي بيتحسب. اللي من غير موقع بيتحفظ ومحتاج مراجعة.',
+      'A registration a student takes with no network arrives on its own when the network is back, counted by the tap time. One with no location is kept and needs a look.'],
     outRadius: ['بره النطاق', 'outside the radius'],
     noPlace: ['من غير موقع', 'no location'],
     leftOutNote: ['اللي مش في النطاق مش هينزل حضور.', 'The ones not in range are left out of attendance.'],
@@ -375,7 +379,7 @@
     if (!st.corr) return '';
     var list = (stg.students || []);
     var rows = list.map(function (x) {
-      var mark = { corrected: t('corrPresent'), unsure: t('corrUnsure'), confirmed: t('stConfirmed'), 'not-confirmed': t('stNotConf'), registered: t('stRegistered'), absent: t('stAbsent') }[x.state] || x.state;
+      var mark = { corrected: t('corrPresent'), unsure: t('corrUnsure'), confirmed: t('stConfirmed'), 'not-confirmed': t('stNotConf'), registered: t('stRegistered'), review: t('review'), absent: t('stAbsent') }[x.state] || x.state;
       return '<li class="rg-wrow"><div class="rg-who"><b dir="auto">' + esc(x.name || x.id) + '</b><span>' + esc(x.id) + ' · ' + esc(mark) + '</span></div>' +
         '<button class="rg-mini' + (x.state === 'corrected' ? ' on' : '') + '" type="button" data-corr="' + esc(x.id) + '" data-state="present">' + esc(t('corrPresent')) + '</button>' +
         '<button class="rg-mini' + (x.state === 'unsure' ? ' on' : '') + '" type="button" data-corr="' + esc(x.id) + '" data-state="unsure">' + esc(t('corrUnsure')) + '</button>' +
@@ -438,16 +442,24 @@
     var win = w.window, counts = w.counts;
     var rows = w.rows.map(function (r) {
       var mk = mark(r.status);
-      if (r.status === 'unconfirmed') mk = { cls: 'warn', label: (r.distance == null ? t('noPlace') : t('outRadius')) };
+      /* A row with no place at all is not "outside the radius": nothing was
+         measured. It is kept and it waits for the doctor, so it says so. */
+      if (r.status === 'unconfirmed') mk = { cls: 'warn', label: (r.noPlace ? t('review') : t('outRadius')) };
       var bits = [esc(r.id)];
       if (r.at) bits.push(esc(hm(r.at)));
       if (r.distance != null) bits.push(r.distance + ' ' + esc(t('m')));
       var why = reason(r.note);
+      /* A tap taken in a hall with no signal is written when it lands, so the
+         row can say the two times are far apart and that the tap time is the
+         one that counts. */
+      var gap = (r.received && r.at) ? (Date.parse(r.received) - Date.parse(r.at)) : 0;
+      var sentLater = gap > 120000;
       return '<li class="rg-wrow ' + mk.cls + '">' +
         '<span class="rg-dot ' + mk.cls + '"></span>' +
         '<div class="rg-who"><b>' + esc(r.name || r.id) + (r.drawn ? '<i class="rg-drawn">' + esc(t('drawn')) + '</i>' : '') + '</b>' +
         '<span>' + bits.join(' · ') + (why ? ' · ' + esc(why) : '') + '</span></div>' +
         '<span class="rg-mark ' + mk.cls + '">' + esc(mk.label) + '</span>' +
+        (sentLater ? '<span class="rg-mark">' + esc(t('sentLater')) + '</span>' : '') +
         (r.late ? '<span class="rg-mark warn">' + esc(t('late')) + '</span>' : '') +
         '</li>';
     }).join('') || '<li class="rg-empty">' + esc(t('nobody')) + '</li>';
@@ -460,7 +472,7 @@
       '<div class="rg-counts">' +
         '<div class="rg-num"><b>' + counts.total + '</b><span>' + esc(t('registered')) + '</span></div>' +
         '<div class="rg-num ok"><b>' + counts.confirmed + '</b><span>' + esc(t('confirmed')) + '</span></div>' +
-        '<div class="rg-num warn"><b>' + counts.unconfirmed + '</b><span>' + esc(t('outside')) + '</span></div>' +
+        '<div class="rg-num warn"><b>' + counts.unconfirmed + '</b><span>' + esc(t('review')) + '</span></div>' +
         '<div class="rg-num bad"><b>' + counts.refused + '</b><span>' + esc(t('refused')) + '</span></div>' +
       '</div>' +
       (win.confirmedAt
@@ -468,6 +480,7 @@
           (win.leftOut ? ' · ' + win.leftOut + ' ' + esc(t('leftOutCount')) : '') +
           ' · ' + esc(hm(win.confirmedAt)) + (win.confirmedBy ? ' · ' + esc(win.confirmedBy) : '') + '</p>'
         : (counts.unconfirmed ? '<p class="rg-note">' + esc(t('leftOutNote')) + '</p>' : '')) +
+      '<p class="rg-note">' + esc(t('offlineNote')) + '</p>' +
       (w.spots && w.spots.length
         ? '<p class="rg-label">' + esc(t('spot')) + ' · ' + w.spots.length + '</p><div class="rg-chips">' +
           w.spots.map(function (p) { return '<span class="rg-chip">' + esc(p.name || p.id) + '</span>'; }).join('') + '</div>'

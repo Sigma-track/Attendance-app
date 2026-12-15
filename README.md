@@ -257,6 +257,32 @@ The QR column is optional. When a card's QR holds the university ID, the scan
 matches on that. When it holds some other code, the code goes in this column
 and the scan matches on it instead.
 
+## The student page, with no network
+`nursing-student/` carries the institution's student page and the doctor's
+registration screen. The student page is the one page a student opens on his
+own phone, and it keeps working when the hall has no signal:
+
+- A tap of «أنا هنا» is written on the phone at the moment it is taken, with
+  the phone's place at that moment. With no connection it waits in the phone's
+  own queue and goes up by itself when the signal returns: on the next open, on
+  the browser's online event, when the page is shown again, and on a slow beat
+  that widens the gap after a failure (5 s, 10 s, 20 s, 40 s, 60 s).
+- The server judges the tap by the tap, never by the arrival: the window is the
+  one the tap names, measured against the tap time, and a tap taken after the
+  window closed is outside it however much later it lands. The distance is
+  measured from the place recorded with the tap.
+- A phone that gives no place still registers: the tap is kept, marked, and it
+  waits for the doctor to look at it. It is never counted present on its own.
+- One student per lecture: a second tap in the same window is the same
+  registration and is not queued or written twice, and one phone cannot register
+  two students in one lecture.
+- The page shows a saved tap as a registration that is done, with the upload
+  still to come, and one button to try the upload now. It never shows an error
+  for a tap that is only waiting for a network.
+- The lecture list is the last one the server gave, kept with the server's own
+  clock, so the countdown is right with no network. A list older than half a day
+  is not used.
+
 ## Files
 `index.html`, `app.css`, `app.js`, `brand.config.js`, `Code.gs` (the Apps
 Script for the optional Google Sheets link; it is not part of the site),

@@ -95,6 +95,42 @@
   var CAN_SWITCH = !!PROFILE.canSwitch;
   var PROFILE_SHORT = PROFILE.short || PROFILE_NAME;
 
+  /* --------------------------------------------------------------- product
+     Two products ride this one engine, and the profile says which one it is.
+     SigmaCard takes attendance by scanning the printed QR card; SigmaSpot
+     takes it by the student's own phone inside the hall. The capture is the
+     only thing that differs: the lectures, the students, the sheet, the three
+     stages, the counters, the archive, the languages and the dark theme are
+     one set of code under both, so a doctor's records look the same in each. */
+  var PRODUCT_SPEC = PROFILE.product || null;
+  var CAPTURE = String(PROFILE.capture || 'card').toLowerCase();
+  var IS_SPOT = CAPTURE === 'spot';
+  function productName() {
+    return PRODUCT_SPEC ? ui(String(PRODUCT_SPEC.en || ''), String(PRODUCT_SPEC.ar || '')) : PROFILE_NAME;
+  }
+  function productTag() {
+    return PRODUCT_SPEC ? ui(String(PRODUCT_SPEC.tagEn || ''), String(PRODUCT_SPEC.tagAr || '')) : '';
+  }
+  function productPlatform() {
+    return PRODUCT_SPEC ? ui(String(PRODUCT_SPEC.platformEn || 'by SigmaTrack'), String(PRODUCT_SPEC.platformAr || 'من SigmaTrack')) : '';
+  }
+  /* The two marks are drawn here, not shipped as artwork: they stay crisp at
+     every size, they take the product's own ink, and a build carries no file
+     it does not use. */
+  var CARD_MARK = '<svg viewBox="0 0 40 40" aria-hidden="true">' +
+    '<g fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round">' +
+    '<rect x="4.5" y="11" width="23" height="21" rx="4"/>' +
+    '<path d="M10.5 11V8.6a3.1 3.1 0 0 1 3.1-3.1h18.8a3.1 3.1 0 0 1 3.1 3.1v18.8a3.1 3.1 0 0 1-3.1 3.1H32"/>' +
+    '</g>' +
+    '<g fill="currentColor"><rect x="10" y="16.5" width="5" height="5" rx="1.2"/><rect x="18.5" y="16.5" width="4.5" height="4.5" rx="1"/><rect x="10" y="25" width="4.5" height="4.5" rx="1"/><rect x="18.5" y="24.5" width="5" height="5" rx="1.2"/></g></svg>';
+  var SPOT_MARK = '<svg viewBox="0 0 40 40" aria-hidden="true">' +
+    '<g fill="none" stroke="currentColor" stroke-width="2.2">' +
+    '<circle cx="20" cy="20" r="16" opacity=".28"/><circle cx="20" cy="20" r="9.6" opacity=".55"/></g>' +
+    '<circle cx="20" cy="20" r="4.6" fill="currentColor"/></svg>';
+  function productMark(cls) {
+    return '<span class="' + (cls || 'pmark') + '">' + (IS_SPOT ? SPOT_MARK : CARD_MARK) + '</span>';
+  }
+
   /* The layout is sized from the real client width, not 100vw, so a visible
      scrollbar can never make the app wider than the screen. */
   function fitWidth() {
@@ -104,6 +140,9 @@
 
   function applyTheme() {
     var r = document.documentElement.style;
+    /* The product, on the root, so one stylesheet can dress both and a rule
+       never has to guess which app it is in. */
+    document.documentElement.setAttribute('data-product', CAPTURE);
     r.setProperty('--teal', C.ink);
     r.setProperty('--link', C.blue);
     r.setProperty('--red', C.danger);
@@ -112,7 +151,12 @@
     r.setProperty('--ink', C.text);
     r.setProperty('--muted', C.muted);
     r.setProperty('--label', C.label);
-    document.title = 'Attendance Sheet' + (PROFILE.short ? ' \u00b7 ' + PROFILE.short : '');
+    /* A product may carry its own hairline, accent and soft green. They are
+       optional: a profile without them keeps the app's own. */
+    if (C.track) r.setProperty('--track', C.track);
+    if (C.accent) r.setProperty('--accent', C.accent);
+    if (C.greenSoft) r.setProperty('--green-soft', C.greenSoft);
+    document.title = (PRODUCT_SPEC ? productName() : 'Attendance Sheet') + (PROFILE.short ? ' \u00b7 ' + PROFILE.short : '');
   }
 
   /* The same artwork rules serve profile cards, sign-in and the footer.
@@ -1626,6 +1670,9 @@
        doctor opened for it. Names are compared without case or spaces. */
     /* The name the doctor typed, which is what the registration screen opens
        the window with; sessionName may be a numbered label for a faculty. */
+    /* Only the place product has windows at all: the card product takes its
+       attendance on this device and asks the server nothing about them. */
+    if (!selfRegOn()) return Promise.resolve(null);
     var want = String(s.field_1 || sessionName(s) || '').trim().toLowerCase();
     if (!want) return Promise.resolve(null);
     return selfRegRequest().then(function (j) {
@@ -1651,24 +1698,65 @@
     }).catch(function () { homeStage.err = 'neterr'; return null; });
   }
   function stageCountsHtml() {
+    /* The card product has no server counters: its numbers are the ones this
+       device recorded, which is the same record it sends to the sheet. */
+    if (!IS_SPOT) {
+      var live = liveSession();
+      var exp = live ? expectedIds(live) : [];
+      var rows = live ? attendanceFor(live.Id) : [];
+      var p = presentCount(rows, exp);
+      var tot = exp.length;
+      return '<div class="lc-counts">' +
+        '<button class="lcc ok" type="button" data-count="present"><b>' + p + '</b><span>' + esc(ui('Present', 'حاضر')) + '</span></button>' +
+        '<button class="lcc no" type="button" data-count="absent"><b>' + Math.max(0, tot - p) + '</b><span>' + esc(ui('Absent', 'غايب')) + '</span></button>' +
+        '<button class="lcc" type="button" data-count="all"><b>' + tot + '</b><span>' + esc(ui('On the list', 'في الكشف')) + '</span></button>' +
+        '</div>';
+    }
     var c = homeStage.counts;
     var v = function (k) { return c && c[k] != null ? c[k] : '\u2014'; };
+    /* The third counter is the one the doctor acts on: a refusal under the
+       card product, a registration with no place under the spot product. */
+    var thirdKey = IS_SPOT ? 'review' : 'refused';
+    var thirdLabel = IS_SPOT ? ui('Needs review', 'محتاج مراجعة') : ui('Refused', 'مرفوض');
     return '<div class="lc-counts">' +
       '<button class="lcc" type="button" data-count="registered"><b>' + v('registered') + '</b><span>' + esc(ui('Registered', 'سجّلوا')) + '</span></button>' +
       '<button class="lcc ok" type="button" data-count="confirmed"><b>' + v('confirmed') + '</b><span>' + esc(ui('Confirmed', 'أكدوا')) + '</span></button>' +
-      '<button class="lcc no" type="button" data-count="refused"><b>' + v('refused') + '</b><span>' + esc(ui('Refused', 'مرفوض')) + '</span></button>' +
+      '<button class="lcc no" type="button" data-count="' + thirdKey + '"><b>' + v(thirdKey) + '</b><span>' + esc(thirdLabel) + '</span></button>' +
       '</div>';
   }
   function presentLine(a, b) {
     return a + ' ' + ui('of', 'من') + ' ' + b + ' ' + ui('present', 'حاضر');
   }
-  var COUNT_LABEL = { registered: ['Registered', 'سجّلوا'], confirmed: ['Confirmed', 'أكدوا'], refused: ['Refused', 'مرفوض'] };
+  var COUNT_LABEL = { registered: ['Registered', 'سجّلوا'], confirmed: ['Confirmed', 'أكدوا'], refused: ['Refused', 'مرفوض'], review: ['Needs review', 'محتاج مراجعة'],
+    present: ['Present', 'حاضر'], absent: ['Absent', 'غايب'], all: ['On the list', 'في الكشف'] };
   function namesFor(kind) {
     var out = [];
+    /* The card product's three lists come off this device. */
+    if (kind === 'present' || kind === 'absent' || kind === 'all') {
+      var live = liveSession();
+      if (!live) return out;
+      var exp = expectedIds(live);
+      var seen = {};
+      attendanceFor(live.Id).forEach(function (a) { seen[String(a.field_1 || '').trim()] = a; });
+      if (kind === 'present') {
+        return attendanceFor(live.Id).map(function (a) { return { id: a.field_1, name: a.field_2 }; });
+      }
+      if (kind === 'absent') {
+        return exp.filter(function (id) { return !seen[id]; }).map(function (id) {
+          var st = studentById(id);
+          return { id: id, name: (st && st.Title) || id };
+        });
+      }
+      return exp.map(function (id) {
+        var st = studentById(id);
+        return { id: id, name: (st && st.Title) || id };
+      });
+    }
     (homeStage.students || []).forEach(function (x) {
       if (kind === 'registered' && x.registered) out.push(x);
       else if (kind === 'confirmed' && (x.confirmed || x.state === 'corrected')) out.push(x);
       else if (kind === 'refused' && x.refused) out.push(x);
+      else if (kind === 'review' && (x.state === 'review' || (x.noPlace && x.registered && !x.confirmed))) out.push(x);
     });
     return out;
   }
@@ -1741,7 +1829,11 @@
         '<section class="hero">' +
           '<div class="hero-body">' +
             '<p class="eyebrow">' + fmtDateLong() + '</p>' +
-            '<h1 class="title">Attendance</h1>' +
+            (PRODUCT_SPEC
+              ? '<div class="prod">' + productMark('pmark') +
+                '<div class="pnames"><h1 class="title pname">' + esc(productName()) + '</h1>' +
+                '<p class="ptag">' + esc(productTag()) + '<i>' + esc(productPlatform()) + '</i></p></div></div>'
+              : '<h1 class="title">Attendance</h1>') +
             '<p class="subtitle">' + (I18N.lang() === 'ar' ? nLectures(today.length) + ' النهاردة' : nLectures(today.length) + ' today') + scopeLine + '</p>' +
           '</div>' +
           /* The hero counts the day on this device only. Class attendance is a
@@ -1749,13 +1841,19 @@
              never mixed into one ratio. */
           '<div class="statcard">' +
             '<p class="counter"><span class="num">' + dayCounts.people + '</span>' +
-              '<span class="rest">checked in today on this device</span></p>' +
-            '<p class="devnote">Class attendance counts against each lecture\u2019s roster.</p>' +
+              '<span class="rest">' + esc(IS_SPOT
+                ? ui('presence taps today on this device', 'حضور بالمكان النهاردة على الموبايل ده')
+                : 'checked in today on this device') + '</span></p>' +
+            '<p class="devnote">' + esc(IS_SPOT
+              ? ui('Each lecture counts the students whose tap was inside the hall.', 'كل محاضرة بتعد الطلبة اللي ضغطوا جوّه القاعة.')
+              : 'Class attendance counts against each lecture\u2019s roster.') + '</p>' +
           '</div>' +
         '</section>' +
         '<a class="start" data-nav="start" href="#">' +
-          '<span class="chip"><svg viewBox="0 0 46 46" aria-hidden="true"><g fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 15V9.5A6 6 0 0 1 9.5 3.5H15"/><path d="M31 3.5h5.5a6 6 0 0 1 6 6V15"/><path d="M42.5 31v5.5a6 6 0 0 1-6 6H31"/><path d="M15 42.5H9.5a6 6 0 0 1-6-6V31"/></g><rect x="16.5" y="16.5" width="13" height="13" rx="3.4" fill="#fff"/></svg></span>' +
-          '<span class="label">' + esc(ui('Start Lecture', 'ابدأ محاضرة')) + '</span>' +
+          '<span class="chip">' + (IS_SPOT
+            ? '<svg viewBox="0 0 46 46" aria-hidden="true"><g fill="none" stroke="#fff" stroke-width="3.4"><circle cx="23" cy="23" r="17" opacity=".45"/><circle cx="23" cy="23" r="10" opacity=".75"/></g><circle cx="23" cy="23" r="5" fill="#fff"/></svg>'
+            : '<svg viewBox="0 0 46 46" aria-hidden="true"><g fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 15V9.5A6 6 0 0 1 9.5 3.5H15"/><path d="M31 3.5h5.5a6 6 0 0 1 6 6V15"/><path d="M42.5 31v5.5a6 6 0 0 1-6 6H31"/><path d="M15 42.5H9.5a6 6 0 0 1-6-6V31"/></g><rect x="16.5" y="16.5" width="13" height="13" rx="3.4" fill="#fff"/></svg>') + '</span>' +
+          '<span class="label">' + esc(IS_SPOT ? ui('Open a lecture', 'افتح محاضرة') : ui('Start Lecture', 'ابدأ محاضرة')) + '</span>' +
           '<svg class="chev" viewBox="0 0 38 38" aria-hidden="true"><path d="M14 7.5 26 19 14 30.5" fill="none" stroke="#fff" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg>' +
         '</a>' +
         '<div class="section-head"><span class="accent"></span><span class="label">' + esc(ui('TODAY\u2019S LECTURES', 'محاضرات النهاردة')) + '</span>' +
@@ -1910,6 +2008,259 @@
     }, 30000);
   }
 
+  /* ------------------------------------------------------------- the spot
+     The lecture screen for the place product: no scanner and no ID box. The
+     doctor opens the hall for a few minutes, watches the names arrive with
+     their three counters, closes it and confirms. Every call here is the same
+     server action the registration page uses, so the sheet, the students and
+     the record are one set of data under both products, and a doctor who has
+     both sees the same names. */
+  var spot = { win: null, counts: null, students: [], busy: '', msg: '', minutes: 15, draw: null, err: '', sig: '', timer: null };
+
+  function spotMe() { return encodeURIComponent((db.me && db.me.id) || ''); }
+  function spotCall(action, extra) {
+    return cloudGet(action, 'id=' + spotMe() + (extra ? '&' + extra : ''));
+  }
+  function spotStudentUrl() { return location.href.split('#')[0].replace(/[^/]*$/, '') + 'student/'; }
+  /* The times the spot screen shows come from the sheet as full timestamps,
+     not as the "HH:MM" clock the local record keeps, so they are read here. */
+  function spotClock(iso) {
+    var d = new Date(iso);
+    if (isNaN(d.getTime())) return '';
+    var h = d.getHours(), m = d.getMinutes();
+    var ap = I18N.lang() === 'ar' ? (h >= 12 ? '\u0645' : '\u0635') : (h >= 12 ? 'PM' : 'AM');
+    h = h % 12; if (h === 0) h = 12;
+    return h + ':' + (m < 10 ? '0' : '') + m + ' ' + ap;
+  }
+
+  /* What the server knows about this lecture's registration: the window the
+     doctor opened for it, and the names inside it. Nothing is kept on the
+     phone, so two doctors watching one lecture see one set of numbers. */
+  function spotRead(s) {
+    return stageWindowFor(s).then(function (w) {
+      spot.win = w || null;
+      if (!w) { spot.counts = null; spot.students = []; return null; }
+      return spotCall('lecturestate', 'lecture=' + encodeURIComponent(w.key)).then(function (j) {
+        spot.counts = j.counts || null;
+        spot.students = j.students || [];
+        return j;
+      });
+    }).then(function (j) { spot.err = ''; return j; }, function () { spot.err = 'neterr'; return null; });
+  }
+
+  /* The five answers a name can carry, in the words the doctor uses. */
+  function spotState(x) {
+    if (x.state === 'corrected') return 'present';
+    if (x.state === 'confirmed') return 'confirmed';
+    if (x.state === 'review' || (x.noPlace && x.registered && !x.confirmed)) return 'review';
+    if (x.state === 'unsure') return 'unsure';
+    if (x.registered) return 'wait';
+    return 'absent';
+  }
+
+  /* Redraw only when something actually changed, so the screen can keep itself
+     current every few seconds without flickering under his hand. */
+  function spotPaint(s) {
+    var sig = JSON.stringify([spot.win, spot.counts, spot.students, spot.busy, spot.msg, spot.minutes, spot.draw, spot.err]);
+    if (sig === spot.sig) return;
+    spot.sig = sig;
+    renderSpot(s);
+  }
+
+  function spotAct(what, s) {
+    var win = spot.win;
+    if (what === 'open') { spotOpen(s); return; }
+    if (!win) return;
+    var key = 'window=' + encodeURIComponent(win.key);
+    var fail = function (e) {
+      spot.busy = ''; spot.msg = (e && e.message) || ui('The sheet did not answer', 'الشيت مش بيرد'); spotPaint(s);
+    };
+    spot.busy = what; spot.msg = ''; spotPaint(s);
+    if (what === 'close') {
+      spotCall('closewindow', key).then(function () { spot.busy = ''; return spotRead(s); })
+        .then(function () { spotPaint(s); }, fail);
+    } else if (what === 'confirm') {
+      spotCall('confirmreg', key).then(function (j) {
+        spot.busy = '';
+        toast(ui('Added ' + (j.added || 0) + ' to attendance', 'نزل ' + (j.added || 0) + ' في الحضور'), 'ok');
+        return spotRead(s);
+      }).then(function () { spotPaint(s); }, fail);
+    } else if (what === 'draw') {
+      spotCall('spotdraw', key + '&n=10').then(function (j) {
+        spot.busy = ''; spot.draw = (j.students || []);
+        return spotRead(s);
+      }).then(function () { spotPaint(s); }, fail);
+    } else if (what === 'refresh') {
+      spotRead(s).then(function () { spot.busy = ''; spotPaint(s); }, fail);
+    }
+  }
+
+  /* The doctor's own word at the correction stage: he is standing in front of
+     the student, so his decision is the record. */
+  function spotCorrect(s, id, state) {
+    var win = spot.win;
+    if (!win) return;
+    spot.busy = 'corr'; spotPaint(s);
+    var spec = { lecture: win.key, studentId: id, state: state };
+    spotCall('correct', 'data=' + encodeURIComponent(JSON.stringify(spec))).then(function () {
+      spot.busy = ''; return spotRead(s);
+    }).then(function () { spotPaint(s); }, function (e) {
+      spot.busy = ''; spot.msg = (e && e.message) || ui('The sheet did not answer', 'الشيت مش بيرد'); spotPaint(s);
+    });
+  }
+
+  /* The hall is the rule, so opening registration means standing in it: the
+     window carries the place, and every tap is measured from there. */
+  function spotOpen(s) {
+    if (spot.busy) return;
+    spot.busy = 'open'; spot.msg = ''; spotPaint(s);
+    var send = function (pos) {
+      if (!pos) {
+        spot.busy = '';
+        spot.msg = ui('We could not read your location. Allow it and try again.',
+          'مش قادرين ناخد موقعك. اسمح بالموقع وجرّب تاني.');
+        spotPaint(s);
+        return;
+      }
+      var now = Date.now();
+      var spec = {
+        course: String(sessionName(s) || '').trim(),
+        type: String(s.Type || 'lecture'),
+        date: String(s.field_2 || '').slice(0, 10) || new Date().toISOString().slice(0, 10),
+        opensAt: new Date(now).toISOString(),
+        closesAt: new Date(now + spot.minutes * 60000).toISOString(),
+        lat: pos.lat, lng: pos.lng, radius: 100, stage: 'register'
+      };
+      spotCall('openwindow', 'data=' + encodeURIComponent(JSON.stringify(spec))).then(function () {
+        spot.busy = ''; return spotRead(s);
+      }).then(function () { spotPaint(s); }, function (e) {
+        spot.busy = ''; spot.msg = (e && e.message) || ui('The sheet did not answer', 'الشيت مش بيرد'); spotPaint(s);
+      });
+    };
+    if (!navigator.geolocation) { send(null); return; }
+    navigator.geolocation.getCurrentPosition(function (p) {
+      send({ lat: p.coords.latitude, lng: p.coords.longitude });
+    }, function () { send(null); }, { enableHighAccuracy: true, timeout: 8000, maximumAge: 0 });
+  }
+
+  function renderSpot(s) {
+    var win = spot.win;
+    var open = !!(win && win.open);
+    var c = spot.counts || {};
+    var v = function (k) { return c && c[k] != null ? c[k] : '\u2014'; };
+    var MARK = {
+      present: [ui('Present', 'كان موجود'), 'ok'],
+      confirmed: [ui('Confirmed', 'مؤكد'), 'ok'],
+      review: [ui('Needs review', 'محتاج مراجعة'), 'warn'],
+      wait: [ui('Waiting', 'مستني'), 'wait'],
+      unsure: [ui('Not sure', 'غير متأكد'), 'warn'],
+      absent: [ui('Absent', 'غايب'), 'off']
+    };
+    var rows = (spot.students || []).map(function (x) {
+      var st = spotState(x);
+      var mk = MARK[st] || MARK.wait;
+      var bits = [esc(x.id)];
+      if (x.at) bits.push(esc(spotClock(x.at)));
+      var fixable = !!win && !open && st !== 'present' && st !== 'confirmed';
+      return '<li class="sprow ' + mk[1] + '"><span class="spdot"></span>' +
+        '<div class="spwho"><b dir="auto">' + esc(x.name || x.id) + '</b><span>' + bits.join(' &middot; ') + '</span></div>' +
+        (fixable
+          ? '<button class="spmini" type="button" data-corr="' + esc(x.id) + '">' + esc(ui('He was there', 'كان موجود')) + '</button>'
+          : '<span class="spmark ' + mk[1] + '">' + esc(mk[0]) + '</span>') +
+        '</li>';
+    }).join('') || '<li class="spempty">' + esc(ui('Nobody has registered yet.', 'مفيش حد سجّل لسه.')) + '</li>';
+
+    var head = win
+      ? '<div class="sphead"><span class="srstat ' + (open ? 'on' : 'off') + '"><i class="srlight" aria-hidden="true"></i>' +
+        '<span class="srlbl">' + esc(open ? ui('Registration open', 'التسجيل مفتوح') : ui('Registration closed', 'التسجيل مقفول')) + '</span></span>' +
+        '<p class="sptime">' + esc(spotClock(win.opensAt)) + ' \u2192 ' + esc(spotClock(win.closesAt)) +
+        ' &middot; ' + esc(ui('hall radius ', 'نطاق القاعة ') + (win.radius || 100) + ui(' m', ' متر')) + '</p></div>'
+      : '<div class="sphead"><span class="srstat off"><i class="srlight" aria-hidden="true"></i>' +
+        '<span class="srlbl">' + esc(ui('No hall open yet', 'مفيش نطاق مفتوح لسه')) + '</span></span></div>';
+
+    var openForm = win ? '' :
+      '<p class="spnote">' + esc(ui('Open the hall and the students register from their own phones inside the radius, with a connection or without one. A tap counts by its own time and place.',
+        'افتح النطاق والطلبة يسجلوا من موبايلاتهم جوّه النطاق، بالنت أو من غيره. الضغط بيتحسب بوقته ومكانه.')) + '</p>' +
+      '<p class="splabel">' + esc(ui('Stays open', 'يفضل مفتوح')) + '</p>' +
+      '<div class="spchips">' + [10, 15, 20, 30].map(function (m) {
+        return '<button class="spchip' + (spot.minutes === m ? ' on' : '') + '" type="button" data-min="' + m + '">' +
+          m + ' ' + esc(ui('min', 'دقيقة')) + '</button>';
+      }).join('') + '</div>' +
+      '<button class="spbtn" type="button" data-spot="open"' + (spot.busy ? ' disabled' : '') + '>' +
+      esc(spot.busy === 'open' ? ui('Opening\u2026', 'بيفتح\u2026') : ui('Open registration', 'افتح التسجيل')) + '</button>';
+
+    var acts = win
+      ? '<div class="spacts">' +
+        (open
+          ? '<button class="spbtn" type="button" data-spot="close">' + esc(ui('Close registration', 'اقفل التسجيل')) + '</button>'
+          : '<button class="spbtn" type="button" data-spot="confirm">' + esc(ui('Add to attendance', 'نزّل الحضور')) + '</button>') +
+        '<button class="spbtn ghost" type="button" data-spot="draw">' + esc(ui('Draw 10 students', 'اسحب ١٠ طلاب')) + '</button>' +
+        '<button class="spbtn ghost" type="button" data-spot="refresh">' + esc(ui('Refresh', 'تحديث')) + '</button>' +
+        '</div>'
+      : '';
+
+    var counters = win
+      ? '<div class="spcounts">' +
+        '<div class="spn"><b>' + v('registered') + '</b><span>' + esc(ui('Registered', 'سجّلوا')) + '</span></div>' +
+        '<div class="spn ok"><b>' + v('confirmed') + '</b><span>' + esc(ui('Confirmed', 'مؤكدين')) + '</span></div>' +
+        '<div class="spn warn"><b>' + v('review') + '</b><span>' + esc(ui('Needs review', 'محتاج مراجعة')) + '</span></div>' +
+        '</div>'
+      : '';
+
+    var drawCard = (spot.draw && spot.draw.length)
+      ? '<section class="spotcard"><p class="splabel">' + esc(ui('Spot check', 'تأكيد عشوائي')) + ' \u00b7 ' + spot.draw.length + '</p>' +
+        '<div class="spchips">' + spot.draw.map(function (x) {
+          return '<span class="spchip">' + esc(x.name || x.id) + '</span>';
+        }).join('') + '</div></section>'
+      : '';
+
+    app.innerHTML =
+      '<main class="screen live spot">' +
+        '<div class="topbar">' +
+          '<a class="back" data-nav="home" href="#" aria-label="Back">' + ICON_BACK + '</a>' +
+          '<div class="head-text"><h1>' + codeHtml(sessionName(s)) + '</h1>' +
+            '<p>' + esc(fmtDateShort(s.field_2)) + ' &middot; ' + clockLabel(s.field_3) + '</p></div>' +
+          (isCancelled(s) ? '<span class="live-pill off">' + esc(ui('Cancelled', 'ملغاة')) + '</span>'
+            : (isEnded(s) ? '<span class="live-pill off">' + esc(ui('Ended', 'خلصت')) + '</span>'
+              : '<span class="live-pill"><i class="dot"></i>LIVE</span>')) +
+        '</div>' +
+        '<section class="spotcard">' + head + counters + openForm +
+          (win ? '<ul class="splist">' + rows + '</ul>' + acts : '') +
+          (spot.msg ? '<p class="spmsg">' + esc(spot.msg) + '</p>' : '') +
+          (spot.err ? '<p class="spmsg">' + esc(ui('The sheet is not answering.', 'الشيت مش بيرد.')) + '</p>' : '') +
+        '</section>' +
+        drawCard +
+        (isEnded(s) || isCancelled(s) ? '' :
+          '<a class="splink" href="' + esc(spotStudentUrl()) + '" target="_blank" rel="noopener">' +
+          esc(ui('Student page', 'صفحة الطالب')) + ' \u00b7 ' + esc(spotStudentUrl()) + '</a>') +
+        (isEnded(s) || isCancelled(s) ? '' :
+          '<button class="end" id="endBtn" type="button">' +
+          '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l14 14M19 5L5 19" fill="none" stroke="' + C.danger + '" stroke-width="3" stroke-linecap="round"/></svg>' +
+          esc(ui('End lecture', 'اقفل المحاضرة')) + '</button>') +
+      '</main>';
+
+    [].forEach.call(document.querySelectorAll('[data-min]'), function (b) {
+      b.addEventListener('click', function () { spot.minutes = Number(b.getAttribute('data-min')); spotPaint(s); });
+    });
+    [].forEach.call(document.querySelectorAll('[data-spot]'), function (b) {
+      b.addEventListener('click', function () { spotAct(b.getAttribute('data-spot'), s); });
+    });
+    [].forEach.call(document.querySelectorAll('[data-corr]'), function (b) {
+      b.addEventListener('click', function () { spotCorrect(s, b.getAttribute('data-corr'), 'present'); });
+    });
+    var eb = document.getElementById('endBtn');
+    if (eb) eb.addEventListener('click', function () { endLecture(s); });
+
+    spot.sig = JSON.stringify([spot.win, spot.counts, spot.students, spot.busy, spot.msg, spot.minutes, spot.draw, spot.err]);
+    spotRead(s).then(function () { spotPaint(s); });
+    if (!spot.timer) {
+      spot.timer = setInterval(function () {
+        if (!document.querySelector('.screen.live.spot')) { clearInterval(spot.timer); spot.timer = null; return; }
+        spotRead(s).then(function () { spotPaint(s); });
+      }, 12000);
+    }
+  }
+
   /* Everything that is not the lecture he is running: the ones that ended, and
      the ones that were called off, each with its own final counts. */
   function renderArchive() {
@@ -1934,6 +2285,9 @@
   }
 
   function renderLive(s) {
+    /* The capture decides this screen and nothing else does: the card product
+       scans a printed card here, the spot product opens the hall. */
+    if (IS_SPOT) return renderSpot(s);
     var expected = expectedIds(s);
     var rows = attendanceFor(s.Id).slice().sort(function (a, b) { return b.Id - a.Id; });
     var total = expected.length;
