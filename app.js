@@ -209,7 +209,7 @@
 
   /* The build this file is. Bump it with the cache name so a doctor can tell
      from the app itself whether the phone took the new version. */
-  var BUILD_VERSION = 'V93';
+  var BUILD_VERSION = 'V94';
   function appVersion() { return BUILD_VERSION; }
   function productMarkup(cls) {
     return PRODUCT.show && PRODUCT.logo ? themedLogo(PRODUCT, cls, PRODUCT.name || '') : '';
