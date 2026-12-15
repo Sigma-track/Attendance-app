@@ -459,3 +459,180 @@ window.ST_PRODUCTS = {
   }
  }
 };
+
+/* ---- company tab copy, reports copy, and shared UI strings ---- */
+(function () {
+  var P = window.ST_PRODUCTS;
+  if (!P || !P.track) return;
+
+  P.navDefault = {
+    ar: [
+      { href: '#problem', label: 'المشكلة' },
+      { href: '#how', label: 'كيف يعمل' },
+      { href: '#features', label: 'المميزات' },
+      { href: '#before', label: 'قبل وبعد' },
+      { href: '#plan', label: 'خطة التطبيق' }
+    ],
+    en: [
+      { href: '#problem', label: 'The problem' },
+      { href: '#how', label: 'How it works' },
+      { href: '#features', label: 'Features' },
+      { href: '#before', label: 'Before & after' },
+      { href: '#plan', label: 'Rollout' }
+    ]
+  };
+
+  /* SigmaTrack is the company tab: the copy is about the company, not the app. */
+  var T = P.track;
+  T.ar.eyebrow = 'سيجما تراك — شركة برمجيات تعليمية مصرية';
+  T.ar.h1 = ['بنبني أنظمة حضور', 'للمؤسسات التعليمية', 'في مصر.'];
+  T.ar.lead = 'سيجما تراك شركة برمجيات تعليمية مصرية بتبني أنظمة حضور وإدارة محاضرات للمؤسسات التعليمية. الفكرة إن الحضور يتسجل في ثانية ومن غير ورق، والبيانات تفضل ملك المؤسسة في شيتها هي.';
+  T.ar.chips = ['تلات منتجات لكل طريقة حضور', 'البيانات في شيت المؤسسة', 'دعم عربي كامل'];
+  T.ar.nav = [
+    { href: '#company', label: 'من نحن' },
+    { href: '#vision', label: 'الرؤية' },
+    { href: '#goals', label: 'الأهداف' },
+    { href: '#audience', label: 'المؤسسات' },
+    { href: '#values', label: 'القيم' }
+  ];
+  T.ar.company = {
+    eyebrow: 'الشركة',
+    h2: 'سيجما تراك شركة برمجيات تعليمية، ودي فكرتها وهدفها واستراتيجيتها.',
+    lead: 'بنشتغل على حاجة واحدة: إن المؤسسة تعرف مين حضر المحاضرة، بسرعة ومن غير ورق.',
+    blocks: [
+      { type: 'duo', items: [
+        { id: 'vision', kicker: 'الرؤية', body: 'إن أي مؤسسة تعليمية في مصر والمنطقة تسجّل حضور محاضراتها في ثانية، من غير ورق ومن غير تعقيد.' },
+        { id: 'mission', kicker: 'الرسالة', body: 'بنبني منتجات حضور بسيطة تغطي كل طريقة تسجيل، وبتخلي بيانات المؤسسة في شيتها هي، وبالعربي من الأول. وبنشتغل مع كل مؤسسة على قد حجمها، من كلية بآلاف الطلبة لمركز تدريب صغير.' }
+      ] },
+      { type: 'goals', id: 'goals', kicker: 'الأهداف والاستراتيجية', lead: 'أربع قواعد بنمشي عليها في كل قرار:', items: [
+        { t: 'منتجات متكاملة تغطي كل طريقة حضور', b: 'تطبيق على تليفون الدكتور، كارت للطالب، وتسجيل من موبايل الطالب نفسه. كلهم على نفس المحرك ونفس الشيت، فالمؤسسة مش محتاجة نظام لكل حالة.' },
+        { t: 'سعر لكل كلية، مش لكل طالب', b: 'التكلفة بتتحسب على المؤسسة مش على عدد الطلبة، عشان الرقم يبقى معروف من الأول ومفيش حاجز يمنع التوسع لكل الأقسام.' },
+        { t: 'البيانات ملك المؤسسة', b: 'كل سجل بيتكتب في شيت جوجل بتاع المؤسسة، وتقدر تطلعه أو تنقله أو تمسحه وقت ما تحب من غير ما تحتاج مننا حاجة.' },
+        { t: 'عربي كامل، وتوسع للخليج', b: 'الواجهة والتقارير والطباعة بالعربي من الأساس، والمنتج مبني يتوسع لمؤسسات بره مصر.' }
+      ] },
+      { type: 'tags', id: 'audience', kicker: 'المؤسسات المستهدفة', lead: 'بنشتغل مع أي جهة عندها محاضرات منتظمة ومحتاجة تعرف مين حضر:', tags: ['كليات ومعاهد جامعية', 'مدارس', 'مراكز تدريب', 'جهات عندها محاضرات منتظمة'] },
+      { type: 'values', id: 'values', kicker: 'القيم', lead: 'تلات حاجات مش بنتنازل عنها:', items: [
+        { t: 'الخصوصية', b: 'بناخد أقل بيانات ممكنة عشان الحضور يتسجل، ومفيش حاجة زيادة عن اللي المؤسسة محتاجاه.' },
+        { t: 'البيانات ملك المؤسسة', b: 'السجل بيتكتب في شيت المؤسسة، مش عندنا.' },
+        { t: 'من غير حسابات ولا تطبيقات للطلبة', b: 'الطالب مش محتاج يعمل حساب ولا ينزّل تطبيق عشان حضوره يتسجل، وفي سيجما كارد مش محتاج موبايل من الأساس.' }
+      ] }
+    ]
+  };
+
+  T.en.eyebrow = 'SigmaTrack — an Egyptian education software company';
+  T.en.h1 = ['We build attendance systems', 'for teaching institutions', 'in Egypt.'];
+  T.en.lead = 'SigmaTrack is an Egyptian education software company that builds attendance and lecture-management systems for teaching institutions. The idea is simple: attendance recorded in a second, with no paper, and the data staying with the institution in its own sheet.';
+  T.en.chips = ['Three products, every way of taking attendance', 'The data stays in the institution\'s sheet', 'Full Arabic throughout'];
+  T.en.nav = [
+    { href: '#company', label: 'About' },
+    { href: '#vision', label: 'Vision' },
+    { href: '#goals', label: 'Goals' },
+    { href: '#audience', label: 'Who it is for' },
+    { href: '#values', label: 'Values' }
+  ];
+  T.en.company = {
+    eyebrow: 'The company',
+    h2: 'SigmaTrack is an education software company. This is the idea, the aim and the strategy behind it.',
+    lead: 'One job: an institution knows who attended the lecture, fast and without paper.',
+    blocks: [
+      { type: 'duo', items: [
+        { id: 'vision', kicker: 'Vision', body: 'Every teaching institution in Egypt and the region records its lecture attendance in a second, with no paper and no friction.' },
+        { id: 'mission', kicker: 'Mission', body: 'We build simple attendance products that cover every way an institution records attendance, keep its data in its own sheet, and work in Arabic from the start. We work with each institution at its own size, from a faculty with thousands of students to a small training centre.' }
+      ] },
+      { type: 'goals', id: 'goals', kicker: 'Goals and strategy', lead: 'Four rules behind every decision:', items: [
+        { t: 'Products that cover every way of taking attendance', b: 'An app on the doctor\'s phone, a card for the student, and a check-in from the student\'s own phone. All on the same engine and the same sheet, so an institution does not need a separate system for each case.' },
+        { t: 'Priced per faculty, not per student', b: 'The cost is set for the institution rather than per student, so the number is known from the start and nothing blocks rolling it out to every department.' },
+        { t: 'The data belongs to the institution', b: 'Every record is written into the institution\'s own Google Sheet, and it can export, move or delete it whenever it wants without asking us.' },
+        { t: 'Full Arabic, built to grow into the Gulf', b: 'The interface, reports and printouts are Arabic from the start, and the product is built to extend to institutions outside Egypt.' }
+      ] },
+      { type: 'tags', id: 'audience', kicker: 'Who it is for', lead: 'Any organisation that runs regular lectures and needs to know who attended:', tags: ['University faculties and institutes', 'Schools', 'Training centres', 'Any organisation with regular lectures'] },
+      { type: 'values', id: 'values', kicker: 'Values', lead: 'Three things we do not trade away:', items: [
+        { t: 'Privacy', b: 'We take the least data needed to record attendance, nothing more than the institution needs.' },
+        { t: 'The data is the institution\'s', b: 'The record is written into the institution\'s sheet, not ours.' },
+        { t: 'No accounts or apps for students', b: 'A student never creates an account or installs an app to be marked present, and on SigmaCard they do not need a phone at all.' }
+      ] }
+    ]
+  };
+
+  /* Reports are the same engine in both products; each build draws them itself. */
+  function reports(L, imgs) {
+    if (L === 'ar') {
+      return {
+        eyebrow: 'التقارير',
+        h2: 'التقارير بتطلع من اللي اتسجل فعلًا، مش من تقديرات.',
+        lead: 'تقرير الترم وتقرير الاعتماد بيتحسبوا من محاضرات الجهاز نفسه، وكل نسبة بتقسم على الحضور المتوقع في المحاضرات اللي اتقدّمت.',
+        items: [
+          { tag: 'تقرير الترم', title: 'الحضور المتوقع مقابل المسجّل، لكل كشف.', body: 'بيجمّع محاضرات الترم ويطلع النسبة الإجمالية، ويحسب المحاضرات اللي ما اتسجلتش والملغية كأعداد منفصلة، عشان محدش يتحسب غياب على محاضرة ملغية.', bullets: ['نسبة الحضور وعدد المحاضرات المحسوبة', 'المحاضرات اللي ما اتسجلتش والملغية لوحدهم', 'لكل كشف على حدة، ومعاه نسبة كل واحد'], img: imgs.term, alt: 'تقرير الترم: النسبة الإجمالية وعدد المحاضرات المحسوبة' },
+          { tag: 'تقرير الاعتماد', title: 'ورقة تقدمها لجنة الجودة، وفيها الأرقام على وشها.', body: 'بيوزّع الحضور على الكورس والفرقة، مع فلتر بالفترة، وكل نسبة بتتقسم على الحضور المتوقع في المحاضرات اللي اتقدّمت بجد.', bullets: ['حضور لكل كورس وفرقة', 'فلتر بالشهر والفرقة والكورس', 'المحاضرات الملغية واللي ما اتسجلتش مذكورة بالاسم'], img: imgs.acc, alt: 'تقرير الاعتماد: الحضور حسب الكورس والفرقة' },
+          { tag: 'الطباعة والتصدير', title: 'التقرير بيتطبع أو ينزل ملف.', body: 'كل تقرير فيه زرار طباعة أو حفظ PDF، والشيت نفسه بيتصدّر xlsx من شاشة المحاضرات، فالمؤسسة عندها نسخة على جهازها في أي وقت.', bullets: ['طباعة أو حفظ PDF من نفس الشاشة', 'تصدير الشيت xlsx', 'الأرقام كلها من سجلات الجهاز، مفيش أرقام متحسبة في مكان تاني'] }
+        ]
+      };
+    }
+    return {
+      eyebrow: 'Reports',
+      h2: 'The reports come from what was recorded, not from estimates.',
+      lead: 'The term report and the accreditation report are computed from the lectures on the device, and every percentage divides by the attendance expected in lectures that were actually held.',
+      items: [
+        { tag: 'Term report', title: 'Expected against recorded, roster by roster.', body: 'It gathers the term\'s lectures into one percentage, and counts the lectures that were never recorded and the cancelled ones separately, so nobody is marked absent for a lecture that was cancelled.', bullets: ['Attendance percentage and lectures counted', 'Never-recorded and cancelled lectures kept apart', 'One line per roster, with its own percentage'], img: imgs.term, alt: 'Term report: overall percentage and lectures counted' },
+        { tag: 'Accreditation report', title: 'The page a quality reviewer reads, with the numbers on its face.', body: 'It splits attendance by course and level, filters by period, and every percentage divides by the attendance expected in lectures that were actually held.', bullets: ['Attendance per course and level', 'Filter by month, level and course', 'Cancelled and never-recorded lectures named, not counted as absence'], img: imgs.acc, alt: 'Accreditation report: attendance by course and level' },
+        { tag: 'Print and export', title: 'The report prints, or leaves as a file.', body: 'Every report has a print or save-as-PDF control, and the sheet itself exports as xlsx from the lectures screen, so the institution keeps a copy on its own machine.', bullets: ['Print or save as PDF from the same screen', 'Export the sheet as xlsx', 'Every number comes from the device records, nothing is counted twice'] }
+      ]
+    };
+  }
+
+  P.card.ar.reports = reports('ar', { term: 'assets/screens/ar-report-term-card.webp', acc: 'assets/screens/ar-report-accred-card.webp' });
+  P.card.en.reports = reports('en', { term: 'assets/screens/en-report-term-card.webp', acc: 'assets/screens/en-report-accred-card.webp' });
+  P.spot.ar.reports = reports('ar', { term: 'assets/screens/ar-report-term-spot.webp', acc: 'assets/screens/ar-report-accred-spot.webp' });
+  P.spot.en.reports = reports('en', { term: 'assets/screens/en-report-term-spot.webp', acc: 'assets/screens/en-report-accred-spot.webp' });
+
+  P.ui = {
+    ar: {
+      'co.eyebrow': 'الشركة',
+      'hero.cta2.co': 'تعرّف علينا',
+      'hero.cta2.app': 'شوف التطبيق',
+      'cta.phoneLabel': 'اتصل بينا',
+      'cta.mailLabel': 'الإيميل',
+      'form.h': 'ابعتلنا رسالة',
+      'form.sub': 'اكتب الاسم ووسيلة تواصل والرسالة، وهنرد عليك في أقرب وقت.',
+      'form.name': 'الاسم',
+      'form.namePh': 'اسمك',
+      'form.contact': 'الإيميل أو الموبايل',
+      'form.contactPh': 'name@example.com أو 01000000000',
+      'form.message': 'الرسالة',
+      'form.messagePh': 'اكتب رسالتك هنا',
+      'form.send': 'إرسال الرسالة',
+      'form.note': 'الزرار بيفتح برنامج الإيميل عندك والرسالة جاهزة، تدوس إرسال من هناك. ولو مفيش برنامج إيميل، ابعت على sigmatrack.app@gmail.com أو كلمنا على الرقم.',
+      'form.sent': 'الرسالة اتجهزت في برنامج الإيميل عندك — دوس إرسال وهتوصلنا على sigmatrack.app@gmail.com.',
+      'form.sentFallback': 'لو برنامج الإيميل مفتحش، ابعت نفس الكلام على sigmatrack.app@gmail.com.',
+      'err.name': 'اكتب اسمك (حرفين على الأقل).',
+      'err.contact': 'اكتب إيميل صح أو رقم موبايل.',
+      'err.message': 'اكتب رسالتك (١٠ حروف على الأقل).',
+      'mail.subject': 'رسالة من موقع سيجما تراك — {name}',
+      'mail.body': 'الاسم: {name}\nوسيلة التواصل: {contact}\n\nالرسالة:\n{message}\n\n— من صفحة سيجما تراك'
+    },
+    en: {
+      'co.eyebrow': 'The company',
+      'hero.cta2.co': 'About us',
+      'hero.cta2.app': 'See the app',
+      'cta.phoneLabel': 'Call us',
+      'cta.mailLabel': 'Email',
+      'form.h': 'Send us a message',
+      'form.sub': 'Leave your name, a way to reach you and your message, and we will get back to you.',
+      'form.name': 'Name',
+      'form.namePh': 'Your name',
+      'form.contact': 'Email or phone',
+      'form.contactPh': 'name@example.com or 01000000000',
+      'form.message': 'Message',
+      'form.messagePh': 'Write your message here',
+      'form.send': 'Send the message',
+      'form.note': 'The button opens your email app with the message ready, then you press send there. No email app? Write to sigmatrack.app@gmail.com or call the number.',
+      'form.sent': 'The message is ready in your email app, press send and it reaches sigmatrack.app@gmail.com.',
+      'form.sentFallback': 'If no email app opened, send the same text to sigmatrack.app@gmail.com.',
+      'err.name': 'Please write your name (at least two letters).',
+      'err.contact': 'Please write a valid email or phone number.',
+      'err.message': 'Please write your message (at least 10 characters).',
+      'mail.subject': 'Message from the SigmaTrack site — {name}',
+      'mail.body': 'Name: {name}\nContact: {contact}\n\nMessage:\n{message}\n\n— from the SigmaTrack page'
+    }
+  };
+})();

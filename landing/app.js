@@ -447,6 +447,115 @@
       '</div></div>';
   }
 
+  /* ---- company tab, reports section, shared UI strings ---- */
+  var coSec = $('company');
+  var coBody = $('coBody');
+  var repSec = $('reports');
+  var repList = $('repList');
+
+  function navLinksAll() {
+    return Array.prototype.slice.call(document.querySelectorAll('#navLinks a, .footer-links a')).filter(function (a) {
+      var k = a.getAttribute('data-t') || '';
+      return k.indexOf('nav.') === 0 && k !== 'nav.cta';
+    });
+  }
+
+  function paintNav(d) {
+    var links = navLinksAll();
+    var items = current === 'track' ? d.nav : P.navDefault[lang()];
+    if (!items || !items.length || !links.length) return;
+    for (var i = 0; i < links.length; i++) {
+      var it = items[i % items.length];
+      links[i].textContent = it.label;
+      links[i].setAttribute('href', it.href);
+    }
+  }
+
+  function esc(x) {
+    return String(x == null ? '' : x).replace(/[&<>"]/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c];
+    });
+  }
+
+  function coBlock(b) {
+    var head = '<div class="co-head"><p class="eyebrow"><span class="eyebrow-dot" aria-hidden="true"></span>' + esc(b.kicker) + '</p>' +
+      (b.lead ? '<p class="co-lead">' + esc(b.lead) + '</p>' : '') + '</div>';
+    if (b.type === 'duo') {
+      return '<div class="co-duo reveal">' + b.items.map(function (it) {
+        return '<article class="co-quote" id="' + esc(it.id) + '"><h3>' + esc(it.kicker) + '</h3><p>' + esc(it.body) + '</p></article>';
+      }).join('') + '</div>';
+    }
+    if (b.type === 'goals') {
+      return '<div class="co-sec reveal" id="' + esc(b.id) + '">' + head +
+        '<div class="co-goals">' + b.items.map(function (it, i) {
+          return '<article class="co-goal"><span class="co-num">' + (i + 1) + '</span><b>' + esc(it.t) + '</b><p>' + esc(it.b) + '</p></article>';
+        }).join('') + '</div></div>';
+    }
+    if (b.type === 'tags') {
+      return '<div class="co-sec reveal" id="' + esc(b.id) + '">' + head +
+        '<ul class="co-tags">' + b.tags.map(function (t) { return '<li>' + esc(t) + '</li>'; }).join('') + '</ul></div>';
+    }
+    if (b.type === 'values') {
+      return '<div class="co-sec reveal" id="' + esc(b.id) + '">' + head +
+        '<div class="co-values">' + b.items.map(function (it) {
+          return '<article class="co-value"><b>' + esc(it.t) + '</b><p>' + esc(it.b) + '</p></article>';
+        }).join('') + '</div></div>';
+    }
+    return '';
+  }
+
+  function reveal(scope) {
+    requestAnimationFrame(function () {
+      Array.prototype.forEach.call(scope.querySelectorAll('.reveal'), function (el) { el.classList.add('in'); });
+    });
+  }
+
+  function paintCompany(d) {
+    if (!coSec) return;
+    var on = current === 'track' && !!d.company;
+    coSec.hidden = !on;
+    document.body.classList.toggle('is-company', on);
+    if (!coBody) return;
+    if (!on) { coBody.innerHTML = ''; return; }
+    setText('coH2', d.company.h2);
+    setText('coLead', d.company.lead);
+    coBody.innerHTML = d.company.blocks.map(coBlock).join('');
+    reveal(coSec);
+  }
+
+  function paintReports(d) {
+    if (!repSec) return;
+    var on = current !== 'track' && !!d.reports;
+    repSec.hidden = !on;
+    if (!on) { if (repList) repList.innerHTML = ''; return; }
+    setText('rEyebrow', d.reports.eyebrow);
+    setText('rH2', d.reports.h2);
+    setText('rLead', d.reports.lead);
+    if (repList) {
+      repList.innerHTML = d.reports.items.map(function (it, i) { return featureBlock(it, i, lang()); }).join('');
+      reveal(repList);
+    }
+  }
+
+  function paintUI() {
+    var U = P.ui[lang()];
+    if (!U) return;
+    Array.prototype.forEach.call(document.querySelectorAll('[data-st]'), function (el) {
+      var v = U[el.getAttribute('data-st')];
+      if (v != null) el.textContent = v;
+    });
+    Array.prototype.forEach.call(document.querySelectorAll('[data-st-ph]'), function (el) {
+      var v = U[el.getAttribute('data-st-ph')];
+      if (v != null) el.setAttribute('placeholder', v);
+    });
+    var cta2 = document.querySelector('.hero-cta .btn-outline');
+    if (cta2) {
+      var co = current === 'track';
+      cta2.textContent = co ? U['hero.cta2.co'] : U['hero.cta2.app'];
+      cta2.setAttribute('href', co ? '#company' : '#features');
+    }
+  }
+
   function paint() {
     var L = lang();
     var d = P[current][L];
@@ -501,6 +610,11 @@
     var sw = document.querySelector('.prod-switch');
     if (sw) sw.setAttribute('aria-label', L === 'en' ? 'Products' : 'المنتجات');
 
+    paintNav(d);
+    paintCompany(d);
+    paintReports(d);
+    paintUI();
+
     if (html.getAttribute('lang') === 'en') {
       document.title = 'SigmaTrack \u2014 ' + name;
     } else {
@@ -539,6 +653,42 @@
   if (langBtn) {
     langBtn.addEventListener('click', function () {
       setTimeout(paint, 0);
+    });
+  }
+
+  /* ---- contact form: validated, then handed to the visitor's mail app ---- */
+  var msgForm = $('msgForm');
+  if (msgForm) {
+    var fName = $('fName'), fContact = $('fContact'), fMsg = $('fMsg');
+    var eName = $('errName'), eContact = $('errContact'), eMsg = $('errMsg');
+    var fStatus = $('formStatus');
+    function fieldErr(el, msg) { if (el) el.textContent = msg || ''; }
+    function fieldBad(el, bad) { if (el) el.classList.toggle('is-bad', !!bad); }
+    msgForm.addEventListener('submit', function (ev) {
+      ev.preventDefault();
+      var U = P.ui[lang()] || P.ui.ar;
+      var name = (fName && fName.value || '').trim();
+      var contact = (fContact && fContact.value || '').trim();
+      var message = (fMsg && fMsg.value || '').trim();
+      var nameBad = name.length < 2;
+      var contactBad = !(/^[^@\s]+@[^@\s]+\.[^@\s]{2,}$/.test(contact) || contact.replace(/[^0-9]/g, '').length >= 8);
+      var msgBad = message.length < 10;
+      fieldErr(eName, nameBad ? U['err.name'] : ''); fieldBad(fName, nameBad);
+      fieldErr(eContact, contactBad ? U['err.contact'] : ''); fieldBad(fContact, contactBad);
+      fieldErr(eMsg, msgBad ? U['err.message'] : ''); fieldBad(fMsg, msgBad);
+      if (fStatus) { fStatus.textContent = ''; fStatus.className = 'form-status'; }
+      if (nameBad || contactBad || msgBad) {
+        var first = nameBad ? fName : (contactBad ? fContact : fMsg);
+        if (first && first.focus) first.focus();
+        return;
+      }
+      var subject = U['mail.subject'].replace('{name}', name);
+      var body = U['mail.body'].replace('{name}', name).replace('{contact}', contact).replace('{message}', message);
+      window.location.href = 'mailto:sigmatrack.app@gmail.com?subject=' + encodeURIComponent(subject) + '&body=' + encodeURIComponent(body);
+      if (fStatus) {
+        fStatus.className = 'form-status is-ok';
+        fStatus.textContent = U['form.sent'] + ' ' + U['form.sentFallback'];
+      }
     });
   }
 

@@ -140,6 +140,18 @@
     <div class="hero-fade" aria-hidden="true"></div>
   </section>
 
+  <!-- ============ COMPANY (SigmaTrack tab) ============ -->
+  <section class="section company" id="company" hidden>
+    <div class="container">
+      <header class="sec-head reveal">
+        <p class="eyebrow"><span class="eyebrow-dot" aria-hidden="true"></span><span data-st="co.eyebrow">الشركة</span></p>
+        <h2 id="coH2"></h2>
+        <p class="lead" id="coLead"></p>
+      </header>
+      <div id="coBody"></div>
+    </div>
+  </section>
+
   <!-- ============ STATS ============ -->
   <section class="stats" aria-label="أرقام سريعة">
     <div class="container stats-grid">
@@ -363,6 +375,18 @@
   </section>
 
   <!-- ============ BEFORE / AFTER ============ -->
+  <!-- ============ REPORTS (SigmaCard / SigmaSpot) ============ -->
+  <section class="section section--tint reports" id="reports" hidden>
+    <div class="container">
+      <header class="sec-head reveal">
+        <p class="eyebrow"><span class="eyebrow-dot" aria-hidden="true"></span><span id="rEyebrow"></span></p>
+        <h2 id="rH2"></h2>
+        <p class="lead" id="rLead"></p>
+      </header>
+      <div id="repList"></div>
+    </div>
+  </section>
+
   <section class="section section--tint" id="before">
     <div class="container">
       <header class="sec-head reveal">
@@ -559,6 +583,46 @@
         <span data-t="cta.or">أو اكتب لنا على</span>
         <a href="mailto:sigmatrack.app@gmail.com" dir="ltr">sigmatrack.app@gmail.com</a>
       </p>
+
+      <div class="contact-grid reveal" style="--d:280ms">
+        <a class="contact-card" href="tel:+201008031881">
+          <span class="contact-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M6.5 3.5h3l1.6 4-2 1.4a12.5 12.5 0 0 0 6 6l1.4-2 4 1.6v3a2.5 2.5 0 0 1-2.7 2.5C11.6 19.4 4.6 12.4 4 5.9A2.5 2.5 0 0 1 6.5 3.5Z"/></svg></span>
+          <span class="contact-body">
+            <b data-st="cta.phoneLabel">اتصل بينا</b>
+            <span class="contact-val" dir="ltr">+20 100 803 1881</span>
+          </span>
+        </a>
+        <a class="contact-card" href="mailto:sigmatrack.app@gmail.com">
+          <span class="contact-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M4 7.5l8 5.5 8-5.5"/></svg></span>
+          <span class="contact-body">
+            <b data-st="cta.mailLabel">الإيميل</b>
+            <span class="contact-val" dir="ltr">sigmatrack.app@gmail.com</span>
+          </span>
+        </a>
+      </div>
+
+      <form class="msg-form reveal" id="msgForm" novalidate style="--d:320ms">
+        <h3 data-st="form.h">ابعتلنا رسالة</h3>
+        <p class="form-sub" data-st="form.sub"></p>
+        <div class="field">
+          <label for="fName" data-st="form.name">الاسم</label>
+          <input id="fName" name="fname" type="text" autocomplete="name" data-st-ph="form.namePh" aria-describedby="errName">
+          <span class="field-err" id="errName" aria-live="polite"></span>
+        </div>
+        <div class="field">
+          <label for="fContact" data-st="form.contact">الإيميل أو الموبايل</label>
+          <input id="fContact" name="contact" type="text" autocomplete="email" data-st-ph="form.contactPh" aria-describedby="errContact">
+          <span class="field-err" id="errContact" aria-live="polite"></span>
+        </div>
+        <div class="field">
+          <label for="fMsg" data-st="form.message">الرسالة</label>
+          <textarea id="fMsg" name="message" rows="4" data-st-ph="form.messagePh" aria-describedby="errMsg"></textarea>
+          <span class="field-err" id="errMsg" aria-live="polite"></span>
+        </div>
+        <button class="btn btn-lg form-send" type="submit" data-st="form.send">إرسال</button>
+        <p class="form-note" data-st="form.note"></p>
+        <p class="form-status" id="formStatus" role="status" aria-live="polite"></p>
+      </form>
     </div>
   </section>
 
