@@ -185,6 +185,17 @@ function doGet(e) {
     if (action === 'verify') {
       return json_({ ok: true, service: 'attendance', keyOk: true });
     }
+    if (action === 'correct') {
+      var cspec = {};
+      try { cspec = p.data ? JSON.parse(p.data) : {}; } catch (eCor) { cspec = {}; }
+      if (p.lecture) cspec.lecture = p.lecture;
+      if (p.student) cspec.studentId = p.student;
+      if (p.state) cspec.state = p.state;
+      return json_(correctStudent_(p.id || cspec.actorId, cspec));
+    }
+    if (action === 'lecturestate') {
+      return json_(lectureStages_(p.lecture || p.id));
+    }
     if (action === 'coursenames') {
       return json_({ ok: true, names: courseNames_() });
     }
@@ -1308,7 +1319,7 @@ function keyOf_(date, lecture, studentId) {
 var SELFREG_SHEET = 'SelfReg';
 var SELFREG_HEADERS = ['Tap time', 'Received', 'Lecture', 'Date', 'Course', 'Type', 'Doctor ID',
   'Student ID', 'Name', 'Device', 'Status', 'Late', 'Distance m', 'Accuracy m',
-  'Lat', 'Lng', 'Spot', 'Note', 'Key'];
+  'Lat', 'Lng', 'Spot', 'Note', 'Key', 'Stage'];
 
 /* The six Attendance columns the confirmation fills in. They are added by the
    confirmation alone, never by the app's own check-in: the existing app and
@@ -1422,6 +1433,8 @@ function studentWindow_(key) {
 function publicWindow_(w, nowMs) {
   return {
     key: clean_(w.key),
+    stage: clean_(w.stage) || 'register',
+    lecture: clean_(w.lecture),
     course: clean_(w.course),
     type: clean_(w.type),
     day: clean_(w.day),
@@ -1486,9 +1499,26 @@ function openWindow_(actorId, spec) {
       error: 'A self registration lecture needs the hall: open it from your location'
     };
   }
-  var key = date + '|' + course + '|' + type + '|' + opens.getTime();
+  /* Two kinds of window on the same lecture: the registration the student
+     taps once, and the confirmation he taps again in. The confirmation is its
+     own window because a second tap inside one window is a no-op, and it
+     hangs off the registration window by its key so a lecture's stages can be
+     read together. */
+  var stage = (clean_(s.stage).toLowerCase() === 'confirm') ? 'confirm' : 'register';
+  var lectureKey = clean_(s.lecture);
+  if (stage === 'confirm') {
+    if (!lectureKey) return { ok: false, code: 'BAD_REQUEST', error: 'A confirmation round needs the lecture it belongs to' };
+    var parent = studentWindow_(lectureKey);
+    if (!parent) return { ok: false, code: 'NOT_FOUND', error: 'Open the registration first' };
+    if ((clean_(parent.stage) || 'register') !== 'register') {
+      return { ok: false, code: 'BAD_REQUEST', error: 'That lecture has no registration window' };
+    }
+  }
+  var key = (stage === 'confirm' ? 'C|' : '') + date + '|' + course + '|' + type + '|' + opens.getTime();
   var win = {
     key: key,
+    stage: stage,
+    lecture: stage === 'confirm' ? lectureKey : key,
     course: course,
     type: type,
     day: clean_(s.day),
@@ -1518,6 +1548,106 @@ function openWindow_(actorId, spec) {
   rememberCourse_(course);
   upsertRegistration_(win, []);
   return { ok: true, window: publicWindow_(win, nowMs) };
+}
+
+/* The doctor's own decision at the correction stage: he is standing in front
+   of the student, so his word is the record. It writes a row with his name on
+   it and wins over anything the student did. Never a tap by the student. */
+function correctStudent_(actorId, spec) {
+  ensureSelfReg_();
+  var d = doctorById_(actorId);
+  if (!d) return { ok: false, code: 'FORBIDDEN', error: 'Only a doctor can correct a registration' };
+  if (d.status === 'Frozen') return { ok: false, code: 'FROZEN', error: 'Your account is frozen, ask the admin' };
+  var b = spec || {};
+  var lecture = clean_(b.lecture), studentId = clean_(b.studentId);
+  var state = clean_(b.state).toLowerCase();
+  if (!lecture || !studentId) return { ok: false, code: 'BAD_REQUEST', error: 'Missing lecture or student' };
+  if (state !== 'present' && state !== 'unsure') {
+    return { ok: false, code: 'BAD_REQUEST', error: 'The state must be present or unsure' };
+  }
+  var w = studentWindow_(lecture);
+  if (!w) return { ok: false, code: 'NOT_FOUND', error: 'No such lecture' };
+  var roster = readStudents_();
+  var found = null;
+  for (var i = 0; i < roster.length; i++) {
+    if (clean_(roster[i].id).toLowerCase() === studentId.toLowerCase()) { found = roster[i]; break; }
+  }
+  if (!found) return { ok: false, code: 'UNKNOWN_STUDENT', error: 'This ID is not on the students list' };
+  var now = new Date();
+  writeSelfReg_({
+    stage: 'correct', tap: now, received: now, lecture: clean_(w.course), date: clean_(w.date),
+    course: clean_(w.course), type: clean_(w.type), doctorId: d.id,
+    studentId: clean_(found.id || studentId), name: clean_(found.name), device: '',
+    status: state, late: false, distance: null, accuracy: null, lat: null, lng: null,
+    spot: false, note: 'corrected by ' + clean_(d.name)
+  }, lecture);
+  return { ok: true, studentId: clean_(found.id || studentId), name: clean_(found.name), state: state };
+}
+
+/* One lecture's three stages, folded per student. A student who did neither
+   the confirmation nor the correction counts as absent, but a lecture whose
+   confirmation round never opened is counted on the first registration alone:
+   nobody is marked absent for a stage that never happened. */
+function lectureStages_(lectureKey) {
+  var key = clean_(lectureKey);
+  var w = studentWindow_(key);
+  if (!w) return { ok: false, code: 'NOT_FOUND', error: 'No such lecture' };
+  var reg = selfRegRows_(key);
+  var conf = [];
+  var confirmRound = null;
+  studentCfg_().windows.forEach(function (x) {
+    if ((clean_(x.stage) || 'register') === 'confirm' && clean_(x.lecture) === key) {
+      confirmRound = x;
+      conf = conf.concat(selfRegRows_(clean_(x.key)));
+    }
+  });
+  var by = {};
+  var order = [];
+  function slot(id, name) {
+    var k = String(id || '').toLowerCase();
+    if (!by[k]) { by[k] = { id: id, name: name, registered: false, confirmed: false, corrected: '', refused: false, at: '' }; order.push(k); }
+    if (name && !by[k].name) by[k].name = name;
+    return by[k];
+  }
+  reg.forEach(function (r) {
+    var one = slot(r.studentId, r.name);
+    if (r.stage === 'correct') { one.corrected = (r.status === 'present' ? 'present' : 'unsure'); one.at = r.at || one.at; return; }
+    if (r.status === 'refused') { one.refused = true; return; }
+    one.registered = true;
+    if (!one.at) one.at = r.at || '';
+  });
+  conf.forEach(function (r) {
+    if (r.status === 'refused') return;
+    slot(r.studentId, r.name).confirmed = true;
+  });
+  var students = order.map(function (k) {
+    var one = by[k];
+    var state;
+    if (one.corrected === 'present') state = 'corrected';
+    else if (one.corrected === 'unsure') state = 'unsure';
+    else if (one.confirmed) state = 'confirmed';
+    else if (one.registered) state = (confirmRound ? 'not-confirmed' : 'registered');
+    else state = 'absent';
+    var present = (state === 'corrected' || state === 'confirmed' || (state === 'registered' && !confirmRound));
+    return { id: one.id, name: one.name, state: state, present: present, registered: one.registered, confirmed: one.confirmed, refused: one.refused, at: one.at };
+  });
+  var counts = { registered: 0, confirmed: 0, corrected: 0, unsure: 0, notConfirmed: 0, refused: 0, present: 0, absent: 0 };
+  students.forEach(function (x) {
+    if (x.registered) counts.registered++;
+    if (x.confirmed) counts.confirmed++;
+    if (x.state === 'corrected') counts.corrected++;
+    if (x.state === 'unsure') counts.unsure++;
+    if (x.state === 'not-confirmed') counts.notConfirmed++;
+    if (x.refused) counts.refused++;
+    if (x.present) counts.present++; else counts.absent++;
+  });
+  return {
+    ok: true, lecture: key, course: clean_(w.course), date: clean_(w.date),
+    stage: clean_(w.stage) || 'register',
+    confirmOpened: !!confirmRound,
+    confirmWindow: confirmRound ? publicWindow_(confirmRound, Date.now()) : null,
+    counts: counts, students: students
+  };
 }
 
 function closeWindow_(actorId, key) {
@@ -1745,7 +1875,9 @@ function selfRegRows_(windowKey) {
     var composite = clean_(row[cKey]);
     if (!composite || composite.indexOf(clean_(windowKey) + '#') !== 0) continue;
     var cNote = header.indexOf('note');
+    var cStage = header.indexOf('stage');
     rows.push({
+      stage: (cStage >= 0 && clean_(row[cStage]) ? clean_(row[cStage]).toLowerCase() : 'register'),
       tap: row[cTap],
       received: (cRec >= 0 ? row[cRec] : ''),
       device: clean_(row[cDev]), studentId: clean_(row[cSid]),
@@ -1783,7 +1915,8 @@ function writeSelfReg_(rec, windowKey) {
   row[idx['Lng']] = (rec.lng == null ? '' : rec.lng);
   row[idx['Spot']] = rec.spot ? 'spot' : '';
   row[idx['Note']] = rec.note || '';
-  row[idx['Key']] = windowKey + '#' + rec.studentId;
+  row[idx['Key']] = windowKey + '#' + (rec.stage === 'correct' ? 'C#' : '') + rec.studentId;
+  row[idx['Stage']] = rec.stage || 'register';
   sh.getRange(sh.getLastRow() + 1, 1, 1, width).setValues([row]);
   SpreadsheetApp.flush();
 }
@@ -1986,6 +2119,7 @@ function studentCheckin_(rec) {
     if (spot) note.push('spot check');
 
     writeSelfReg_({
+      stage: (clean_(w.stage) || 'register'),
       tap: tap, received: now, lecture: clean_(w.course), date: clean_(w.date),
       course: clean_(w.course), type: clean_(w.type), doctorId: clean_(w.doctorId),
       studentId: found.id || studentId, name: found.name || '', device: device,

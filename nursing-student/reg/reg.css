@@ -178,3 +178,17 @@ html[data-theme="dark"] .rg-chip { background: #16202A; border-color: #26323C; c
 html[data-theme="dark"] .rg-chip.on { background: #1F4E5F; border-color: #1F4E5F; color: #fff; }
 html[data-theme="dark"] .rg-mark { background: #1D2833; }
 .rg-oknote { color: var(--green); font-weight: 600; }
+
+/* The three stages of one lecture, stacked in the order the lecture runs. */
+.rg-stage { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-top: 1px solid var(--track); }
+.rg-stage:first-of-type { border-top: 0; }
+.rg-num2 { width: 26px; height: 26px; border-radius: 50%; background: var(--teal); color: #fff; display: grid; place-items: center; font-size: 12.5px; font-weight: 700; flex: 0 0 auto; }
+.rg-stxt { flex: 1 1 auto; min-width: 0; }
+.rg-stxt b { display: block; font-size: 14px; }
+.rg-stxt span { display: block; font-size: 11.5px; color: var(--muted); margin-top: 2px; }
+.rg-stage .rg-btn { flex: 0 0 auto; }
+.rg-rows { list-style: none; margin: 0; padding: 0; }
+.rg-mini { border: 1px solid var(--track); background: var(--card); color: var(--ink); border-radius: 999px; padding: 6px 10px; font: inherit; font-size: 11.5px; font-weight: 700; cursor: pointer; flex: 0 0 auto; }
+.rg-mini.on { background: var(--teal); color: #fff; border-color: var(--teal); }
+html[data-theme="dark"] .rg-mini { background: #16202A; border-color: #26323C; color: #E7EDF0; }
+html[data-theme="dark"] .rg-mini.on { background: #1F4E5F; border-color: #1F4E5F; }

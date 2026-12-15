@@ -2800,3 +2800,69 @@ html[data-theme="dark"] .absmark.orange, html[data-theme="dark"] .absmark.amber 
 html[data-theme="dark"] .absmark.red { color: #FF9AA2; background: #241315; border-color: #5A2A30; }
 /* the standing of a student against the denial line, under the warning name in the printed table */
 .acc-doc .thin { display: inline-block; font-weight: 400; font-size: 10.5px; color: #555; line-height: 1.35; }
+
+/* ===== the lecture he is running: one card, three counters ===== */
+.screen.home .livecard {
+  list-style: none; display: flex; flex-direction: column; gap: calc(14 * var(--k));
+  background: #fff; border: 2px solid var(--teal); border-radius: calc(34 * var(--k));
+  padding: calc(24 * var(--k)) calc(26 * var(--k));
+  box-shadow: 0 calc(10 * var(--k)) calc(26 * var(--k)) rgba(29, 53, 87, .08);
+}
+.screen.home .lc-head { display: flex; align-items: flex-start; justify-content: space-between; gap: calc(14 * var(--k)); }
+.screen.home .lc-head h2 { margin: 0; font-size: calc(38 * var(--k)); line-height: 1.25; color: var(--teal); }
+.screen.home .lc-sub { margin: 0; font-size: max(12px, calc(28 * var(--k))); color: var(--muted); }
+.screen.home .lc-foot { margin: 0; }
+.screen.home .lc-counts { display: grid; grid-template-columns: repeat(3, 1fr); gap: calc(10 * var(--k)); }
+.screen.home .lcc {
+  border: 1px solid var(--track); background: #F4F6F8; border-radius: calc(20 * var(--k));
+  padding: calc(10 * var(--k)) calc(4 * var(--k)); font: inherit; cursor: pointer; text-align: center;
+}
+.screen.home .lcc b { display: block; font-size: calc(50 * var(--k)); line-height: 1.05; font-weight: 700; font-variant-numeric: tabular-nums; }
+.screen.home .lcc span { display: block; font-size: max(11px, calc(24 * var(--k))); color: var(--muted); margin-top: calc(2 * var(--k)); }
+.screen.home .lcc.ok { background: #EAF2EA; border-color: #CFE3D1; }
+.screen.home .lcc.ok b { color: #2E7D32; }
+.screen.home .lcc.no { background: #FDECEC; border-color: #F3CFCF; }
+.screen.home .lcc.no b { color: #CE0B21; }
+.screen.home .lc-open {
+  display: block; text-align: center; text-decoration: none; font-weight: 700;
+  background: var(--teal); color: #fff; border-radius: calc(22 * var(--k));
+  padding: calc(14 * var(--k)) 0; font-size: max(13px, calc(30 * var(--k)));
+}
+html[data-theme="dark"] .screen.home .livecard { background: #16202A; border-color: #1F4E5F; }
+html[data-theme="dark"] .screen.home .lc-head h2 { color: #8AD6E9; }
+html[data-theme="dark"] .screen.home .lcc { background: #0E1418; border-color: #26323C; }
+html[data-theme="dark"] .screen.home .lcc.ok { background: #17301D; border-color: #20412A; }
+html[data-theme="dark"] .screen.home .lcc.ok b { color: #7FD08A; }
+html[data-theme="dark"] .screen.home .lcc.no { background: #33171A; border-color: #4A2326; }
+html[data-theme="dark"] .screen.home .lcc.no b { color: #FF9090; }
+html[data-theme="dark"] .screen.home .lc-open { background: #1F4E5F; }
+
+/* the names behind a counter */
+.nmsheet .sheetbox { max-height: 78vh; overflow: auto; }
+.nmsheet .sheetbox h2 { margin: 0 0 calc(10 * var(--k)); font-size: max(14px, calc(32 * var(--k))); }
+.nmlist { list-style: none; margin: 0 0 calc(12 * var(--k)); padding: 0; max-height: 52vh; overflow: auto; }
+.nmrow { display: flex; align-items: center; gap: calc(14 * var(--k)); padding: calc(10 * var(--k)) 0; border-top: 1px solid var(--track); }
+.nmrow .who h2 { margin: 0; font-size: max(13px, calc(29 * var(--k))); }
+.nmrow .who p { margin: calc(2 * var(--k)) 0 0; font-size: max(11px, calc(24 * var(--k))); color: var(--muted); }
+.nmempty { list-style: none; color: var(--muted); font-size: max(13px, calc(28 * var(--k))); padding: calc(10 * var(--k)) 0; }
+html[data-theme="dark"] .nmrow { border-color: #26323C; }
+/* the status pill belongs in the card's own line, not floating over the title */
+.screen.home .livecard .pill { position: static; flex: 0 0 auto; }
+.screen.home .livecard .lc-head h2 { flex: 1 1 auto; min-width: 0; }
+/* the names sheet: one row per student, name first, id under it */
+.nmsheet .sheetwrap, .nmsheet .sheetbox { width: 100%; }
+.nmsheet .sheetbox { background: #fff; border-radius: calc(30 * var(--k)) calc(30 * var(--k)) 0 0; padding: calc(24 * var(--k)) calc(26 * var(--k)) calc(30 * var(--k)); }
+html[data-theme="dark"] .nmsheet .sheetbox { background: #16202A; }
+.nmsheet .nmrow .avatar { flex: 0 0 auto; }
+.nmsheet .nmrow .who { flex: 1 1 auto; min-width: 0; }
+.nmsheet .sheetbox .cbtn { width: 100%; }
+.nmsheet .nmlist { list-style: none; margin: 0 0 calc(18 * var(--k)); padding: 0; }
+.nmsheet .nmrow { display: flex; flex-direction: row; align-items: center; gap: calc(14 * var(--k)); padding: calc(14 * var(--k)) 0; border-bottom: 1px solid #E7ECEF; }
+html[data-theme="dark"] .nmsheet .nmrow { border-bottom-color: #263441; }
+.nmsheet .nmrow .who { display: flex; flex-direction: column; align-items: flex-start; gap: calc(2 * var(--k)); }
+.nmsheet .nmrow .who h2 { font-size: calc(15 * var(--k)); font-weight: 600; margin: 0; }
+.nmsheet .nmrow .who p { font-size: calc(12 * var(--k)); color: #7A8794; margin: 0; }
+.nmsheet .nmempty { list-style: none; padding: calc(16 * var(--k)) 0; color: #7A8794; }
+.nmsheet .nmrow .who { flex: 1 1 auto; align-items: stretch; text-align: start; }
+.nmsheet .nmrow .who h2 { font-size: 15px; line-height: 1.5; }
+.nmsheet .nmrow .who p { font-size: 12.5px; }

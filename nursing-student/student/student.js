@@ -64,6 +64,14 @@
     needId: ['اكتب رقم الطالب', 'Type your student ID'],
     needName: ['اكتب اسمك', 'Type your name'],
     here: ['أنا هنا', 'I am here'],
+    confirmTitle: ['تأكيد', 'Confirmation'],
+    confirmBtn: ['أكدت حضوري', 'I am still here'],
+    confirmHint: ['اضغط تاني عشان تتأكد إنك موجود', 'Tap again to confirm you are here'],
+    checking: ['بنتأكد من رقمك…', 'Checking your number…'],
+    whoAsk: ['انت', 'Are you'],
+    whoYes: ['أيوه، أنا', 'Yes, that is me'],
+    notOnList: ['الرقم ده مش في القايمة، راجع رقمك', 'That number is not on the list, check it'],
+    onlyId: ['اكتب رقمك، والاسم بييجي من القايمة.', 'Type your number; the name comes from the list.'],
     hereHint: ['اضغط وأنت في القاعة', 'Tap while you are in the hall'],
     noWindow: ['مفيش محاضرة مفتوحة دلوقتي.', 'No lecture is open right now.'],
     openIn: ['التسجيل يفتح بعد', 'registration opens in'],
@@ -116,6 +124,7 @@
     skew: 0,
     formId: '',
     formName: '',
+    who: { id: '', name: '', state: '', timer: null },
     formErr: ''
   };
 
@@ -167,7 +176,8 @@
             key: String(w.key), course: w.course || '', type: w.type || '',
             day: w.day || '', date: w.date || '',
             opensAt: w.opensAt || '', closesAt: w.closesAt || '',
-            hall: !!w.hall, level: w.level || '', group: w.group || ''
+            hall: !!w.hall, level: w.level || '', group: w.group || '',
+            stage: w.stage || 'register'
           };
         });
         lsSet(LS_WIN, state.windows);
@@ -306,16 +316,22 @@
         '<button type="button" id="swTheme" aria-label="Theme">' + THEME_ICON() + '</button>' +
       '</span></div>';
   }
+  /* The number is the identity; the name is never typed. The page asks the
+     server as he types, shows the name the sheet holds, and lets him say yes.
+     A number that is not on the roster never gets past this card. */
   function identity() {
+    var w = state.who;
+    var line = '';
+    if (w.state === 'busy') line = '<p class="st-note">' + esc(t('checking')) + '</p>';
+    else if (w.state === 'found') line = '<div class="st-who"><b dir="auto">' + esc(t('whoAsk') + ' ' + w.name + '؟') + '</b>' +
+      '<button class="st-choice on" type="button" id="stWhoYes">' + esc(t('whoYes')) + '</button></div>';
+    else if (w.state === 'none') line = '<p class="st-bad">' + esc(t('notOnList')) + '</p>';
     return '<div class="st-card">' +
       '<h1>' + esc(t('title')) + '</h1>' +
-      '<p>' + (lang() === 'ar' ? 'أول مرة بس: اكتب رقمك واسمك، والصفحة تفتكرهم بعد كده.' : 'First time only: type your ID and name, and the page remembers them.') + '</p>' +
+      '<p>' + esc(t('onlyId')) + '</p>' +
       '<label class="st-label" for="stId">' + esc(t('id')) + '</label>' +
       '<input id="stId" type="text" inputmode="numeric" autocomplete="off" placeholder="' + esc(t('idPh')) + '" value="' + esc(state.formId) + '">' +
-      '<label class="st-label" for="stName">' + esc(t('name')) + '</label>' +
-      '<input id="stName" type="text" autocomplete="off" placeholder="' + esc(t('namePh')) + '" value="' + esc(state.formName) + '">' +
-      (state.formErr ? '<p style="color:var(--red)">' + esc(state.formErr) + '</p>' : '') +
-      '<button class="st-btn" type="button" id="stSave">' + esc(t('save')) + '</button>' +
+      line +
       '</div>';
   }
   function resultCard() {
@@ -352,13 +368,15 @@
         return '<button type="button" class="st-choice' + (w && w.key === x.key ? ' on' : '') + '" data-win="' + esc(x.key) + '">' + esc(lab) + '</button>';
       }).join('') + '</div>';
     }
+    var confirmStage = !!(w && w.stage === 'confirm');
     var line = w
       ? '<div class="st-open stack"><b dir="auto">' + esc((w.course || '') + (w.type ? ' · ' + w.type : '')) + '</b>' +
+        (confirmStage ? '<span class="st-stage">' + esc(t('confirmTitle')) + '</span>' : '') +
         '<span id="stClock">' + esc(t('closesIn')) + ' ' + mmss(parseAt(w.closesAt) - Date.now()) + '</span></div>'
       : '<p>' + esc(t('noWindow')) + '</p><p class="st-note">' + esc(t('noWindowHint')) + '</p>';
     return '<div class="st-card">' + line + choices +
       '<button class="st-here" type="button" id="stHere"' + (w && !state.busy ? '' : ' disabled') + '>' +
-        esc(t('here')) + '<small>' + esc(t('hereHint')) + '</small></button>' +
+        esc(confirmStage ? t('confirmBtn') : t('here')) + '<small>' + esc(confirmStage ? t('confirmHint') : t('hereHint')) + '</small></button>' +
       (state.clockWarn ? '<p class="st-warn">' + esc(t('clockWarn')) + '</p>' : '') +
       '</div>';
   }
@@ -387,22 +405,43 @@
   }
 
   function bindForm() {
-    var save = el('stSave');
-    if (save) save.addEventListener('click', function () {
-      var id = String((el('stId') || {}).value || '').trim();
-      var nm = String((el('stName') || {}).value || '').trim();
-      state.formId = id; state.formName = nm;
-      if (!id) { state.formErr = t('needId'); return render(); }
-      if (!nm) { state.formErr = t('needName'); return render(); }
-      state.formErr = '';
-      state.me = { id: id, name: nm };
+    var inp = el('stId');
+    if (!inp) return;
+    var ask = function () {
+      var id = String(inp.value || '').trim();
+      state.formId = id;
+      if (state.who.timer) { clearTimeout(state.who.timer); state.who.timer = null; }
+      if (id.length < 4) { state.who = { id: id, name: '', state: '', timer: null }; return; }
+      state.who = { id: id, name: '', state: 'busy', timer: null };
+      render();
+      state.who.timer = setTimeout(function () {
+        var live = chosenWindow();
+        var body = { studentId: id };
+        if (live) body.sessionKey = live.key;
+        var u = apiUrl(), join = u.indexOf('?') < 0 ? '?' : '&';
+        fetch(u + join + 'action=student_who&data=' + encodeURIComponent(JSON.stringify(body)), { method: 'GET', cache: 'no-store' })
+          .then(function (r) { return r.json(); })
+          .then(function (j) {
+            if (j && j.ok) { state.who = { id: id, name: String(j.name || ''), state: 'found', timer: null }; }
+            else { state.who = { id: id, name: '', state: 'none', timer: null }; }
+            render();
+          }, function () {
+            state.who = { id: id, name: '', state: 'none', timer: null };
+            render();
+          });
+      }, 450);
+    };
+    inp.addEventListener('input', ask);
+    inp.addEventListener('blur', ask);
+    inp.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); ask(); } });
+    var yes = el('stWhoYes');
+    if (yes) yes.addEventListener('click', function () {
+      if (state.who.state !== 'found') return;
+      state.me = { id: state.who.id, name: state.who.name };
       lsSet(LS_ME, state.me);
+      state.formErr = '';
       render();
       refresh();
-    });
-    [el('stId'), el('stName')].forEach(function (inp) {
-      if (!inp) return;
-      inp.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); if (el('stSave')) el('stSave').click(); } });
     });
     bindSwitches();
   }

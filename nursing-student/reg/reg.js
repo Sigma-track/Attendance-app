@@ -81,6 +81,24 @@
     chipOpen: ['التسجيل مفتوح', 'Registration open'],
     chipClosed: ['التسجيل مقفول', 'Registration closed'],
     chipLeft: ['يفضل', 'left'],
+    stage1: ['التسجيل', 'Registration'],
+    stage2: ['التأكيد', 'Confirmation'],
+    stage3: ['التصحيح', 'Correction'],
+    stage2Open: ['افتح التأكيد', 'Open confirmation'],
+    stage2Close: ['اقفل التأكيد', 'Close confirmation'],
+    stage2Note: ['نافذة تانية، الطالب بيضغط فيها تاني عشان يتأكد.', 'A second window; the student taps again to confirm.'],
+    stage3Open: ['افتح التصحيح', 'Open correction'],
+    stage3Note: ['انت اللي بتحدد: كان موجود، ولا مش متأكد.', 'You decide: he was there, or you are not sure.'],
+    corrPresent: ['كان موجود', 'He was there'],
+    corrUnsure: ['غير متأكد', 'Not sure'],
+    corrDone: ['اتحدد', 'Set'],
+    corrEmpty: ['مفيش طلبة في المحاضرة دي لسه.', 'No students on this lecture yet.'],
+    corrRemain: ['لسه', 'left'],
+    stRegistered: ['سجّلوا', 'Registered'],
+    stConfirmed: ['أكدوا', 'Confirmed'],
+    stRefused: ['مرفوض', 'Refused'],
+    stNotConf: ['مش مؤكدين', 'Not confirmed'],
+    stAbsent: ['غايب', 'Absent'],
     noNetShort: ['الشيت مش بيرد', 'The sheet is not answering'],
     registered: ['سجّل', 'registered'],
     confirmed: ['مؤكد', 'confirmed'],
@@ -142,6 +160,7 @@
     hall: true,
     course: String(lsGet(LS_COURSE, '') || ''),
     names: [],
+    stage: null,
     type: String(lsGet(LS_TYPE, 'lecture') || 'lecture'),
     formKey: '',
     formDoc: '',
@@ -190,7 +209,13 @@
          state; a server that does not know them yet simply has none. */
       return call('coursenames').then(function (n) {
         st.names = ((n && n.names) || []).map(function (x) { return String((x && x.name) || x || ''); }).filter(Boolean);
-      }, function () { });
+      }, function () { }).then(function () {
+        var win = regWindow();
+        if (!win) { st.stage = null; return null; }
+        return call('lecturestate', { lecture: win.window.key }).then(function (j) {
+          st.stage = j;
+        }, function () { st.stage = null; });
+      });
     }).then(function () {
       render();
     }, function (e) {
@@ -281,6 +306,69 @@
       '</div>' +
       (admin ? '' : '<p class="rg-note">' + esc(t('adminOnly')) + '</p>') +
       '</div>';
+  }
+
+  /* The lecture the three cards belong to: the newest registration window. */
+  function regWindow() {
+    var list = ((st.data && st.data.windows) || []).filter(function (w) { return (w.window.stage || 'register') === 'register'; });
+    list.sort(function (a, b) { return (Date.parse(b.window.opensAt) || 0) - (Date.parse(a.window.opensAt) || 0); });
+    return list[0] || null;
+  }
+  function confWindow(regKey) {
+    var list = ((st.data && st.data.windows) || []).filter(function (w) {
+      return (w.window.stage || '') === 'confirm' && w.window.lecture === regKey;
+    });
+    list.sort(function (a, b) { return (Date.parse(b.window.opensAt) || 0) - (Date.parse(a.window.opensAt) || 0); });
+    return list[0] || null;
+  }
+  function stageRow(n, title, note, buttonHtml, on) {
+    return '<div class="rg-stage' + (on ? ' on' : '') + '">' +
+      '<span class="rg-num2">' + n + '</span>' +
+      '<div class="rg-stxt"><b>' + esc(title) + '</b><span>' + esc(note) + '</span></div>' +
+      buttonHtml + '</div>';
+  }
+  /* The three stages of one lecture, in the order the lecture runs: the
+     student taps in the first, taps again in the second, and the third is the
+     doctor's own decision. Stacked, because they are a sequence with two
+     different actors, not a choice between three buttons. */
+  function stageCards() {
+    var reg = regWindow();
+    if (!reg) return '';
+    var conf = confWindow(reg.window.key);
+    var stg = st.stage || { counts: {} };
+    var c = stg.counts || {};
+    var regOpen = !!reg.window.open;
+    var confOpen = !!(conf && conf.window.open);
+    var out = '<div class="rg-card">' +
+      '<p class="rg-label">' + esc(reg.window.course || '') + '</p>';
+    out += stageRow(1, t('stage1'),
+      (regOpen ? t('openState') : t('closedState')) + ' · ' + (c.registered || 0) + ' ' + t('stRegistered') + ' · ' + (c.refused || 0) + ' ' + t('stRefused'),
+      '<button class="rg-btn' + (regOpen ? ' ghost' : '') + '" type="button" data-close="' + esc(reg.window.key) + '"' + (regOpen ? '' : ' disabled') + '>' +
+      esc(regOpen ? t('closeNow') : t('closedState')) + '</button>', regOpen);
+    out += stageRow(2, t('stage2'),
+      (confOpen ? t('openState') : (conf ? t('closedState') : t('stage2Note'))),
+      confOpen
+        ? '<button class="rg-btn ghost" type="button" data-close="' + esc(conf.window.key) + '">' + esc(t('stage2Close')) + '</button>'
+        : '<button class="rg-btn" type="button" id="rgOpenConfirm">' + esc(t('stage2Open')) + '</button>', confOpen);
+    var remain = (c.notConfirmed || 0);
+    out += stageRow(3, t('stage3'),
+      t('stage3Note') + (remain ? ' · ' + remain + ' ' + t('corrRemain') : ''),
+      '<button class="rg-btn ghost" type="button" id="rgOpenCorr">' + esc(t('stage3Open')) + '</button>', false);
+    out += '</div>';
+    out += corrCard(stg);
+    return out;
+  }
+  function corrCard(stg) {
+    if (!st.corr) return '';
+    var list = (stg.students || []);
+    var rows = list.map(function (x) {
+      var mark = { corrected: t('corrPresent'), unsure: t('corrUnsure'), confirmed: t('stConfirmed'), 'not-confirmed': t('stNotConf'), registered: t('stRegistered'), absent: t('stAbsent') }[x.state] || x.state;
+      return '<li class="rg-wrow"><div class="rg-who"><b dir="auto">' + esc(x.name || x.id) + '</b><span>' + esc(x.id) + ' · ' + esc(mark) + '</span></div>' +
+        '<button class="rg-mini' + (x.state === 'corrected' ? ' on' : '') + '" type="button" data-corr="' + esc(x.id) + '" data-state="present">' + esc(t('corrPresent')) + '</button>' +
+        '<button class="rg-mini' + (x.state === 'unsure' ? ' on' : '') + '" type="button" data-corr="' + esc(x.id) + '" data-state="unsure">' + esc(t('corrUnsure')) + '</button>' +
+        '</li>';
+    }).join('') || '<li class="rg-empty">' + esc(t('corrEmpty')) + '</li>';
+    return '<div class="rg-card rg-live"><div class="rg-livehead"><b>' + esc(t('stage3')) + '</b></div><ul class="rg-rows">' + rows + '</ul></div>';
   }
 
   function openCard() {
@@ -423,7 +511,7 @@
         (st.done === 0
           ? '<p class="rg-note rg-oknote">' + esc(t('confirmNone')) + '</p>'
           : (st.msg ? '<p class="rg-note rg-oknote">' + esc(st.msg) + '</p>' : '')) +
-        (st.data ? switchCard() + (st.data.enabled ? openCard() : '') + (st.data.windows || []).map(windowCard).join('') : '') +
+        (st.data ? switchCard() + (st.data.enabled ? stageCards() + openCard() : '') + (st.data.windows || []).map(windowCard).join('') : '') +
         (st.err && !st.data ? '<div class="rg-card"><p class="rg-note">' + esc(st.err) + '</p>' +
           '<button class="rg-btn" type="button" id="rgRefresh">' + esc(t('refresh')) + '</button></div>' : '') +
         '<button class="rg-change" type="button" id="rgChange">' + esc(t('changeKey')) + '</button>';
@@ -490,6 +578,47 @@
     });
     var hall = document.getElementById('rgHall');
     if (hall) hall.addEventListener('click', function () { st.hall = !st.hall; render(); });
+    var oc = document.getElementById('rgOpenConfirm');
+    if (oc) oc.addEventListener('click', function () {
+      var reg = regWindow();
+      if (!reg) return;
+      oc.disabled = true;
+      /* The confirmation round carries the same hall as the lecture it belongs
+         to, so a tap in it is judged by the same radius. */
+      var nowMs = Date.now();
+      var payload = {
+        stage: 'confirm',
+        lecture: reg.window.key,
+        course: reg.window.course,
+        type: reg.window.type,
+        day: reg.window.day || '',
+        date: reg.window.date,
+        opensAt: new Date(nowMs).toISOString(),
+        closesAt: new Date(nowMs + st.minutes * 60000).toISOString(),
+        hall: 'yes',
+        radius: 120
+      };
+      var go = function (pos) {
+        if (pos) { payload.lat = pos.lat; payload.lng = pos.lng; }
+        call('openwindow', { data: JSON.stringify(payload) }).then(function () { pull(); },
+          function (e) { oc.disabled = false; st.err = e.code === 'NO_PLACE' ? t('noGeo') : (e.message || t('noNet')); render(); });
+      };
+      if (navigator.geolocation) {
+        navigator.geolocation.getCurrentPosition(function (pos) { go({ lat: pos.coords.latitude, lng: pos.coords.longitude }); },
+          function () { go(null); }, { enableHighAccuracy: true, timeout: 8000 });
+      } else { go(null); }
+    });
+    var cor = document.getElementById('rgOpenCorr');
+    if (cor) cor.addEventListener('click', function () { st.corr = !st.corr; render(); });
+    [].forEach.call(document.querySelectorAll('[data-corr]'), function (b) {
+      b.addEventListener('click', function () {
+        var reg = regWindow();
+        if (!reg) return;
+        b.disabled = true;
+        call('correct', { lecture: reg.window.key, student: b.getAttribute('data-corr'), state: b.getAttribute('data-state') })
+          .then(function () { pull(); }, function (e) { b.disabled = false; st.err = e.message || t('noNet'); render(); });
+      });
+    });
     var openBtn = document.getElementById('rgOpen');
     if (openBtn) openBtn.addEventListener('click', openWindow);
     var refresh = document.getElementById('rgRefresh');

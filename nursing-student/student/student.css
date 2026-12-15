@@ -128,3 +128,14 @@ html[data-theme="dark"] .st-queue { background: #2A2213; border-color: #4A3B1C; 
 html[data-theme="dark"] .st-note { color: #ABB7C0; }
 html[data-theme="dark"] .st-foot { color: #657681; }
 html[data-theme="dark"] .st-btn.ghost { color: #8AD6E9; border-color: #26323C; }
+
+/* The number is checked as it is typed: the name comes from the sheet, and the
+   student only says yes to it. */
+.st-who { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 10px; flex-wrap: wrap; }
+.st-who b { font-size: 15px; }
+.st-bad { margin: 10px 0 0; font-size: 13px; color: var(--red); }
+.st-open .st-stage {
+  align-self: flex-start; font-size: 11.5px; font-weight: 700;
+  padding: 3px 10px; border-radius: 999px; background: var(--teal-soft); color: var(--teal);
+}
+html[data-theme="dark"] .st-open .st-stage { background: #16202A; color: #8AD6E9; }

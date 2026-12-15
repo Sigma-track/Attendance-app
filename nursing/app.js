@@ -1611,6 +1611,82 @@
     setTimeout(function () { try { ta.focus(); } catch (e) { } }, 40);
   }
 
+  /* ---------------- the lecture he is running ----------------
+     The home screen carries one lecture: the one that is live now. Its three
+     counters are the self registration's own numbers for that lecture, read
+     from the institution's server, and each one opens the names inside it so he
+     can call a student out in the hall. Everything else lives in the archive. */
+  var homeStage = { lecture: '', counts: null, students: [], err: '', timer: null };
+  function liveSession() {
+    var list = todaySessions().filter(function (s) { return !isEnded(s) && !isCancelled(s); });
+    return list[0] || null;
+  }
+  function stageWindowFor(s) {
+    /* The window that belongs to this lecture: same course, and the one the
+       doctor opened for it. Names are compared without case or spaces. */
+    /* The name the doctor typed, which is what the registration screen opens
+       the window with; sessionName may be a numbered label for a faculty. */
+    var want = String(s.field_1 || sessionName(s) || '').trim().toLowerCase();
+    if (!want) return Promise.resolve(null);
+    return selfRegRequest().then(function (j) {
+      var list = (j && j.windows) || [];
+      for (var i = 0; i < list.length; i++) {
+        if (String(list[i].course || '').trim().toLowerCase() === want) return list[i];
+      }
+      return null;
+    }, function () { return null; });
+  }
+  function stageRead(s) {
+    if (!s) return Promise.resolve(null);
+    return stageWindowFor(s).then(function (w) {
+      if (!w) { homeStage.counts = null; homeStage.students = []; return null; }
+      return cloudGet('lecturestate', 'lecture=' + encodeURIComponent(w.key)).then(function (j) {
+        homeStage.lecture = w.key;
+        homeStage.counts = j.counts || null;
+        homeStage.students = j.students || [];
+        homeStage.err = '';
+        return j;
+      });
+    }).catch(function () { homeStage.err = 'neterr'; return null; });
+  }
+  function stageCountsHtml() {
+    var c = homeStage.counts;
+    var v = function (k) { return c && c[k] != null ? c[k] : '\u2014'; };
+    return '<div class="lc-counts">' +
+      '<button class="lcc" type="button" data-count="registered"><b>' + v('registered') + '</b><span>' + esc(ui('Registered', 'سجّلوا')) + '</span></button>' +
+      '<button class="lcc ok" type="button" data-count="confirmed"><b>' + v('confirmed') + '</b><span>' + esc(ui('Confirmed', 'أكدوا')) + '</span></button>' +
+      '<button class="lcc no" type="button" data-count="refused"><b>' + v('refused') + '</b><span>' + esc(ui('Refused', 'مرفوض')) + '</span></button>' +
+      '</div>';
+  }
+  var COUNT_LABEL = { registered: ['Registered', 'سجّلوا'], confirmed: ['Confirmed', 'أكدوا'], refused: ['Refused', 'مرفوض'] };
+  function namesFor(kind) {
+    var out = [];
+    (homeStage.students || []).forEach(function (x) {
+      if (kind === 'registered' && x.registered) out.push(x);
+      else if (kind === 'confirmed' && (x.confirmed || x.state === 'corrected')) out.push(x);
+      else if (kind === 'refused' && x.refused) out.push(x);
+    });
+    return out;
+  }
+  function openNames(kind) {
+    var lab = COUNT_LABEL[kind] || ['', ''];
+    var rows = namesFor(kind).map(function (x) {
+      return '<li class="nmrow"><span class="avatar">' + esc(initials(x.name || x.id)) + '</span>' +
+        '<div class="who"><h2 dir="auto">' + esc(x.name || x.id) + '</h2><p>' + esc(x.id) + '</p></div></li>';
+    }).join('') || '<li class="nmempty">' + esc(ui('Nobody here.', 'مفيش حد هنا.')) + '</li>';
+    var wrap = document.createElement('div');
+    wrap.className = 'sheetwrap nmsheet';
+    wrap.innerHTML = '<div class="sheetbg"></div><div class="sheetbox">' +
+      '<h2>' + esc(ui(lab[0], lab[1])) + ' \u00b7 ' + namesFor(kind).length + '</h2>' +
+      '<ul class="nmlist">' + rows + '</ul>' +
+      '<button class="cbtn" type="button" id="nmClose">' + esc(ui('Close', 'اقفل')) + '</button>' +
+      '</div>';
+    document.body.appendChild(wrap);
+    var close = function () { wrap.remove(); };
+    wrap.querySelector('.sheetbg').addEventListener('click', close);
+    wrap.querySelector('#nmClose').addEventListener('click', close);
+  }
+
   function renderHome() {
     var today = todaySessions();
     var dayCounts = homeDayTotals(today);
@@ -1620,7 +1696,8 @@
 
     if (cloudOn()) msgPullThrottled();
 
-    var cards = today.map(function (s) {
+    var live = liveSession();
+    var cards = (live ? [live] : []).map(function (s) {
       var expected = expectedIds(s);
       var n = presentCount(attendanceFor(s.Id), expected);
       var tot = expected.length;
@@ -1634,16 +1711,18 @@
          a second tag to this line, which ran under the status badge. */
       var legacy = '';
       var act = cancelBtnHtml(s);
-      return '<li class="lectrow"><a class="lecture" data-nav="live:' + s.Id + '" href="#">' +
-        '<span class="chip">' + ICON_DOC + '</span>' +
-        '<div class="ltext"><h2>' + codeHtml(sessionName(s)) + '</h2>' +
-        '<p><span class="lecture-when">' + esc(fmtDateShort(s.field_2)) + ' &middot; ' + clockLabel(s.field_3) + '</span><span class="lecture-count">' + n + ' of ' + tot + ' present</span>' + legacy + '</p></div>' +
-        pill + '</a>' + act + '</li>';
+      /* The one lecture he is running: prominent, its three counters in front
+         of him, and one way in. */
+      return '<li class="livecard"><div class="lc-head"><h2>' + codeHtml(sessionName(s)) + '</h2>' + pill + '</div>' +
+        '<p class="lc-sub">' + esc(fmtDateShort(s.field_2)) + ' &middot; ' + clockLabel(s.field_3) + '</p>' +
+        stageCountsHtml() +
+        '<p class="lc-foot"><span class="lecture-count">' + n + ' of ' + tot + ' present</span></p>' +
+        '<a class="lc-open" data-nav="live:' + s.Id + '" href="#">' + esc(ui('Open the lecture', 'افتح المحاضرة')) + '</a>' + act + '</li>';
     }).join('');
 
-    var empty = today.length ? '' :
+    var empty = live ? '' :
       '<li style="list-style:none;color:var(--secondary-readable);font-size:max(13px, 32 * var(--k));line-height:1.45;padding:calc(4 * var(--k)) calc(6 * var(--k))">' +
-        esc(ui('No lectures yet today.', 'مفيش محاضرات النهاردة لسه.')) + '<br>' + esc(ui('Tap Start Lecture to open one.', 'دوس «ابدأ محاضرة» عشان تفتح واحدة.')) + '</li>';
+        esc(ui('No lecture is running right now.', 'مفيش محاضرة شغالة دلوقتي.')) + '<br>' + esc(ui('Start one, or open the archive for the lectures that ended.', 'ابدأ واحدة، أو افتح الأرشيف للمحاضرات اللي خلصت.')) + '</li>';
 
     app.innerHTML =
       '<main class="screen home">' +
@@ -1671,7 +1750,7 @@
           '<svg class="chev" viewBox="0 0 38 38" aria-hidden="true"><path d="M14 7.5 26 19 14 30.5" fill="none" stroke="#fff" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg>' +
         '</a>' +
         '<div class="section-head"><span class="accent"></span><span class="label">' + esc(ui('TODAY\u2019S LECTURES', 'محاضرات النهاردة')) + '</span>' +
-          '<a class="viewall" data-nav="sheets" href="#">View all</a></div>' +
+          '<a class="viewall" data-nav="archive" href="#">' + esc(ui('See all', 'شوف الكل')) + '</a></div>' +
         '<ul class="lectures">' + cards + empty + '</ul>' +
         homeDaySummary(today, dayCounts) +
         printBar('homePrint') +
@@ -1692,6 +1771,18 @@
         homeDoc(today, dayCounts) +
       '</main>';
 
+    if (live) {
+      stageRead(live).then(function () {
+        var box = document.querySelector('.screen.home .lc-counts');
+        if (box) box.outerHTML = stageCountsHtml();
+        [].forEach.call(document.querySelectorAll('.screen.home .lcc'), function (b) {
+          b.addEventListener('click', function () { openNames(b.getAttribute('data-count')); });
+        });
+      });
+    }
+    [].forEach.call(document.querySelectorAll('.screen.home .lcc'), function (b) {
+      b.addEventListener('click', function () { openNames(b.getAttribute('data-count')); });
+    });
     var langToggle = document.getElementById('langToggle');
     langToggle.addEventListener('click', function () {
       changeLanguage(I18N.lang() === 'ar' ? 'en' : 'ar', renderHome, 'langToggle', langToggle);
@@ -1795,6 +1886,29 @@
       }
       selfRegRead().then(selfRegPaint);
     }, 30000);
+  }
+
+  /* Everything that is not the lecture he is running: the ones that ended, and
+     the ones that were called off, each with its own final counts. */
+  function renderArchive() {
+    var list = db.sessions.filter(function (s) { return isEnded(s) || isCancelled(s); });
+    list.sort(function (a, b) { return String(b.field_2 + b.field_3).localeCompare(String(a.field_2 + a.field_3)); });
+    var rows = list.map(function (s) {
+      var expected = expectedIds(s);
+      var n = presentCount(attendanceFor(s.Id), expected);
+      var tag = isCancelled(s) ? '<span class="pill upcoming">' + esc(ui('Cancelled', 'ملغاة')) + '</span>'
+        : '<span class="pill upcoming">' + esc(ui('Ended', 'خلصت')) + '</span>';
+      return '<li class="lectrow"><a class="lecture" data-nav="live:' + s.Id + '" href="#">' +
+        '<span class="chip">' + ICON_DOC + '</span>' +
+        '<div class="ltext"><h2>' + codeHtml(sessionName(s)) + '</h2>' +
+        '<p><span class="lecture-when">' + esc(fmtDateShort(s.field_2)) + ' &middot; ' + clockLabel(s.field_3) + '</span>' +
+        '<span class="lecture-count">' + n + ' / ' + expected.length + '</span></p></div>' + tag + '</a></li>';
+    }).join('');
+    app.innerHTML = '<main class="screen sheets archive">' +
+      '<div class="topbar"><a class="back" data-nav="home" href="#" aria-label="Back">' + ICON_BACK + '</a>' +
+      '<div class="head-text"><h1>' + esc(ui('Archive', 'الأرشيف')) + '</h1><p>' + esc(ui('Lectures that ended or were called off', 'المحاضرات اللي خلصت أو اتلغت')) + '</p></div></div>' +
+      '<ul class="list">' + (rows || '<li class="emptyrow">' + esc(ui('The archive is empty.', 'الأرشيف فاضي.')) + '</li>') + '</ul>' +
+      '</main>';
   }
 
   function renderLive(s) {
@@ -6303,6 +6417,7 @@
     if (r.name === 'live') { var s = sessionById(r.id); if (s) return renderLive(s); }
     if (r.name === 'sheet') { var s2 = sessionById(r.id); if (s2) return renderSheet(s2); }
     if (r.name === 'sheets') return renderSheets();
+    if (r.name === 'archive') return renderArchive();
     if (r.name === 'rosters') return renderRosters();
     if (r.name === 'roster') return renderRoster(r.id);
     if (r.name === 'report') return renderReport();
