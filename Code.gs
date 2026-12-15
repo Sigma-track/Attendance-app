@@ -1641,6 +1641,7 @@ function lectureStages_(lectureKey) {
     if (x.refused) counts.refused++;
     if (x.present) counts.present++; else counts.absent++;
   });
+  counts.total = students.length;
   return {
     ok: true, lecture: key, course: clean_(w.course), date: clean_(w.date),
     stage: clean_(w.stage) || 'register',

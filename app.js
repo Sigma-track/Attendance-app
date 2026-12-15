@@ -1642,6 +1642,7 @@
       if (!w) { homeStage.counts = null; homeStage.students = []; return null; }
       return cloudGet('lecturestate', 'lecture=' + encodeURIComponent(w.key)).then(function (j) {
         homeStage.lecture = w.key;
+        homeStage.session = s.Id;
         homeStage.counts = j.counts || null;
         homeStage.students = j.students || [];
         homeStage.err = '';
@@ -1657,6 +1658,9 @@
       '<button class="lcc ok" type="button" data-count="confirmed"><b>' + v('confirmed') + '</b><span>' + esc(ui('Confirmed', 'أكدوا')) + '</span></button>' +
       '<button class="lcc no" type="button" data-count="refused"><b>' + v('refused') + '</b><span>' + esc(ui('Refused', 'مرفوض')) + '</span></button>' +
       '</div>';
+  }
+  function presentLine(a, b) {
+    return a + ' ' + ui('of', 'من') + ' ' + b + ' ' + ui('present', 'حاضر');
   }
   var COUNT_LABEL = { registered: ['Registered', 'سجّلوا'], confirmed: ['Confirmed', 'أكدوا'], refused: ['Refused', 'مرفوض'] };
   function namesFor(kind) {
@@ -1710,12 +1714,18 @@
          denominator, and it is labelled on the sheet screen instead of adding
          a second tag to this line, which ran under the status badge. */
       var legacy = '';
+      var same = homeStage.session && homeStage.session === s.Id && homeStage.counts;
+      var presentShown = (same && homeStage.counts.present != null) ? homeStage.counts.present : n;
+      var totalShown = (same && homeStage.counts.total != null) ? homeStage.counts.total : tot;
       /* The one lecture he is running: prominent, its three counters in front
          of him, and one way in. */
       return '<li class="livecard"><div class="lc-head"><h2>' + codeHtml(sessionName(s)) + '</h2>' + pill + '</div>' +
         '<p class="lc-sub">' + esc(fmtDateShort(s.field_2)) + ' &middot; ' + clockLabel(s.field_3) + '</p>' +
         stageCountsHtml() +
-        '<p class="lc-foot"><span class="lecture-count">' + n + ' of ' + tot + ' present</span></p>' +
+        /* One source for both: when the lecture's own state has answered, the
+           present line and the counters above it are the same numbers, so the
+           two can never disagree in front of him in the hall. */
+        '<p class="lc-foot"><span class="lecture-count" id="lcPresent">' + esc(presentLine(presentShown, totalShown)) + '</span></p>' +
         '<a class="lc-open" data-nav="live:' + s.Id + '" href="#">' + esc(ui('Open the lecture', 'افتح المحاضرة')) + '</a></li>';
     }).join('');
 
@@ -1774,6 +1784,10 @@
       stageRead(live).then(function () {
         var box = document.querySelector('.screen.home .lc-counts');
         if (box) box.outerHTML = stageCountsHtml();
+        var foot = document.getElementById('lcPresent');
+        if (foot && homeStage.counts && homeStage.counts.present != null) {
+          foot.textContent = presentLine(homeStage.counts.present, homeStage.counts.total != null ? homeStage.counts.total : homeStage.students.length);
+        }
         [].forEach.call(document.querySelectorAll('.screen.home .lcc'), function (b) {
           b.addEventListener('click', function () { openNames(b.getAttribute('data-count')); });
         });
