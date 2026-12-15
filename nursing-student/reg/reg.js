@@ -115,7 +115,7 @@
     noDraw: ['مفيش حد تسحب منه لسه.', 'Nobody to draw yet.'],
     hallLabel: ['قاعة', 'hall'],
     noHall: ['من غير قاعة', 'no hall check'],
-    m: ['م', 'm'],
+    m: ['متر', 'm'],
     reading: ['بيقرا الحالة…', 'Reading the state\u2026'],
     noNet: ['الشيت مش بيرد. جرّب تاني.', 'The sheet is not answering. Try again.'],
     changeKey: ['تغيير المفتاح', 'Change the key'],

@@ -2866,3 +2866,13 @@ html[data-theme="dark"] .nmsheet .nmrow { border-bottom-color: #263441; }
 .nmsheet .nmrow .who { flex: 1 1 auto; align-items: stretch; text-align: start; }
 .nmsheet .nmrow .who h2 { font-size: 15px; line-height: 1.5; }
 .nmsheet .nmrow .who p { font-size: 12.5px; }
+/* the archive row is the same card as the home row; its children are absolutely
+   positioned, so the card needs an explicit full width or it collapses to the tag */
+.screen.archive .list { display: block; margin: 0; padding: 0; list-style: none; }
+.screen.archive .lectrow { width: 100%; margin-bottom: calc(14 * var(--k)); }
+.screen.archive .lecture { width: 100%; display: block; }
+/* the archive rows take the app's own side margin and the same inline row the
+   home card uses, so the time and the count never sit on top of each other */
+.screen.archive .list { padding: 0 calc(26 * var(--k)); box-sizing: border-box; }
+.screen.archive .lecture .ltext p { display: flex; flex-wrap: wrap; column-gap: calc(14 * var(--k)); row-gap: 2px; }
+.screen.archive .lecture-when, .screen.archive .lecture-count { white-space: nowrap; }

@@ -192,3 +192,7 @@ html[data-theme="dark"] .rg-mark { background: #1D2833; }
 .rg-mini.on { background: var(--teal); color: #fff; border-color: var(--teal); }
 html[data-theme="dark"] .rg-mini { background: #16202A; border-color: #26323C; color: #E7EDF0; }
 html[data-theme="dark"] .rg-mini.on { background: #1F4E5F; border-color: #1F4E5F; }
+/* the status pill is taller than a 12.5px line box; give the line it sits on
+   room so the day and the times never run under it */
+.rg-livehead + .rg-note { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; line-height: 1.75; margin-top: 8px; }
+.rg-livehead + .rg-note .srstat { flex: 0 0 auto; }
