@@ -309,6 +309,19 @@
   }
 
   /* The lecture the three cards belong to: the newest registration window. */
+  /* True while any window of this lecture is open, which is when the screen
+     earns a faster beat. */
+  function windowOpenNow() {
+    var list = ((st.data && st.data.windows) || []);
+    var now = Date.now();
+    for (var i = 0; i < list.length; i++) {
+      var w = list[i].window || {};
+      var a = Date.parse(w.opensAt), b = Date.parse(w.closesAt);
+      if (w.open && !(b && b < now)) return true;
+      if (a && b && a <= now && now <= b) return true;
+    }
+    return false;
+  }
   function regWindow() {
     var list = ((st.data && st.data.windows) || []).filter(function (w) { return (w.window.stage || 'register') === 'register'; });
     list.sort(function (a, b) { return (Date.parse(b.window.opensAt) || 0) - (Date.parse(a.window.opensAt) || 0); });
@@ -675,7 +688,24 @@
       }, 1000);
     }
     if (st.timer) { clearInterval(st.timer); st.timer = null; }
-    if (st.key && st.doc) st.timer = setInterval(function () { pull(true); }, 12000);
+    /* How often the screen asks for the names. While a window is open the
+       doctor is watching students tap, so it asks every 3 seconds and a name
+       lands in front of him in about a second and a half instead of up to
+       twelve; when nothing is open there is nothing to watch, so it falls back
+       to the slow beat and leaves the network alone. */
+    if (st.key && st.doc) {
+      var beat = windowOpenNow() ? 3000 : 12000;
+      st.timer = setInterval(function () {
+        if (document.hidden) return;
+        pull(true);
+      }, beat);
+      /* Coming back to the tab is the moment he looks at it: ask at once
+         rather than wait for the next beat. */
+      if (!st.onShow) {
+        st.onShow = function () { if (!document.hidden && st.key && st.doc) pull(true); };
+        document.addEventListener('visibilitychange', st.onShow);
+      }
+    }
   }
 
   function openWindow() {
