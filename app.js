@@ -1517,7 +1517,7 @@
     return '<dl class="day-strip' + (compact ? ' day-strip-compact' : '') + '" data-noi18n aria-label="' + ui('Today on this device', 'النهاردة على الجهاز') + '">' +
       '<div><dt>' + ui('Lectures', 'المحاضرات') + '</dt><dd><bdi>' + today.length + '</bdi></dd></div>' +
       '<div><dt title="' + ui('Unique people checked in today', 'عدد الأشخاص اللي سجّلوا النهاردة بدون تكرار') + '">' + ui(compact ? 'People' : 'Checked in', 'سجّلوا') + '</dt><dd><bdi>' + counts.people + '</bdi></dd></div>' +
-      '<div><dt title="' + ratioDetail + '">' + ui(compact ? 'Rate' : 'Present', 'الحضور') + '</dt><dd><bdi dir="' + (expected ? 'ltr' : 'auto') + '">' + ratio + '</bdi></dd></div>' +
+      '<div><dt title="' + ratioDetail + '">' + ui(compact ? 'Rate' : 'Present', 'الحضور') + '</dt><dd><bdi id="dayRatio" dir="' + (expected ? 'ltr' : 'auto') + '">' + ratio + '</bdi></dd></div>' +
       '</dl>';
   }
 
@@ -1784,6 +1784,15 @@
       stageRead(live).then(function () {
         var box = document.querySelector('.screen.home .lc-counts');
         if (box) box.outerHTML = stageCountsHtml();
+        /* The strip's present number comes from the same fold the card uses,
+           so the card and the strip under it can never print two answers. The
+           sheet keeps the record it writes on confirmation. */
+        var ratioEl = document.getElementById('dayRatio');
+        if (ratioEl && homeStage.counts && homeStage.counts.present != null && dayCounts.expected) {
+          var sheetHere = presentCount(attendanceFor(live.Id), expectedIds(live));
+          var shownP = Math.max(0, dayCounts.present - sheetHere + homeStage.counts.present);
+          ratioEl.textContent = shownP + '/' + dayCounts.expected + ' (' + Math.round(shownP * 100 / dayCounts.expected) + '%)';
+        }
         var foot = document.getElementById('lcPresent');
         if (foot && homeStage.counts && homeStage.counts.present != null) {
           foot.textContent = presentLine(homeStage.counts.present, homeStage.counts.total != null ? homeStage.counts.total : homeStage.students.length);
