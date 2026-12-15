@@ -390,3 +390,157 @@
     });
   }
 })();
+
+/* ==========================================================================
+   Products: SigmaTrack / SigmaCard / SigmaSpot
+   Hero copy, feature blocks and app screens switch together, in both
+   languages, and the choice is remembered.
+   ========================================================================== */
+(function () {
+  var P = window.ST_PRODUCTS;
+  if (!P) return;
+
+  var NAMES = {
+    track: { ar: 'سيجما تراك', en: 'SigmaTrack' },
+    card:  { ar: 'سيجما كارد', en: 'SigmaCard' },
+    spot:  { ar: 'سيجما سبوت', en: 'SigmaSpot' }
+  };
+
+  var html = document.documentElement;
+  var $ = function (id) { return document.getElementById(id); };
+  var btns = Array.prototype.slice.call(document.querySelectorAll('.prod-btn'));
+  var heroCopy = document.querySelector('.hero-copy');
+  var featList = $('featList');
+  var current = 'track';
+  var timer = null;
+
+  try {
+    var saved = localStorage.getItem('st-product');
+    if (saved && P[saved]) current = saved;
+  } catch (e) {}
+
+  function lang() { return html.getAttribute('lang') === 'en' ? 'en' : 'ar'; }
+
+  function setText(id, value) {
+    var el = $(id);
+    if (el && value != null) el.textContent = value;
+  }
+
+  function featureBlock(item, i, langCode) {
+    var flip = item.img && i % 2 === 1 ? ' feature--flip' : '';
+    var media = item.img
+      ? '<div class="feature-media"><div class="phone phone--sm"><div class="phone-screen">' +
+        '<img class="shot" src="' + item.img + '" alt="' + (item.alt || '') +
+        '" width="720" height="1538" loading="lazy" decoding="async"></div></div></div>'
+      : '';
+    var ticks = (item.bullets || []).map(function (b) {
+      return '<li>' + b + '</li>';
+    }).join('');
+    return '<div class="feature' + (item.img ? '' : ' feature--note') + flip + ' reveal">' +
+      media +
+      '<div class="feature-copy">' +
+        '<span class="feature-kicker">' + item.tag + '</span>' +
+        '<h3>' + item.title + '</h3>' +
+        '<p>' + item.body + '</p>' +
+        (ticks ? '<ul class="ticks">' + ticks + '</ul>' : '') +
+        (item.cap ? '<p class="caption">' + item.cap + '</p>' : '') +
+      '</div></div>';
+  }
+
+  function paint() {
+    var L = lang();
+    var d = P[current][L];
+    var name = NAMES[current][L];
+
+    setText('pEyebrow', d.eyebrow);
+    setText('pH1a', d.h1[0]);
+    setText('pH1b', d.h1[1]);
+    setText('pH1c', d.h1[2]);
+    setText('pLead', d.lead);
+
+    var chips = document.querySelectorAll('.hero-chips .pchip');
+    for (var i = 0; i < chips.length; i++) {
+      if (d.chips[i] != null) chips[i].textContent = d.chips[i];
+    }
+
+    var wrap = document.querySelector('.phone-wrap');
+    if (wrap) wrap.classList.toggle('no-fc', current !== 'track');
+
+    var shot = $('pShot');
+    if (shot) { shot.setAttribute('src', d.shot); shot.setAttribute('alt', d.shotAlt); }
+
+    setText('fcLabel', d.fc1.label);
+    setText('fcNote', d.fc1.note);
+    setText('fc2t', d.fc2.title);
+    setText('fc2s', d.fc2.sub);
+    setText('fc3x', d.fc3);
+
+    setText('fEyebrow', d.feat.eyebrow);
+    setText('fH2', d.feat.h2);
+    setText('fLead', d.feat.lead);
+
+    if (featList) {
+      featList.innerHTML = d.feat.items.map(function (it, idx) {
+        return featureBlock(it, idx, L);
+      }).join('');
+      requestAnimationFrame(function () {
+        Array.prototype.forEach.call(featList.querySelectorAll('.reveal'), function (el) {
+          el.classList.add('in');
+        });
+      });
+    }
+
+    btns.forEach(function (b) {
+      var on = b.getAttribute('data-product') === current;
+      b.classList.toggle('is-on', on);
+      b.setAttribute('aria-selected', on ? 'true' : 'false');
+      var nm = b.querySelector('.prod-name');
+      var key = b.getAttribute('data-product');
+      if (nm) nm.textContent = NAMES[key][L];
+    });
+    var sw = document.querySelector('.prod-switch');
+    if (sw) sw.setAttribute('aria-label', L === 'en' ? 'Products' : 'المنتجات');
+
+    if (html.getAttribute('lang') === 'en') {
+      document.title = 'SigmaTrack \u2014 ' + name;
+    } else {
+      document.title = name + ' \u2014 SigmaTrack';
+    }
+  }
+
+  function setProduct(id, animate) {
+    if (!P[id]) return;
+    current = id;
+    try { localStorage.setItem('st-product', id); } catch (e) {}
+
+    if (!animate) { paint(); return; }
+    [heroCopy, featList].forEach(function (el) {
+      if (el) el.classList.add('is-swapping');
+    });
+    clearTimeout(timer);
+    timer = setTimeout(function () {
+      paint();
+      requestAnimationFrame(function () {
+        [heroCopy, featList].forEach(function (el) {
+          if (el) el.classList.remove('is-swapping');
+        });
+      });
+    }, 170);
+  }
+
+  btns.forEach(function (b) {
+    b.addEventListener('click', function () {
+      var id = b.getAttribute('data-product');
+      if (id !== current) setProduct(id, true);
+    });
+  });
+
+  var langBtn = document.getElementById('langBtn');
+  if (langBtn) {
+    langBtn.addEventListener('click', function () {
+      setTimeout(paint, 0);
+    });
+  }
+
+  paint();
+})();

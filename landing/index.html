@@ -60,18 +60,33 @@
 
     <div class="container hero-grid">
       <div class="hero-copy">
+        <div class="prod-switch reveal" role="tablist" aria-label="المنتجات" style="--d:0ms">
+          <button class="prod-btn is-on" type="button" role="tab" aria-selected="true" data-product="track">
+            <span class="prod-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><path d="M14 17.5h7M17.5 14v7"/></svg></span>
+            <span class="prod-name">سيجما تراك</span>
+          </button>
+          <button class="prod-btn" type="button" role="tab" aria-selected="false" data-product="card">
+            <span class="prod-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="5.5" width="19" height="13" rx="3"/><path d="M2.5 10h19"/><path d="M6.5 14.5h4"/></svg></span>
+            <span class="prod-name">سيجما كارد</span>
+          </button>
+          <button class="prod-btn" type="button" role="tab" aria-selected="false" data-product="spot">
+            <span class="prod-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="2.6"/><path d="M7.8 16.2a6 6 0 0 1 0-8.4M16.2 7.8a6 6 0 0 1 0 8.4"/><path d="M4.9 19.1a10 10 0 0 1 0-14.2M19.1 4.9a10 10 0 0 1 0 14.2"/></svg></span>
+            <span class="prod-name">سيجما سبوت</span>
+          </button>
+        </div>
+
         <p class="hero-eyebrow reveal" style="--d:0ms">
           <span class="pulse" aria-hidden="true"></span>
-          <span data-t="hero.eyebrow">نظام حضور المحاضرات — سيجما تراك</span>
+          <span id="pEyebrow">نظام حضور المحاضرات — سيجما تراك</span>
         </p>
 
         <h1 class="reveal" style="--d:80ms">
-          <span data-t="hero.h1a">الحضور بيتسجل</span>
-          <span class="hl" data-t="hero.h1b">بمسحة كارت</span>
-          <span data-t="hero.h1c">في ثانية.</span>
+          <span id="pH1a">الحضور بيتسجل</span>
+          <span class="hl" id="pH1b">من تليفون الدكتور</span>
+          <span id="pH1c">في ثانية.</span>
         </h1>
 
-        <p class="hero-lead reveal" style="--d:160ms" data-t="hero.lead">
+        <p class="hero-lead reveal" style="--d:160ms" id="pLead">
           تطبيق واحد على تليفون الدكتور، وكارت لكل طالب. الطالب بيمرّر كارته قدام الكاميرا، والحضور بيتسجل بالاسم والرقم والوقت، والسجل بينزل في شيت جوجل بتاع المؤسسة، والتقرير جاهز للطباعة.
         </p>
 
@@ -84,9 +99,9 @@
         </div>
 
         <ul class="hero-chips reveal" style="--d:320ms">
-          <li><span class="tick" aria-hidden="true">✓</span><span data-t="hero.chip1">بيشتغل بدون إنترنت في القاعة</span></li>
-          <li><span class="tick" aria-hidden="true">✓</span><span data-t="hero.chip2">مفيش موبايلات ولا حسابات للطلبة</span></li>
-          <li><span class="tick" aria-hidden="true">✓</span><span data-t="hero.chip3">البيانات في شيت المؤسسة، مش عندنا</span></li>
+          <li><span class="tick" aria-hidden="true">✓</span><span class="pchip">بيشتغل بدون إنترنت في القاعة</span></li>
+          <li><span class="tick" aria-hidden="true">✓</span><span class="pchip">مفيش موبايلات ولا حسابات للطلبة</span></li>
+          <li><span class="tick" aria-hidden="true">✓</span><span class="pchip">البيانات في شيت المؤسسة، مش عندنا</span></li>
         </ul>
       </div>
 
@@ -95,31 +110,28 @@
           <span class="halo" aria-hidden="true"></span>
           <div class="phone phone--hero">
             <div class="phone-screen">
-              <img class="shot" src="assets/screens/ar-home.webp"
-                   data-ar-src="assets/screens/ar-home.webp" data-en-src="assets/screens/en-home.webp"
-                   alt="شاشة الرئيسية في تطبيق سيجما تراك: محاضرات اليوم والحضور مقابل الكشف"
-                   data-t-alt="hero.alt" width="720" height="1538" fetchpriority="high" decoding="async">
+              <img class="shot" id="pShot" src="assets/screens/ar-home.webp" alt="شاشة الرئيسية في تطبيق سيجما تراك: محاضرات اليوم والحضور مقابل الكشف" width="720" height="1538" fetchpriority="high" decoding="async">
               <span class="scanline" aria-hidden="true"></span>
             </div>
           </div>
 
           <div class="float-card fc-1" aria-hidden="true">
-            <div class="fc-count"><b>22</b><span>/ 24</span><em data-t="fc1.label">حاضر</em></div>
+            <div class="fc-count"><b>22</b><span>/ 24</span><em id="fcLabel">حاضر</em></div>
             <div class="fc-bar"><i></i></div>
-            <div class="fc-note" data-t="fc1.note">92% من الكشف</div>
+            <div class="fc-note" id="fcNote">92% من الكشف</div>
           </div>
 
           <div class="float-card fc-2" aria-hidden="true">
             <span class="fc-check">✓</span>
             <div>
-              <strong data-t="fc2.title">تم التسجيل</strong>
-              <span data-t="fc2.sub">نورا شريف · 10:23 ص</span>
+              <strong id="fc2t">تم التسجيل</strong>
+              <span id="fc2s">نورا شريف · 10:23 ص</span>
             </div>
           </div>
 
           <div class="float-card fc-3" aria-hidden="true">
             <span class="off-dot"></span>
-            <span data-t="fc3.text">بدون إنترنت</span>
+            <span id="fc3x">بدون إنترنت</span>
           </div>
         </div>
       </div>
@@ -251,11 +263,12 @@
   <section class="section" id="features">
     <div class="container">
       <header class="sec-head reveal">
-        <p class="eyebrow"><span class="eyebrow-dot" aria-hidden="true"></span><span data-t="feat.eyebrow">المميزات</span></p>
-        <h2 data-t="feat.h2">شوف التطبيق نفسه، مش وصف ليه.</h2>
-        <p class="lead" data-t="feat.lead">اللقطات دي من التطبيق الحالي: محاضرة شغالة، رئيسية اليوم، وتقرير الاعتماد.</p>
+        <p class="eyebrow"><span class="eyebrow-dot" aria-hidden="true"></span><span id="fEyebrow">المميزات</span></p>
+        <h2 id="fH2">شوف التطبيق نفسه، مش وصف ليه.</h2>
+        <p class="lead" id="fLead">اللقطات دي من التطبيق الحالي: محاضرة شغالة، رئيسية اليوم، وتقرير الاعتماد.</p>
       </header>
 
+      <div id="featList">
       <div class="feature reveal">
         <div class="feature-media">
           <div class="phone phone--sm">
@@ -335,6 +348,7 @@
         </div>
       </div>
 
+      </div>
       <ul class="chips reveal">
         <li data-t="c1">بدون إنترنت</li>
         <li data-t="c2">بدون تطبيق للطالب</li>
@@ -577,6 +591,7 @@
   </div>
 </footer>
 
+<script src="products.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

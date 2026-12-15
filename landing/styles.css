@@ -206,6 +206,7 @@ html[dir="ltr"] .btn .arrow{transform:none}
   margin-bottom:22px;
 }
 .hero h1 > span{white-space:nowrap}
+html[lang="en"] .hero h1 > span{white-space:normal;overflow-wrap:break-word}
 html[lang="en"] .hero h1{font-size:clamp(2.05rem,4.8vw,3.35rem);line-height:1.12;letter-spacing:-.025em}
 .hero h1 .hl{
   color:#9BE9FA;
@@ -614,3 +615,54 @@ html[lang="en"] .hero-chips{max-width:470px}
   .phone--hero{animation:none}
   .scanline{display:none}
 }
+
+/* ==========================================================================
+   Product switcher (SigmaTrack / SigmaCard / SigmaSpot)
+   ========================================================================== */
+.prod-switch{
+  display:inline-flex;gap:6px;padding:6px;margin-bottom:22px;border-radius:999px;
+  background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.14);
+}
+.prod-btn{
+  display:inline-flex;align-items:center;gap:8px;padding:9px 15px;border:0;border-radius:999px;
+  background:none;color:rgba(255,255,255,.74);font:inherit;font-size:.88rem;font-weight:600;
+  white-space:nowrap;cursor:pointer;transition:background .25s ease,color .25s ease;
+}
+.prod-btn:hover{color:#fff;background:rgba(255,255,255,.09)}
+.prod-btn.is-on{background:#fff;color:var(--teal);box-shadow:0 6px 18px rgba(3,20,26,.28)}
+.prod-ico{display:inline-flex;flex:0 0 auto}
+.prod-ico svg{width:18px;height:18px;display:block}
+html[lang="en"] .prod-btn{font-size:.84rem}
+
+.hero-copy,.feature{transition:opacity .18s ease,transform .18s ease}
+.hero-copy.is-swapping, #featList.is-swapping{opacity:0;transform:translateY(7px)}
+
+.feature--note{grid-template-columns:1fr}
+.feature--note .feature-copy{
+  max-width:76ch;border-inline-start:3px solid var(--sky-soft);
+  padding-inline-start:clamp(16px,3vw,28px);
+}
+.feature--note h3{font-size:clamp(1.18rem,2.2vw,1.5rem)}
+
+@media (max-width:600px){
+  .hero-copy{min-width:0}
+  .prod-switch{
+    display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;width:100%;max-width:100%;
+    padding:5px;margin-bottom:18px;border-radius:16px;
+  }
+  .prod-btn{
+    flex-direction:column;gap:5px;padding:9px 3px;font-size:.74rem;border-radius:12px;
+    min-width:0;max-width:100%;white-space:normal;text-align:center;
+  }
+  .prod-btn .prod-name{
+    font-size:.74rem;line-height:1.2;white-space:normal;min-width:0;max-width:100%;
+    overflow-wrap:anywhere;word-break:break-word;
+  }
+  .prod-ico svg{width:17px;height:17px}
+  html[lang="en"] .prod-btn{font-size:.72rem}
+  html[lang="en"] .prod-btn .prod-name{font-size:.72rem}
+  .hero h1{max-width:none}
+  .hero h1 > span{white-space:normal;overflow-wrap:break-word}
+}
+
+.phone-wrap.no-fc .float-card{display:none}
