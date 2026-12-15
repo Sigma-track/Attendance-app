@@ -2876,3 +2876,11 @@ html[data-theme="dark"] .nmsheet .nmrow { border-bottom-color: #263441; }
 .screen.archive .list { padding: 0 calc(26 * var(--k)); box-sizing: border-box; }
 .screen.archive .lecture .ltext p { display: flex; flex-wrap: wrap; column-gap: calc(14 * var(--k)); row-gap: 2px; }
 .screen.archive .lecture-when, .screen.archive .lecture-count { white-space: nowrap; }
+/* The names sheet: the name and the id share one edge, the one the page reads
+   from, so a Latin name and an Arabic one both sit under the sheet's title
+   instead of the id drifting under the avatar. */
+.nmsheet .nmrow .who { align-items: stretch; }
+html[dir="rtl"] .nmsheet .nmrow .who h2,
+html[dir="rtl"] .nmsheet .nmrow .who p { text-align: right; }
+html[dir="ltr"] .nmsheet .nmrow .who h2,
+html[dir="ltr"] .nmsheet .nmrow .who p { text-align: left; }
