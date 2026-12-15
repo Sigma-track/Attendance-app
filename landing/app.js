@@ -400,6 +400,12 @@
   var P = window.ST_PRODUCTS;
   if (!P) return;
 
+  /* The contact form posts here when it is set. Empty = the page hands the
+     message to the visitor's own mail app (mailto), which works with no server.
+     Put the form endpoint (a Google Apps Script web app /exec URL) in this one
+     variable and the form switches to a JSON POST. Nothing else changes. */
+  var FORM_ENDPOINT = '';
+
   var NAMES = {
     track: { ar: 'سيجما تراك', en: 'SigmaTrack' },
     card:  { ar: 'سيجما كارد', en: 'SigmaCard' },
@@ -548,6 +554,11 @@
       var v = U[el.getAttribute('data-st-ph')];
       if (v != null) el.setAttribute('placeholder', v);
     });
+    var note = document.querySelector('.form-note');
+    if (note) {
+      var nk = FORM_ENDPOINT ? 'form.noteApi' : 'form.note';
+      if (U[nk]) note.textContent = U[nk];
+    }
     var cta2 = document.querySelector('.hero-cta .btn-outline');
     if (cta2) {
       var co = current === 'track';
@@ -656,39 +667,79 @@
     });
   }
 
-  /* ---- contact form: validated, then handed to the visitor's mail app ---- */
+  /* ---- contact form: validated, then POSTed to FORM_ENDPOINT or mailed ---- */
   var msgForm = $('msgForm');
   if (msgForm) {
     var fName = $('fName'), fContact = $('fContact'), fMsg = $('fMsg');
     var eName = $('errName'), eContact = $('errContact'), eMsg = $('errMsg');
     var fStatus = $('formStatus');
+    var sendBtn = msgForm.querySelector('button[type="submit"]');
     function fieldErr(el, msg) { if (el) el.textContent = msg || ''; }
     function fieldBad(el, bad) { if (el) el.classList.toggle('is-bad', !!bad); }
+    function uiText(k) { var U = P.ui[lang()] || P.ui.ar; return U[k] || ''; }
+    function say(text, kind) {
+      if (!fStatus) return;
+      fStatus.className = 'form-status' + (kind ? ' is-' + kind : '');
+      fStatus.textContent = text || '';
+    }
+    function busy(on) {
+      if (!sendBtn) return;
+      sendBtn.disabled = !!on;
+      sendBtn.textContent = on ? uiText('form.sending') : uiText('form.send');
+    }
     msgForm.addEventListener('submit', function (ev) {
       ev.preventDefault();
-      var U = P.ui[lang()] || P.ui.ar;
       var name = (fName && fName.value || '').trim();
       var contact = (fContact && fContact.value || '').trim();
       var message = (fMsg && fMsg.value || '').trim();
       var nameBad = name.length < 2;
       var contactBad = !(/^[^@\s]+@[^@\s]+\.[^@\s]{2,}$/.test(contact) || contact.replace(/[^0-9]/g, '').length >= 8);
       var msgBad = message.length < 10;
-      fieldErr(eName, nameBad ? U['err.name'] : ''); fieldBad(fName, nameBad);
-      fieldErr(eContact, contactBad ? U['err.contact'] : ''); fieldBad(fContact, contactBad);
-      fieldErr(eMsg, msgBad ? U['err.message'] : ''); fieldBad(fMsg, msgBad);
-      if (fStatus) { fStatus.textContent = ''; fStatus.className = 'form-status'; }
+      fieldErr(eName, nameBad ? uiText('err.name') : ''); fieldBad(fName, nameBad);
+      fieldErr(eContact, contactBad ? uiText('err.contact') : ''); fieldBad(fContact, contactBad);
+      fieldErr(eMsg, msgBad ? uiText('err.message') : ''); fieldBad(fMsg, msgBad);
+      say('', '');
       if (nameBad || contactBad || msgBad) {
         var first = nameBad ? fName : (contactBad ? fContact : fMsg);
         if (first && first.focus) first.focus();
         return;
       }
-      var subject = U['mail.subject'].replace('{name}', name);
-      var body = U['mail.body'].replace('{name}', name).replace('{contact}', contact).replace('{message}', message);
-      window.location.href = 'mailto:sigmatrack.app@gmail.com?subject=' + encodeURIComponent(subject) + '&body=' + encodeURIComponent(body);
-      if (fStatus) {
-        fStatus.className = 'form-status is-ok';
-        fStatus.textContent = U['form.sent'] + ' ' + U['form.sentFallback'];
+      if (!FORM_ENDPOINT) {
+        var subject = uiText('mail.subject').replace('{name}', name);
+        var body = uiText('mail.body').replace('{name}', name).replace('{contact}', contact).replace('{message}', message);
+        window.location.href = 'mailto:sigmatrack.app@gmail.com?subject=' + encodeURIComponent(subject) + '&body=' + encodeURIComponent(body);
+        say(uiText('form.sent') + ' ' + uiText('form.sentFallback'), 'ok');
+        return;
       }
+      var payload = {
+        name: name, contact: contact, message: message,
+        lang: lang(), product: current, page: 'sigmatrack-landing',
+        sentAt: new Date().toISOString()
+      };
+      var done = false;
+      busy(true);
+      var timer = setTimeout(function () {
+        if (done) return;
+        done = true; busy(false); say(uiText('form.fail'), 'err');
+      }, 15000);
+      fetch(FORM_ENDPOINT, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify(payload)
+      }).then(function (r) {
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        return r.text().then(function (t) { return t; }, function () { return ''; });
+      }).then(function (txt) {
+        if (done) return;
+        done = true; clearTimeout(timer); busy(false);
+        var ok = true;
+        if (txt) { try { var j = JSON.parse(txt); if (j && j.ok === false) ok = false; } catch (e) { } }
+        if (ok) { say(uiText('form.ok'), 'ok'); if (msgForm.reset) msgForm.reset(); }
+        else { say(uiText('form.fail'), 'err'); }
+      }).catch(function () {
+        if (done) return;
+        done = true; clearTimeout(timer); busy(false); say(uiText('form.fail'), 'err');
+      });
     });
   }
 

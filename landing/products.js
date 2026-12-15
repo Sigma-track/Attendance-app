@@ -484,72 +484,80 @@ window.ST_PRODUCTS = {
 
   /* SigmaTrack is the company tab: the copy is about the company, not the app. */
   var T = P.track;
-  T.ar.eyebrow = 'سيجما تراك — شركة برمجيات تعليمية مصرية';
-  T.ar.h1 = ['بنبني أنظمة حضور', 'للمؤسسات التعليمية', 'في مصر.'];
-  T.ar.lead = 'سيجما تراك شركة برمجيات تعليمية مصرية بتبني أنظمة حضور وإدارة محاضرات للمؤسسات التعليمية. الفكرة إن الحضور يتسجل في ثانية ومن غير ورق، والبيانات تفضل ملك المؤسسة في شيتها هي.';
-  T.ar.chips = ['تلات منتجات لكل طريقة حضور', 'البيانات في شيت المؤسسة', 'دعم عربي كامل'];
+  T.ar.eyebrow = 'سيجما تراك — برمجيات تعليمية مصرية';
+  T.ar.h1 = ['أنظمة حضور وإدارة محاضرات', 'للمؤسسات التعليمية', 'في مصر والمنطقة.'];
+  T.ar.lead = 'سيجما تراك برمجيات تعليمية مصرية. ننتج أنظمة لتسجيل حضور المحاضرات وإدارتها: يُسجَّل الحضور إلكترونيًا، ويُحفظ السجل في حساب المؤسسة نفسها، دون ورق ودون حاجة إلى حسابات للطلاب.';
+  T.ar.chips = ['ثلاثة منتجات تغطي طرق تسجيل الحضور', 'البيانات في حساب المؤسسة', 'الواجهة والتقارير بالعربية والإنجليزية'];
   T.ar.nav = [
-    { href: '#company', label: 'من نحن' },
+    { href: '#company', label: 'نبذة' },
     { href: '#vision', label: 'الرؤية' },
-    { href: '#goals', label: 'الأهداف' },
+    { href: '#goals', label: 'الاستراتيجية' },
     { href: '#audience', label: 'المؤسسات' },
     { href: '#values', label: 'القيم' }
   ];
   T.ar.company = {
-    eyebrow: 'الشركة',
-    h2: 'سيجما تراك شركة برمجيات تعليمية، ودي فكرتها وهدفها واستراتيجيتها.',
-    lead: 'بنشتغل على حاجة واحدة: إن المؤسسة تعرف مين حضر المحاضرة، بسرعة ومن غير ورق.',
+    eyebrow: 'نبذة',
+    h2: 'تعريف بالمؤسسة: الفكرة، والهدف، والرؤية، والرسالة، والاستراتيجية.',
+    lead: 'نعمل على مسألة واحدة: أن تعرف المؤسسة التعليمية من حضر المحاضرة، بسرعة ودون ورق.',
     blocks: [
       { type: 'duo', items: [
-        { id: 'vision', kicker: 'الرؤية', body: 'إن أي مؤسسة تعليمية في مصر والمنطقة تسجّل حضور محاضراتها في ثانية، من غير ورق ومن غير تعقيد.' },
-        { id: 'mission', kicker: 'الرسالة', body: 'بنبني منتجات حضور بسيطة تغطي كل طريقة تسجيل، وبتخلي بيانات المؤسسة في شيتها هي، وبالعربي من الأول. وبنشتغل مع كل مؤسسة على قد حجمها، من كلية بآلاف الطلبة لمركز تدريب صغير.' }
+        { id: 'idea', kicker: 'الفكرة', body: 'تسجيل حضور المحاضرات في المؤسسات التعليمية لا يزال يعتمد في الغالب على الورق أو على أدوات غير مترابطة. تنتج سيجما تراك أنظمة تسجّل الحضور في لحظته وتحفظه في سجل واحد داخل حساب المؤسسة.' },
+        { id: 'purpose', kicker: 'الهدف', body: 'أن يصبح تسجيل الحضور عملية قصيرة ودقيقة، وأن يبقى سجل الحضور متاحًا للمؤسسة في أي وقت، بصيغة قابلة للطباعة والمراجعة.' }
       ] },
-      { type: 'goals', id: 'goals', kicker: 'الأهداف والاستراتيجية', lead: 'أربع قواعد بنمشي عليها في كل قرار:', items: [
-        { t: 'منتجات متكاملة تغطي كل طريقة حضور', b: 'تطبيق على تليفون الدكتور، كارت للطالب، وتسجيل من موبايل الطالب نفسه. كلهم على نفس المحرك ونفس الشيت، فالمؤسسة مش محتاجة نظام لكل حالة.' },
-        { t: 'سعر لكل كلية، مش لكل طالب', b: 'التكلفة بتتحسب على المؤسسة مش على عدد الطلبة، عشان الرقم يبقى معروف من الأول ومفيش حاجز يمنع التوسع لكل الأقسام.' },
-        { t: 'البيانات ملك المؤسسة', b: 'كل سجل بيتكتب في شيت جوجل بتاع المؤسسة، وتقدر تطلعه أو تنقله أو تمسحه وقت ما تحب من غير ما تحتاج مننا حاجة.' },
-        { t: 'عربي كامل، وتوسع للخليج', b: 'الواجهة والتقارير والطباعة بالعربي من الأساس، والمنتج مبني يتوسع لمؤسسات بره مصر.' }
+      { type: 'duo', items: [
+        { id: 'vision', kicker: 'الرؤية', body: 'أن تستخدم كل مؤسسة تعليمية في مصر والمنطقة نظامًا واحدًا لتسجيل الحضور، دون ورق ودون تعقيد.' },
+        { id: 'mission', kicker: 'الرسالة', body: 'نبني منتجات حضور بسيطة تغطي طرق التسجيل المختلفة، وتحفظ البيانات في حساب المؤسسة، وتعمل بالعربية والإنجليزية، وتُنشر بما يناسب حجم كل مؤسسة واحتياجها.' }
       ] },
-      { type: 'tags', id: 'audience', kicker: 'المؤسسات المستهدفة', lead: 'بنشتغل مع أي جهة عندها محاضرات منتظمة ومحتاجة تعرف مين حضر:', tags: ['كليات ومعاهد جامعية', 'مدارس', 'مراكز تدريب', 'جهات عندها محاضرات منتظمة'] },
-      { type: 'values', id: 'values', kicker: 'القيم', lead: 'تلات حاجات مش بنتنازل عنها:', items: [
-        { t: 'الخصوصية', b: 'بناخد أقل بيانات ممكنة عشان الحضور يتسجل، ومفيش حاجة زيادة عن اللي المؤسسة محتاجاه.' },
-        { t: 'البيانات ملك المؤسسة', b: 'السجل بيتكتب في شيت المؤسسة، مش عندنا.' },
-        { t: 'من غير حسابات ولا تطبيقات للطلبة', b: 'الطالب مش محتاج يعمل حساب ولا ينزّل تطبيق عشان حضوره يتسجل، وفي سيجما كارد مش محتاج موبايل من الأساس.' }
+      { type: 'goals', id: 'goals', kicker: 'الأهداف الاستراتيجية', lead: 'أربعة أهداف تحكم قرارات التطوير والتسعير.', items: [
+        { t: 'منتجات متكاملة لكل طريقة حضور', b: 'تطبيق على هاتف عضو هيئة التدريس، وبطاقة للطالب، وتسجيل من هاتف الطالب، جميعها على محرك واحد وسجل واحد.' },
+        { t: 'تكلفة على المؤسسة لا على الطالب', b: 'تُحدَّد التكلفة للمؤسسة بحسب نطاق الاستخدام لا بعدد الطلاب، لتبقى معروفة مقدمًا وقابلة للتوسع.' },
+        { t: 'البيانات ملك المؤسسة', b: 'يُكتب السجل في حساب المؤسسة، ويمكنها تصديره أو نقله أو حذفه في أي وقت دون الرجوع إلينا.' },
+        { t: 'العربية والإنجليزية، وتوسع إقليمي', b: 'الواجهة والتقارير والمطبوعات متاحة باللغتين، والمنتج مُهيَّأ للتوسع إلى مؤسسات خارج مصر.' }
+      ] },
+      { type: 'tags', id: 'audience', kicker: 'المؤسسات المستهدفة', lead: 'المؤسسات التي تنظم محاضرات منتظمة وتحتاج إلى سجل حضور موثوق:', tags: ['كليات ومعاهد جامعية', 'مدارس', 'مراكز تدريب', 'جهات تنظم محاضرات منتظمة'] },
+      { type: 'values', id: 'values', kicker: 'القيم', lead: 'ثلاثة مبادئ ثابتة في التصميم والتشغيل.', items: [
+        { t: 'الخصوصية', b: 'نقتصر على البيانات اللازمة لتسجيل الحضور، ولا نطلب بيانات إضافية.' },
+        { t: 'البيانات ملك المؤسسة', b: 'يُحفظ السجل في حساب المؤسسة، لا عندنا.' },
+        { t: 'دون حسابات للطلاب', b: 'لا يحتاج الطالب إلى حساب أو تطبيق لتسجيل حضوره، وفي «سيجما كارد» لا يحتاج هاتفًا.' }
       ] }
     ]
   };
 
-  T.en.eyebrow = 'SigmaTrack — an Egyptian education software company';
-  T.en.h1 = ['We build attendance systems', 'for teaching institutions', 'in Egypt.'];
-  T.en.lead = 'SigmaTrack is an Egyptian education software company that builds attendance and lecture-management systems for teaching institutions. The idea is simple: attendance recorded in a second, with no paper, and the data staying with the institution in its own sheet.';
-  T.en.chips = ['Three products, every way of taking attendance', 'The data stays in the institution\'s sheet', 'Full Arabic throughout'];
+  T.en.eyebrow = 'SigmaTrack — Egyptian education software';
+  T.en.h1 = ['Attendance and lecture management', 'for teaching institutions', 'in Egypt and the region.'];
+  T.en.lead = 'SigmaTrack is Egyptian education software. We build systems that record and manage lecture attendance for teaching institutions. Attendance is recorded electronically and the record is kept in the institution\'s own account, without paper and without student accounts.';
+  T.en.chips = ['Three products covering every way of taking attendance', 'The record stays in the institution\'s account', 'Interface and reports in Arabic and English'];
   T.en.nav = [
     { href: '#company', label: 'About' },
     { href: '#vision', label: 'Vision' },
-    { href: '#goals', label: 'Goals' },
+    { href: '#goals', label: 'Strategy' },
     { href: '#audience', label: 'Who it is for' },
     { href: '#values', label: 'Values' }
   ];
   T.en.company = {
-    eyebrow: 'The company',
-    h2: 'SigmaTrack is an education software company. This is the idea, the aim and the strategy behind it.',
-    lead: 'One job: an institution knows who attended the lecture, fast and without paper.',
+    eyebrow: 'About',
+    h2: 'An introduction: the idea, the purpose, the vision, the mission and the strategy.',
+    lead: 'One question: how an institution knows who attended a lecture, quickly and without paper.',
     blocks: [
       { type: 'duo', items: [
-        { id: 'vision', kicker: 'Vision', body: 'Every teaching institution in Egypt and the region records its lecture attendance in a second, with no paper and no friction.' },
-        { id: 'mission', kicker: 'Mission', body: 'We build simple attendance products that cover every way an institution records attendance, keep its data in its own sheet, and work in Arabic from the start. We work with each institution at its own size, from a faculty with thousands of students to a small training centre.' }
+        { id: 'idea', kicker: 'The idea', body: 'Lecture attendance in teaching institutions is still largely recorded on paper or in disconnected tools. SigmaTrack builds systems that record attendance as it happens and keep it in a single record inside the institution\'s own account.' },
+        { id: 'purpose', kicker: 'The purpose', body: 'To make attendance recording short and accurate, and to keep the attendance record available to the institution at any time, in a form it can print and review.' }
       ] },
-      { type: 'goals', id: 'goals', kicker: 'Goals and strategy', lead: 'Four rules behind every decision:', items: [
-        { t: 'Products that cover every way of taking attendance', b: 'An app on the doctor\'s phone, a card for the student, and a check-in from the student\'s own phone. All on the same engine and the same sheet, so an institution does not need a separate system for each case.' },
-        { t: 'Priced per faculty, not per student', b: 'The cost is set for the institution rather than per student, so the number is known from the start and nothing blocks rolling it out to every department.' },
-        { t: 'The data belongs to the institution', b: 'Every record is written into the institution\'s own Google Sheet, and it can export, move or delete it whenever it wants without asking us.' },
-        { t: 'Full Arabic, built to grow into the Gulf', b: 'The interface, reports and printouts are Arabic from the start, and the product is built to extend to institutions outside Egypt.' }
+      { type: 'duo', items: [
+        { id: 'vision', kicker: 'Vision', body: 'That every teaching institution in Egypt and the region runs its attendance on one system, without paper and without added complexity.' },
+        { id: 'mission', kicker: 'Mission', body: 'We build simple attendance products that cover the different ways institutions record attendance, keep the data in the institution\'s account, work in Arabic and English, and are deployed to fit the size and needs of each institution.' }
       ] },
-      { type: 'tags', id: 'audience', kicker: 'Who it is for', lead: 'Any organisation that runs regular lectures and needs to know who attended:', tags: ['University faculties and institutes', 'Schools', 'Training centres', 'Any organisation with regular lectures'] },
-      { type: 'values', id: 'values', kicker: 'Values', lead: 'Three things we do not trade away:', items: [
-        { t: 'Privacy', b: 'We take the least data needed to record attendance, nothing more than the institution needs.' },
-        { t: 'The data is the institution\'s', b: 'The record is written into the institution\'s sheet, not ours.' },
-        { t: 'No accounts or apps for students', b: 'A student never creates an account or installs an app to be marked present, and on SigmaCard they do not need a phone at all.' }
+      { type: 'goals', id: 'goals', kicker: 'Strategic objectives', lead: 'Four objectives guide development and pricing.', items: [
+        { t: 'Products for every way of taking attendance', b: 'An application on the instructor\'s phone, a card for the student and a check-in from the student\'s phone, all on one engine and one record.' },
+        { t: 'A cost to the institution, not to the student', b: 'Pricing is set for the institution by scope of use rather than by number of students, so it is known in advance and can grow.' },
+        { t: 'The data belongs to the institution', b: 'The record is written into the institution\'s account, and it can export, move or delete it at any time without asking us.' },
+        { t: 'Arabic and English, with regional reach', b: 'The interface, reports and printouts are available in both languages, and the product is built to extend to institutions outside Egypt.' }
+      ] },
+      { type: 'tags', id: 'audience', kicker: 'Who it is for', lead: 'Institutions that run regular lectures and need a reliable attendance record:', tags: ['University faculties and institutes', 'Schools', 'Training centres', 'Organisations with regular lectures'] },
+      { type: 'values', id: 'values', kicker: 'Values', lead: 'Three principles in design and operation.', items: [
+        { t: 'Privacy', b: 'We collect only the data needed to record attendance and ask for nothing beyond it.' },
+        { t: 'The data belongs to the institution', b: 'The record is kept in the institution\'s account, not ours.' },
+        { t: 'No student accounts', b: 'A student needs neither an account nor an application to be recorded present, and on SigmaCard no phone at all.' }
       ] }
     ]
   };
@@ -587,7 +595,7 @@ window.ST_PRODUCTS = {
 
   P.ui = {
     ar: {
-      'co.eyebrow': 'الشركة',
+      'co.eyebrow': 'نبذة',
       'hero.cta2.co': 'تعرّف علينا',
       'hero.cta2.app': 'شوف التطبيق',
       'cta.phoneLabel': 'اتصل بينا',
@@ -602,6 +610,10 @@ window.ST_PRODUCTS = {
       'form.messagePh': 'اكتب رسالتك هنا',
       'form.send': 'إرسال الرسالة',
       'form.note': 'الزرار بيفتح برنامج الإيميل عندك والرسالة جاهزة، تدوس إرسال من هناك. ولو مفيش برنامج إيميل، ابعت على sigmatrack.app@gmail.com أو كلمنا على الرقم.',
+      'form.noteApi': 'بنبعت رسالتك على طول، وهنرد عليك على وسيلة التواصل اللي كتبتها.',
+      'form.sending': 'بيتبعت…',
+      'form.ok': 'وصلتنا رسالتك — هنرد عليك في أقرب وقت.',
+      'form.fail': 'مقدرناش نبعت الرسالة دلوقتي. ابعت على sigmatrack.app@gmail.com أو كلمنا على +20 100 803 1881.',
       'form.sent': 'الرسالة اتجهزت في برنامج الإيميل عندك — دوس إرسال وهتوصلنا على sigmatrack.app@gmail.com.',
       'form.sentFallback': 'لو برنامج الإيميل مفتحش، ابعت نفس الكلام على sigmatrack.app@gmail.com.',
       'err.name': 'اكتب اسمك (حرفين على الأقل).',
@@ -611,7 +623,7 @@ window.ST_PRODUCTS = {
       'mail.body': 'الاسم: {name}\nوسيلة التواصل: {contact}\n\nالرسالة:\n{message}\n\n— من صفحة سيجما تراك'
     },
     en: {
-      'co.eyebrow': 'The company',
+      'co.eyebrow': 'About',
       'hero.cta2.co': 'About us',
       'hero.cta2.app': 'See the app',
       'cta.phoneLabel': 'Call us',
@@ -626,6 +638,10 @@ window.ST_PRODUCTS = {
       'form.messagePh': 'Write your message here',
       'form.send': 'Send the message',
       'form.note': 'The button opens your email app with the message ready, then you press send there. No email app? Write to sigmatrack.app@gmail.com or call the number.',
+      'form.noteApi': 'Your message is sent straight away, and we reply on the contact you leave.',
+      'form.sending': 'Sending…',
+      'form.ok': 'We have your message and will get back to you shortly.',
+      'form.fail': 'We could not send it just now. Write to sigmatrack.app@gmail.com or call +20 100 803 1881.',
       'form.sent': 'The message is ready in your email app, press send and it reaches sigmatrack.app@gmail.com.',
       'form.sentFallback': 'If no email app opened, send the same text to sigmatrack.app@gmail.com.',
       'err.name': 'Please write your name (at least two letters).',
