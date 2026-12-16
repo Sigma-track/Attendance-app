@@ -31,7 +31,10 @@ import os from 'node:os';
 const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
 const OUT = path.join(ROOT, 'products');
 
-const SHARED = ['app.js', 'app.css', 'product.css', 'i18n.js', 'jsQR.js',
+/* product.css is not shared: each product folder carries its own as source, the
+   way it carries its own brand.config.js, so a product's own rules (SigmaSpot's
+   arrival line and one-line link) are never overwritten by the base stylesheet. */
+const SHARED = ['app.js', 'app.css', 'i18n.js', 'jsQR.js',
   'xlsx.mini.min.js', 'inter-var.woff2', 'sigmatrack-logo.png',
   'sigmatrack-logo-v2.png', 'sigmatrack-logo-v2-clean.png', 'sigmatrack-lockup-dark.png',
   'sigmatrack-lockup-navy.png', 'sigmatrack-mark.png',
@@ -168,8 +171,12 @@ function swFor(p) {
 
 /* The student page is written for the faculty folder, two levels down; in a
    product build it sits one level down, so its paths move up one. */
+/* SigmaSpot's student page has its own source: its tap is answered on the phone
+   and uploads in waves, which the shared student page does not do, and its name
+   is the product's. The source keeps the shared, root-relative paths; the build
+   rewrites them for the product folder, the same way it does for the app page. */
 function studentFor(dir) {
-  const from = path.join(ROOT, 'nursing-student', 'student');
+  const from = path.join(ROOT, 'tools', 'student-spot');
   const to = path.join(dir, 'student');
   copyDir(from, to);
   ['index.html', 'student.js', 'student.css', 'manifest.json'].forEach(function (f) {
