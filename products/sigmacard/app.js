@@ -2555,7 +2555,7 @@
         '</div>' +
         '<section class="card">' +
           '<p class="cstat">Subject</p>' +
-          '<input id="rSubject" class="field" type="text" value="' + esc(r.subject || '') + '" placeholder="e.g. Nursing Quality Standards">' +
+          '<input id="rSubject" class="field" type="text" value="' + esc(r.subject || '') + '" placeholder="e.g. Course quality standards">' +
           '<p class="cstat" style="margin-top:calc(18 * var(--k))">Year</p>' +
           '<input id="rYear" class="field" type="text" value="' + esc(r.year || '') + '" placeholder="e.g. Third year">' +
           '<p class="cstat" style="margin-top:calc(18 * var(--k))">Group</p>' +

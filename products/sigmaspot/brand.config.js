@@ -10,7 +10,7 @@ window.BRAND = {
   active: 'sigmaspot',
   profiles: {
     sigmaspot: {
-      name: 'The British University in Egypt',
+      name: 'SigmaTrack',
       short: 'SP',
       capture: 'spot',
       product: {
@@ -22,18 +22,19 @@ window.BRAND = {
         platformEn: 'by SigmaTrack'
       },
       lectureTypes: true,
-      facultyAr: 'كلية التمريض',
-      facultyEn: 'Faculty of Nursing',
-      universityAr: 'الجامعة البريطانية في مصر',
-      universityEn: 'British University in Egypt',
+      facultyAr: 'سيجما تراك',
+      facultyEn: 'SigmaTrack',
+      universityAr: '',
+      universityEn: '',
       roleAr: 'تطبيق الدكتور',
       roleEn: 'Doctor app',
       /* this product runs self registration on the faculty's server, so the
          light on the home screen and the lecture screen has something to ask */
       selfReg: true,
-      badgeLogo: 'assets/faculty-badge.png',
-      uniLogo: 'assets/university-mark.png',
-      uniLogoDark: 'assets/university-mark-dark.png',
+      badgeLogo: 'assets/sigmatrack-badge.png',
+      badgeLogoDark: 'assets/sigmatrack-badge-dark.png',
+      uniLogo: '',
+      uniLogoDark: '',
       cloud: {
         exec: 'https://script.google.com/macros/s/AKfycbxWwTs4qIm3aTNJAuif2cYAjAfFu24j9af83rEAFohhL2IxlX-45Ct4DchayIt4FQQzBw/exec'
       }
@@ -72,16 +73,17 @@ window.BRAND = {
    name, and one button that says he is here. */
 window.STUDENT_BRAND = {
   id: 'sigmaspot-student',
-  nameEn: 'Faculty of Nursing',
-  nameAr: 'كلية التمريض',
-  universityEn: 'British University in Egypt',
-  universityAr: 'الجامعة البريطانية في مصر',
+  nameEn: 'SigmaTrack',
+  nameAr: 'سيجما تراك',
+  universityEn: '',
+  universityAr: '',
   productEn: 'SigmaSpot',
   productAr: 'سيجما سبوت',
   capture: 'spot',
-  badge: '../assets/faculty-badge.png',
-  crest: '../assets/university-mark.png',
-  crestDark: '../assets/university-mark-dark.png',
+  badge: '../assets/sigmatrack-badge.png',
+  badgeDark: '../assets/sigmatrack-badge-dark.png',
+  crest: '',
+  crestDark: '',
   api: 'https://script.google.com/macros/s/AKfycbxWwTs4qIm3aTNJAuif2cYAjAfFu24j9af83rEAFohhL2IxlX-45Ct4DchayIt4FQQzBw/exec',
   cache: 'attendance-sigmaspot'
 };

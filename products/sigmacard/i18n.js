@@ -149,7 +149,7 @@
     "NAME LECTURE": "اسم المحاضرة",
     "YOUR NAME": "اسمك",
     "Start": "ابدأ",
-    "e.g. Nursing Quality Standards": "مثال: Nursing Quality Standards",
+    "e.g. Course quality standards": "مثال: Course quality standards",
     "Your name": "اسمك",
     "Find the message, follow its steps": "دوّر على الرسالة واتبع خطواتها",
     "Camera access is blocked": "الكاميرا مقفولة",
@@ -605,7 +605,7 @@
   "Replacing…": "جاري تغيير المفتاح…",
   "Tap again to replace it": "اضغط تاني لتغيير المفتاح",
   "Delete": "حذف",
-  "e.g. Nursing Quality Standards": "مثال: معايير جودة التمريض",
+  "e.g. Course quality standards": "مثال: معايير جودة المقرر",
   "English": "الإنجليزية"
 });
 

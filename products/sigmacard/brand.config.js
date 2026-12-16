@@ -10,7 +10,7 @@ window.BRAND = {
   active: 'sigmacard',
   profiles: {
     sigmacard: {
-      name: 'The British University in Egypt',
+      name: 'SigmaTrack',
       short: 'SC',
       /* the capture this product takes, read by the engine */
       capture: 'card',
@@ -26,16 +26,17 @@ window.BRAND = {
       /* numbered lectures, sections, labs and practicals, as the faculty runs
          them: the start dialog asks for the type and the number. */
       lectureTypes: true,
-      facultyAr: 'كلية التمريض',
-      facultyEn: 'Faculty of Nursing',
-      universityAr: 'الجامعة البريطانية في مصر',
-      universityEn: 'British University in Egypt',
+      facultyAr: 'سيجما تراك',
+      facultyEn: 'SigmaTrack',
+      universityAr: '',
+      universityEn: '',
       roleAr: 'تطبيق الدكتور',
       roleEn: 'Doctor app',
-      badgeLogo: 'assets/faculty-badge.png',
-      uniLogo: 'assets/university-mark.png',
-      uniLogoDark: 'assets/university-mark-dark.png',
-      /* the faculty's own deployment: one sheet for both products */
+      badgeLogo: 'assets/sigmatrack-badge.png',
+      badgeLogoDark: 'assets/sigmatrack-badge-dark.png',
+      uniLogo: '',
+      uniLogoDark: '',
+      /* this product's own deployment: one sheet for both products */
       cloud: {
         exec: 'https://script.google.com/macros/s/AKfycbznSD3TkJYRxikToG3IO-e5Bb6e6QUOLwhMd4wmjfJcXemANrLyrYfmKFBHTW84lscd/exec'
       }

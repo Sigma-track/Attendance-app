@@ -20,8 +20,8 @@
 .home .prod {
   display: flex;
   align-items: center;
-  gap: calc(20 * var(--k));
-  margin: calc(14 * var(--k)) 0 0;
+  gap: calc(22 * var(--k));
+  margin: calc(18 * var(--k)) 0 0;
 }
 .home .prod .pmark {
   flex: 0 0 auto;
@@ -63,25 +63,32 @@
    opened, so the product is named there: its own mark, its own name, and the
    platform line under it, in a quiet pill under the faculty's mark. */
 
+/* The pill: room to breathe on every side, a hairline instead of a heavy
+   outline, and the mark and the two lines centred on each other, so it reads
+   as one object rather than a mark with words pushed against it. */
 .screen.signin .sprod {
-  display: flex;
+  display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: calc(14 * var(--k));
+  gap: calc(18 * var(--k));
   width: -moz-fit-content;
   width: fit-content;
-  margin: calc(28 * var(--k)) auto 0;
-  padding: calc(9 * var(--k)) calc(22 * var(--k)) calc(9 * var(--k)) calc(12 * var(--k));
+  max-width: calc(100% - calc(56 * var(--k)));
+  margin: calc(30 * var(--k)) auto 0;
+  padding: calc(13 * var(--k)) calc(26 * var(--k)) calc(13 * var(--k)) calc(16 * var(--k));
   border-radius: calc(999 * var(--k));
   background: #fff;
-  border: calc(2 * var(--k)) solid var(--track);
+  border: 1px solid var(--track);
+  box-shadow: 0 calc(2 * var(--k)) calc(10 * var(--k)) rgba(31, 78, 95, .05);
 }
+/* dark: the pill takes the app's dark surface, the same one its cards use */
+html[data-theme="dark"] .screen.signin .sprod { background: #0E1418; border-color: #26323C; box-shadow: none; }
 .screen.signin .sprod .pmark {
   flex: 0 0 auto;
   display: grid;
   place-items: center;
-  width: calc(50 * var(--k));
-  height: calc(50 * var(--k));
+  width: calc(46 * var(--k));
+  height: calc(46 * var(--k));
   color: var(--teal);
 }
 .screen.signin .sprod .pmark svg { display: block; width: 100%; height: 100%; }
@@ -103,7 +110,7 @@
 }
 .screen.signin .sprod .ptag i {
   display: block;
-  margin-top: calc(1 * var(--k));
+  margin-top: calc(2 * var(--k));
   font-style: normal;
   font-weight: 500;
   font-size: max(9px, calc(20 * var(--k)));
