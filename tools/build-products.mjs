@@ -79,6 +79,19 @@ const PRODUCTS = [
   { id: 'sigmaspot', name: 'SigmaSpot', desc: 'Attendance by place', student: true }
 ];
 
+/* GitHub Pages serves these files with a ten-minute cache and the names never
+   change, so a phone that opened the app before a release keeps the old engine
+   and the old stylesheet. Each file the page loads carries the build's version
+   in its address, so a new build is a new address and the phone asks for it. */
+const STAMPED = ['app.css', 'product.css', 'app.js', 'i18n.js', 'brand.config.js',
+  'jsQR.js', 'xlsx.mini.min.js', 'student.js', 'student.css', '../app.css', '../brand.config.js'];
+
+function stampAssets(html, ver) {
+  let out = html;
+  for (const f of STAMPED) out = out.split('"' + f + '"').join('"' + f + '?v=' + ver + '"');
+  return out;
+}
+
 function copyFile(from, to) {
   fs.mkdirSync(path.dirname(to), { recursive: true });
   fs.copyFileSync(from, to);
@@ -120,7 +133,7 @@ function manifestFor(p) {
 
 /* Bumped when a product's own files change, so a phone holding the old
    cache is told to fetch the new screen. */
-const CACHE_VERSION = { sigmaspot: 2 };
+const CACHE_VERSION = { sigmaspot: 3 };
 
 function swFor(p) {
   const shell = ['./index.html', './app.css', './product.css', './app.js', './brand.config.js',
@@ -157,17 +170,20 @@ function swFor(p) {
     '  var url = new URL(req.url);\n' +
     '  if (url.origin !== self.location.origin) return;\n' +
     '  if (url.search.indexOf(\'action=\') >= 0) return;\n' +
+    '  /* A page is fetched past the browser cache: a ten-minute-old page would\n' +
+    '     ask for the previous build\'s files and the update would never show. */\n' +
+    '  var ask = req.mode === \'navigate\' ? new Request(req.url, { cache: \'no-store\', credentials: \'same-origin\' }) : req;\n' +
     '  e.respondWith(new Promise(function (resolve) {\n' +
     '    var done = false;\n' +
     '    var finish = function (r) { if (!done) { done = true; resolve(r); } };\n' +
-    '    var timer = setTimeout(function () { caches.match(req).then(function (h) { if (h) finish(h); }); }, BUDGET);\n' +
-    '    fetch(req).then(function (res) {\n' +
+    '    var timer = setTimeout(function () { caches.match(req, { ignoreSearch: true }).then(function (h) { if (h) finish(h); }); }, BUDGET);\n' +
+    '    fetch(ask).then(function (res) {\n' +
     '      clearTimeout(timer);\n' +
     '      if (res && res.ok) { var copy = res.clone(); caches.open(CACHE).then(function (c) { c.put(req, copy); }).catch(function () { }); }\n' +
     '      finish(res);\n' +
     '    }).catch(function () {\n' +
     '      clearTimeout(timer);\n' +
-    '      caches.match(req).then(function (h) { finish(h || new Response(\'Offline\', { status: 504 })); });\n' +
+    '      caches.match(req, { ignoreSearch: true }).then(function (h) { finish(h || new Response(\'Offline\', { status: 504 })); });\n' +
     '    });\n' +
     '  }));\n' +
     '});\n';
@@ -179,13 +195,14 @@ function swFor(p) {
    and uploads in waves, which the shared student page does not do, and its name
    is the product's. The source keeps the shared, root-relative paths; the build
    rewrites them for the product folder, the same way it does for the app page. */
-function studentFor(dir) {
+function studentFor(dir, ver) {
   const from = path.join(ROOT, 'tools', 'student-spot');
   const to = path.join(dir, 'student');
   copyDir(from, to);
   ['index.html', 'student.js', 'student.css', 'manifest.json'].forEach(function (f) {
     const p = path.join(to, f);
     if (!fs.existsSync(p)) return;
+    if (f === 'index.html' && ver) fs.writeFileSync(p, stampAssets(fs.readFileSync(p, 'utf8'), ver));
     let s = fs.readFileSync(p, 'utf8');
     s = s.split('../../fonts/').join('../fonts/').split('../../assets/').join('../assets/');
     fs.writeFileSync(p, s);
@@ -217,6 +234,7 @@ function build(targetRoot) {
       if (html.indexOf(from) < 0) throw new Error('the app page has no ' + what + ' to rename for ' + p.id);
       html = html.replace(from, to);
     }
+    html = stampAssets(html, CACHE_VERSION[p.id] || 1);
     fs.writeFileSync(path.join(dir, 'index.html'), html);
     /* The product's own config is source, not output: it is carried as it
        stands, so the built folder is complete on its own. */
@@ -226,7 +244,7 @@ function build(targetRoot) {
     }
     fs.writeFileSync(path.join(dir, 'manifest.json'), manifestFor(p));
     fs.writeFileSync(path.join(dir, 'sw.js'), swFor(p));
-    if (p.student) studentFor(dir);
+    if (p.student) studentFor(dir, CACHE_VERSION[p.id] || 1);
   }
 }
 
