@@ -35,7 +35,7 @@ window.BRAND = {
       uniLogo: 'assets/university-mark.png',
       uniLogoDark: 'assets/university-mark-dark.png',
       cloud: {
-        exec: 'https://script.google.com/macros/s/AKfycbynhoqK6Y_FmooqenEqboYD3pM85PfLIzvI04Rytd4mLJSRKuW_kwViD8A4vupLg2IW-Q/exec'
+        exec: 'https://script.google.com/macros/s/AKfycbxWwTs4qIm3aTNJAuif2cYAjAfFu24j9af83rEAFohhL2IxlX-45Ct4DchayIt4FQQzBw/exec'
       }
     }
   },
@@ -47,7 +47,7 @@ window.BRAND = {
     version: 'V.01'
   },
   cloud: {
-    exec: 'https://script.google.com/macros/s/AKfycbynhoqK6Y_FmooqenEqboYD3pM85PfLIzvI04Rytd4mLJSRKuW_kwViD8A4vupLg2IW-Q/exec',
+    exec: 'https://script.google.com/macros/s/AKfycbxWwTs4qIm3aTNJAuif2cYAjAfFu24j9af83rEAFohhL2IxlX-45Ct4DchayIt4FQQzBw/exec',
     key: ''
   },
   /* the app's palette, unchanged: both products wear the app's own colours,
@@ -82,6 +82,6 @@ window.STUDENT_BRAND = {
   badge: '../assets/faculty-badge.png',
   crest: '../assets/university-mark.png',
   crestDark: '../assets/university-mark-dark.png',
-  api: 'https://script.google.com/macros/s/AKfycbynhoqK6Y_FmooqenEqboYD3pM85PfLIzvI04Rytd4mLJSRKuW_kwViD8A4vupLg2IW-Q/exec',
+  api: 'https://script.google.com/macros/s/AKfycbxWwTs4qIm3aTNJAuif2cYAjAfFu24j9af83rEAFohhL2IxlX-45Ct4DchayIt4FQQzBw/exec',
   cache: 'attendance-sigmaspot'
 };

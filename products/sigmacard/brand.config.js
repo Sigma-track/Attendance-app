@@ -37,7 +37,7 @@ window.BRAND = {
       uniLogoDark: 'assets/university-mark-dark.png',
       /* the faculty's own deployment: one sheet for both products */
       cloud: {
-        exec: 'https://script.google.com/macros/s/AKfycbynhoqK6Y_FmooqenEqboYD3pM85PfLIzvI04Rytd4mLJSRKuW_kwViD8A4vupLg2IW-Q/exec'
+        exec: 'https://script.google.com/macros/s/AKfycbznSD3TkJYRxikToG3IO-e5Bb6e6QUOLwhMd4wmjfJcXemANrLyrYfmKFBHTW84lscd/exec'
       }
     }
   },
@@ -50,7 +50,7 @@ window.BRAND = {
     version: 'V.01'
   },
   cloud: {
-    exec: 'https://script.google.com/macros/s/AKfycbynhoqK6Y_FmooqenEqboYD3pM85PfLIzvI04Rytd4mLJSRKuW_kwViD8A4vupLg2IW-Q/exec',
+    exec: 'https://script.google.com/macros/s/AKfycbznSD3TkJYRxikToG3IO-e5Bb6e6QUOLwhMd4wmjfJcXemANrLyrYfmKFBHTW84lscd/exec',
     key: ''
   },
   /* the app's palette, unchanged: both products wear the app's own colours,
