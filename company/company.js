@@ -37,7 +37,7 @@
      and not itself. */
   function systems() {
     var all = (window.ST_SYSTEMS && window.ST_SYSTEMS.items) || [];
-    return all.filter(function (s) { return !s.hub; });
+    return all.filter(function (s) { return !s.hub && s.page !== false; });
   }
 
   function renderSystems() {

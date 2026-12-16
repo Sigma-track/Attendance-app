@@ -10,7 +10,7 @@
     ar: {
       eyebrow: 'سيجما تراك',
       h1: 'الأنظمة',
-      lead: 'سيجما تراك سيستم لإدارة حضور المحاضرات، وأنظمته سيجما كارد وسيجما سبوت. اختار اللي عايز تفتحه.',
+      lead: 'سيجما تراك سيستم لإدارة حضور المحاضرات، وأنظمته سيجما درافت وسيجما كارد وسيجما سبوت. اختار اللي عايز تفتحه.',
       ctaHub: 'افتح التعريف',
       ctaSys: 'افتح النظام',
       foot: 'السجل في حساب المؤسسة. الصفحة دي بتفتح على كل الأنظمة، ولما تتسلّم مؤسسة نظامها بتاخد رابط نظامها بس.',
@@ -18,12 +18,12 @@
       themeLight: 'الوضع النهاري',
       langAria: 'Switch to English',
       title: 'سيجما تراك — الأنظمة',
-      desc: 'سيجما تراك سيستم لإدارة حضور المحاضرات. أنظمته سيجما كارد وسيجما سبوت.'
+      desc: 'سيجما تراك سيستم لإدارة حضور المحاضرات. أنظمته سيجما درافت وسيجما كارد وسيجما سبوت.'
     },
     en: {
       eyebrow: 'SigmaTrack',
       h1: 'The systems',
-      lead: 'SigmaTrack is a lecture attendance system, and its systems are SigmaCard and SigmaSpot. Open the one you want.',
+      lead: 'SigmaTrack is a lecture attendance system, and its systems are SigmaDraft, SigmaCard and SigmaSpot. Open the one you want.',
       ctaHub: 'Open the introduction',
       ctaSys: 'Open the system',
       foot: 'The record stays in the institution’s account. This page opens every system; an institution is given the link to its own system only.',

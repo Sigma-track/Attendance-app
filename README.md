@@ -9,7 +9,7 @@ only thing that sends data, and it sends only the student list and check-ins.
 ## Where things live
 
 `/` is the company page now, not the app. The app's own page moved to the
-archive at `draft/attendance-app-2026-12/index.html`, and each institution's
+archive at `products/sigmadraft/index.html`, and each institution's
 build keeps its own folder (`nursing/`, `nursing-student/`). The root page
 carries no app: it clears the old service worker and the cached app shell from
 a device that used the old address, then hands over to `company/`, so an old
@@ -300,7 +300,7 @@ Script for the optional Google Sheets link; it is not part of the site),
 product logo).
 
 `index.html` at the root is the hand-over page described above, not the app.
-The app's page is `draft/attendance-app-2026-12/index.html`: it keeps the old
+The app's page is `products/sigmadraft/index.html`: it keeps the old
 page word for word, and reads this folder's engine (`app.js`, `app.css`,
 `i18n.js`, `brand.config.js`) through `<base href="../../">`, so the engine
 stays where the institution builds expect it. `tools/build-faculties.mjs`

@@ -27,6 +27,24 @@ window.ST_SYSTEMS = {
       }
     },
     {
+      id: 'draft',
+      path: 'products/sigmadraft/',
+      /* On the hub, not in the systems section of the SigmaTrack page. */
+      page: false,
+      ar: {
+        name: 'سيجما درافت',
+        tag: 'نسخة التطبيق الأولى',
+        body: 'النسخة الأولى من تطبيق الحضور، زي ما هي.',
+        points: []
+      },
+      en: {
+        name: 'Sigma Draft',
+        tag: 'The first build of the app',
+        body: 'The first version of the attendance app, as it is.',
+        points: []
+      }
+    },
+    {
       id: 'card',
       path: 'products/sigmacard/',
       ar: {

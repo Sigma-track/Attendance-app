@@ -71,7 +71,7 @@ function loadBrand(file) {
    page. A faculty build sits beside the engine and is a real installed app, so
    it ships the page without the <base>, with the manifest link and the service
    worker registration back in place. */
-const PAGE = path.join(ROOT, 'draft', 'attendance-app-2026-12', 'index.html');
+const PAGE = path.join(ROOT, 'products', 'sigmadraft', 'index.html');
 const ARCHIVE_BASE = '<base href="../../">\n';
 const ARCHIVE_MANIFEST = '<!-- archived: the manifest points at the live root, so this page does not install -->';
 const BUILD_MANIFEST = '<link rel="manifest" href="manifest.json">';
