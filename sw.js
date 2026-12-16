@@ -5,18 +5,34 @@
    Attendance data stays on the device unless the doctor connects a Google
    Sheets Web App link on the Cloud sync screen; only then are students and
    check-ins sent to that link. */
-var CACHE = 'attendance-shell-v90';
-var SHELL = ['./index.html', './app.css',
+var CACHE = 'attendance-shell-v91';
+var SHELL = [
+  './index.html',
+  './app.css',
   './fonts/el-messiri.css',
   './fonts/el-messiri/arabic-400.woff2',
   './fonts/el-messiri/arabic-500.woff2',
   './fonts/el-messiri/arabic-600.woff2',
-  './fonts/el-messiri/arabic-700.woff2', './app.js', './brand.config.js', './i18n.js', './sigmatrack-mark.png',
+  './fonts/el-messiri/arabic-700.woff2',
+  './app.js',
+  './brand.config.js',
+  './i18n.js',
+  './sigmatrack-mark.png',
   './sigmatrack-logo-v2.png',
-  './sigmatrack-logo-v2-clean.png', './assets/sigmatrack-full-dark.png', './assets/faculty-badge.png',
-  './assets/sigmatrack-badge.png', './assets/sigmatrack-badge-dark.png', './assets/university-mark.png',
-  './assets/university-mark-dark.png',
-  './sigmatrack-lockup-dark.png', './sigmatrack-lockup-navy.png', './jsQR.js', './xlsx.mini.min.js', './bue-logo.png', './sigmatrack-logo.png', './mark.svg', './inter-var.woff2', './icon-192.png', './icon-512.png', './manifest.json'];
+  './sigmatrack-logo-v2-clean.png',
+  './assets/sigmatrack-full-dark.png',
+  './assets/sigmatrack-badge.png',
+  './assets/sigmatrack-badge-dark.png',
+  './sigmatrack-lockup-dark.png',
+  './sigmatrack-lockup-navy.png',
+  './jsQR.js',
+  './xlsx.mini.min.js',
+  './sigmatrack-logo.png',
+  './inter-var.woff2',
+  './icon-192.png',
+  './icon-512.png',
+  './manifest.json'
+];
 var BUDGET = 3500;
 
 self.addEventListener('install', function (e) {

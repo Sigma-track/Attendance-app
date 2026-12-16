@@ -5,18 +5,30 @@
    file with a short budget and falls back to the cached copy, so a page opens
    in a hall with no signal and an update still lands on the next reload. Only
    this institution's own cache is ever deleted. */
-var CACHE = 'attendance-nursing-student-v12';
+var CACHE = 'attendance-nursing-student-v13';
 var SHELL = [
-  './', './index.html', './app.css', './brand.config.js', './manifest.json', './apple-touch-icon.png', './icon-192.png', './icon-512.png', './icon-maskable-512.png',
-  './student/', './student/index.html', './student/student.css', './student/student.js', './student/manifest.json',
-  './reg/', './reg/index.html', './reg/reg.css', './reg/reg.js',
+  './',
+  './index.html',
+  './app.css',
+  './brand.config.js',
+  './manifest.json',
+  './apple-touch-icon.png',
+  './icon-192.png',
+  './icon-512.png',
+  './icon-maskable-512.png',
+  './student/',
+  './student/index.html',
+  './student/student.css',
+  './student/student.js',
+  './student/manifest.json',
+  './reg/',
+  './reg/index.html',
+  './reg/reg.css',
+  './reg/reg.js',
   '../fonts/el-messiri.css',
   '../fonts/el-messiri/arabic-400.woff2',
   '../fonts/el-messiri/arabic-600.woff2',
-  '../fonts/el-messiri/arabic-700.woff2',
-  '../assets/faculty-badge.png',
-  '../assets/university-mark.png',
-  '../assets/university-mark-dark.png',
+  '../fonts/el-messiri/arabic-700.woff2'
 ];
 var BUDGET = 3500;
 var FAMILY = 'attendance-nursing-student-';

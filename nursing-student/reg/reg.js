@@ -271,9 +271,10 @@
     var ar = lang() === 'ar';
     return '<div class="rg-head">' +
       /* The crest alone, no plate, the same artwork in both themes. */
-      '<img class="rg-crest" src="' + esc(B.badge || '../../assets/faculty-badge.png') + '" alt="">' +
+      '<img class="rg-crest" src="' + esc(B.badge || '../../assets/sigmatrack-badge.png') + '" alt="">' +
       '<div class="rg-names"><b>' + esc(ar ? (B.nameAr || '') : (B.nameEn || '')) + '</b>' +
-        '<span>' + esc(ar ? (B.universityAr || '') : (B.universityEn || '')) + '</span></div>' +
+        ((ar ? (B.universityAr || '') : (B.universityEn || ''))
+          ? '<span>' + esc(ar ? B.universityAr : B.universityEn) + '</span>' : '') + '</div>' +
       '<div class="rg-sw">' +
         '<button type="button" id="swLang" aria-label="Language">' + (ar ? 'EN' : 'ع') + '</button>' +
         '<button type="button" id="swTheme" aria-label="Theme">' + icon() + '</button>' +

@@ -1,6 +1,6 @@
 {
-  "name": "Faculty of Nursing · Attendance",
-  "short_name": "Nursing",
+  "name": "Institution · Attendance",
+  "short_name": "Institution",
   "id": "/Attendance-app/nursing-student/",
   "start_url": "./",
   "scope": "./",

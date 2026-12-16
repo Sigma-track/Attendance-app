@@ -1,6 +1,6 @@
 /* SigmaCard - offline shell. Network first, so an update lands on the
    next reload and the app still opens with no connection. */
-var CACHE = 'attendance-sigmacard-v3';
+var CACHE = 'attendance-sigmacard-v4';
 var SHELL = [
   "./index.html",
   "./app.css",
@@ -17,14 +17,10 @@ var SHELL = [
   "./fonts/el-messiri/arabic-500.woff2",
   "./fonts/el-messiri/arabic-600.woff2",
   "./fonts/el-messiri/arabic-700.woff2",
-  "./assets/faculty-badge.png",
-  "./assets/university-mark.png",
-  "./assets/university-mark-dark.png",
   "./assets/sigmatrack-full-dark.png",
   "./assets/sigmatrack-badge.png",
   "./assets/sigmatrack-badge-dark.png",
   "./sigmatrack-logo.png",
-  "./mark.svg",
   "./icon-192.png",
   "./icon-512.png"
 ];

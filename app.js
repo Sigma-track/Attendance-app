@@ -29,9 +29,10 @@
   var DEFAULT_PROFILE = (BRAND.active && PROFILES[BRAND.active])
     ? BRAND.active : (PROFILE_ORDER[0] || 'default');
 
-  /* One-time move. The root build used to carry the university as `bue`; it is
-     `nursing` now, the same key the faculty's own build uses. A phone that
-     recorded lectures under the old key gets them under the new one, once.
+  /* One-time move. The root build used to carry this institution under an older
+     key; it is `nursing` now, the same key the faculty's own build uses. A phone
+     that recorded lectures under the old key gets them under the new one, once.
+     The old key is kept verbatim: it is what a phone still has on it.
      Nothing is deleted, and nothing is overwritten: a key that already holds a
      value under the new name is left exactly as it is, so a device that has
      records under both names keeps both and simply sees the new one. */

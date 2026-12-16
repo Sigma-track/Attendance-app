@@ -50,13 +50,16 @@ window.BRAND = {
       logo: 'sigmatrack-logo.png',
       logoDark: 'assets/sigmatrack-full-dark.png'
     },
-    /* The Faculty of Nursing, reachable from inside the app: the identity
+    /* The nursing institution, reachable from inside the app: the identity
        screen switches between this institution and SigmaTrack on the same
        phone, and each keeps its own lectures, students and sheet. The key is
        the same one the faculty's own build uses, so a doctor who has used
        /nursing/ on this phone finds those lectures here too. */
     nursing: {
-      name: 'The British University in Egypt',
+      /* No institution's name, crest or badge in a public build: the
+         organisation that runs this copy sets its own identity in its own
+         config. A blank name keeps the neutral placeholder below. */
+      name: 'Institution',
       /* Inside the hub every institution the hub carries can switch, so a
          doctor who moves to this one can move back. The faculty's own build
          uses its own config in faculties/nursing/, which leaves this out, and
@@ -68,14 +71,15 @@ window.BRAND = {
       lectureTypes: true,
       short: 'N',
       mark: '',
-      logo: 'bue-logo.png',
-      /* The faculty this build is sold to, and the university under it. The
-         header shows the faculty large and the university small underneath.
-         Leave the university pair empty and that line disappears. */
-      facultyAr: 'كلية التمريض',
-      facultyEn: 'Faculty of Nursing',
-      universityAr: 'الجامعة البريطانية في مصر',
-      universityEn: 'British University in Egypt',
+      logo: '',
+      /* The institution this build is sold to, and the university under it.
+         The header shows the institution large and the university small
+         underneath. Leave the university pair empty and that line disappears,
+         which is what a build on a public repository does: no real name. */
+      facultyAr: 'مؤسسة تعليمية',
+      facultyEn: 'Institution',
+      universityAr: '',
+      universityEn: '',
       /* The list now carries two nursing entries: this one is the doctor's
          app, and the row under it opens the student page. The role line is
          what tells a doctor reading the list which one is which. */
@@ -85,18 +89,15 @@ window.BRAND = {
          app asks that server whether a window is open and shows the light on
          the lecture he is running. A profile without this shows no light. */
       selfReg: true,
-      /* The badge beside the name: a square PNG for this faculty, transparent
-         background, drawn at the same box as the letter. Empty falls back to
-         the letter in `short`. */
-      badgeLogo: 'assets/faculty-badge.png',
-      /* The university's crest, drawn beside the faculty badge in the faculty
-         row so the row carries both marks as one lockup. The official crest,
-         cut to its own shield silhouette. On a white row the cut sits on a
-         white plate in the same silhouette, which is invisible there; on the
-         dark theme it is the bare cut, with no plate behind it, so the flag's
-         black band and the shield's lower edge sit on the dark card. */
-      uniLogo: 'assets/university-mark.png',
-      uniLogoDark: 'assets/university-mark-dark.png',
+      /* The badge beside the name: a square PNG for this institution, drawn at
+         the same box as the letter. Empty falls back to the letter in `short`,
+         which is how a build with no institution artwork looks. */
+      badgeLogo: '',
+      /* The university's crest, drawn beside the badge so the row carries both
+         marks as one lockup. Empty here: a public build ships no crest, and the
+         institution that runs this copy points these at its own artwork. */
+      uniLogo: '',
+      uniLogoDark: '',
       /* This institution's own Google Sheets Web App. A profile without one
          falls back to `cloud` below. */
       cloud: {
@@ -112,15 +113,15 @@ window.BRAND = {
     {
       id: 'nursing-student',
       href: 'nursing-student/',
-      facultyAr: 'كلية التمريض',
-      facultyEn: 'Faculty of Nursing',
+      facultyAr: 'مؤسسة تعليمية',
+      facultyEn: 'Institution',
       roleAr: 'تسجيل الطلبة',
       roleEn: 'Student registration',
       subAr: 'صفحة الطالب وشاشة التسجيل',
       subEn: 'Student page and the registration screen',
-      badgeLogo: 'assets/faculty-badge.png',
-      uniLogo: 'assets/university-mark.png',
-      uniLogoDark: 'assets/university-mark-dark.png'
+      badgeLogo: '',
+      uniLogo: '',
+      uniLogoDark: ''
     }
   ],
 

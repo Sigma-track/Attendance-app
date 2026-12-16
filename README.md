@@ -296,8 +296,9 @@ own phone, and it keeps working when the hall has no signal:
 `app.css`, `app.js`, `brand.config.js`, `Code.gs` (the Apps
 Script for the optional Google Sheets link; it is not part of the site),
 `jsQR.js` (the QR decoder, bundled locally), `manifest.json`, `sw.js`, icons, font,
-`bue-logo.png` and `mark.svg` (the BUE profile), `sigmatrack-logo.png` (the
-product logo).
+`sigmatrack-logo.png` (the product logo). No institution's name or crest is in
+this repository: a build that runs for one fills its own identity into its own
+config, and every mark here is SigmaTrack's.
 
 `index.html` at the root is the hand-over page described above, not the app.
 The app's page is `products/sigmadraft/index.html`: it keeps the old

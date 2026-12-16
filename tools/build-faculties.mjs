@@ -43,7 +43,7 @@ const GENERATED = new Set(['brand.config.js', 'sw.js', 'manifest.json', 'index.h
    (a faculty build draws its own), the sheet script and the repo readme. A
    faculty build ships what it uses, so its offline cache carries no other
    institution's artwork. */
-const UNUSED = ['bue-logo.png', 'sigmatrack-logo-v2.png', 'sigmatrack-logo-v2-clean.png',
+const UNUSED = ['sigmatrack-logo-v2.png', 'sigmatrack-logo-v2-clean.png',
   'sigmatrack-lockup-dark.png', 'sigmatrack-lockup-navy.png', 'sigmatrack-mark.png',
   'icon-maskable-512.png', 'Code.gs', 'README.md',
   /* the hub's own files: the list of systems, and its styles and script */
@@ -198,12 +198,13 @@ function buildOne(id, outRoot) {
     '$1' + esc(man.short_name) + '$2');
   fs.writeFileSync(path.join(out, 'index.html'), html);
 
-  /* the badge doubles as the install icon */
-  const badge = path.join(out, 'assets', path.basename(p.badgeLogo || 'faculty-badge.png'));
+  /* The badge doubles as the install icon. A build with no badge artwork keeps
+     the SigmaTrack icons it ships, so no institution's mark is ever copied. */
+  const badge = p.badgeLogo ? path.join(out, 'assets', path.basename(p.badgeLogo)) : '';
   if (p.badgeLogo && fs.existsSync(path.join(out, p.badgeLogo))) {
     fs.copyFileSync(path.join(out, p.badgeLogo), path.join(out, 'icon-192.png'));
     fs.copyFileSync(path.join(out, p.badgeLogo), path.join(out, 'icon-512.png'));
-  } else if (fs.existsSync(badge)) {
+  } else if (badge && fs.existsSync(badge)) {
     fs.copyFileSync(badge, path.join(out, 'icon-192.png'));
     fs.copyFileSync(badge, path.join(out, 'icon-512.png'));
   }

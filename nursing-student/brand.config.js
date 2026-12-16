@@ -13,17 +13,16 @@
    --------------------------------------------------------------------------- */
 window.STUDENT_BRAND = {
   id: 'nursing-student',
-  nameEn: 'Faculty of Nursing',
-  nameAr: 'كلية التمريض',
-  universityEn: 'British University in Egypt',
-  universityAr: 'الجامعة البريطانية في مصر',
-  badge: '../../assets/faculty-badge.png',
-  /* The mark as the icon shows it: white tile in light, teal tile in dark,
-     chosen by the theme the page is showing. */
-  badgeTile: '../badge-tile.png',
-  badgeTileDark: '../badge-tile-dark.png',
-  crest: '../../assets/university-mark.png',
-  crestDark: '../../assets/university-mark-dark.png',
+  /* A neutral placeholder, not a real institution: this page is on a public
+     repository, so it carries no organisation's name or crest. Whoever runs a
+     copy fills these in on their own build. */
+  nameEn: 'Institution',
+  nameAr: 'مؤسسة تعليمية',
+  universityEn: '',
+  universityAr: '',
+  badge: '../../assets/sigmatrack-badge.png',
+  crest: '',
+  crestDark: '',
   /* The faculty's own deployment, the same one the doctor app uses. */
   api: 'https://script.google.com/macros/s/AKfycbynhoqK6Y_FmooqenEqboYD3pM85PfLIzvI04Rytd4mLJSRKuW_kwViD8A4vupLg2IW-Q/exec',
   cache: 'attendance-student'
@@ -33,13 +32,11 @@ window.STUDENT_BRAND = {
    key seed: the doctor types the App Key once on his phone. */
 window.REG_BRAND = {
   id: 'nursing-student-reg',
-  nameEn: 'Faculty of Nursing',
-  nameAr: 'كلية التمريض',
-  universityEn: 'British University in Egypt',
-  universityAr: 'الجامعة البريطانية في مصر',
-  badge: '../../assets/faculty-badge.png',
-  badgeTile: '../badge-tile.png',
-  badgeTileDark: '../badge-tile-dark.png',
+  nameEn: 'Institution',
+  nameAr: 'مؤسسة تعليمية',
+  universityEn: '',
+  universityAr: '',
+  badge: '../../assets/sigmatrack-badge.png',
   api: window.STUDENT_BRAND.api,
   cache: 'attendance-nursing-student',
   keySeed: ''

@@ -32,7 +32,7 @@ const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..')
 const OUT = path.join(ROOT, 'products');
 
 const SHARED = ['app.js', 'app.css', 'product.css', 'i18n.js', 'jsQR.js',
-  'xlsx.mini.min.js', 'inter-var.woff2', 'mark.svg', 'sigmatrack-logo.png',
+  'xlsx.mini.min.js', 'inter-var.woff2', 'sigmatrack-logo.png',
   'sigmatrack-logo-v2.png', 'sigmatrack-logo-v2-clean.png', 'sigmatrack-lockup-dark.png',
   'sigmatrack-lockup-navy.png', 'sigmatrack-mark.png',
   /* Another institution's crest. A product is SigmaTrack's own identity, so it
@@ -121,9 +121,8 @@ function swFor(p) {
     './fonts/el-messiri.css',
     './fonts/el-messiri/arabic-400.woff2', './fonts/el-messiri/arabic-500.woff2',
     './fonts/el-messiri/arabic-600.woff2', './fonts/el-messiri/arabic-700.woff2',
-    './assets/faculty-badge.png', './assets/university-mark.png', './assets/university-mark-dark.png',
     './assets/sigmatrack-full-dark.png', './assets/sigmatrack-badge.png', './assets/sigmatrack-badge-dark.png',
-    './sigmatrack-logo.png', './mark.svg', './icon-192.png', './icon-512.png'];
+    './sigmatrack-logo.png', './icon-192.png', './icon-512.png'];
   if (p.student) {
     shell.push('./student/', './student/index.html', './student/student.js', './student/student.css',
       './student/manifest.json');

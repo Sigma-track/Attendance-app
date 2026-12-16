@@ -1,8 +1,8 @@
 {
   "id": "./",
-  "name": "Faculty of Nursing — Attendance",
-  "short_name": "Nursing",
-  "description": "Faculty of Nursing lecture attendance: today’s lectures, live check-in, and attendance sheets.",
+  "name": "Institution — Attendance",
+  "short_name": "Institution",
+  "description": "Institution lecture attendance: today’s lectures, live check-in, and attendance sheets.",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
