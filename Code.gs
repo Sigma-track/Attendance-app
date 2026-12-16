@@ -67,7 +67,10 @@ var STUDENT_HEADERS = ['ID', 'Name', 'QR code', 'Group', 'Level'];
 var GROUPS_HEADERS = ['Doctor ID', 'Groups'];
 var MESSAGE_HEADERS = ['Doctor ID', 'Text', 'Sender', 'Date', 'Read', 'Key'];
 var DOCTOR_HEADERS = ['Doctor ID', 'Name', 'Role', 'Live now', 'Status', 'Status note', 'Title', 'PIN'];
-var ROLES = ['Admin', 'Supervisor', 'Doctor'];
+/* The roles a Doctors-tab row may carry. DeptHead reads the reports and
+   changes nothing; Student is a SigmaSpot row that registers itself and never
+   opens a lecture. */
+var ROLES = ['Admin', 'Supervisor', 'DeptHead', 'Doctor', 'Student'];
 var ATTENDANCE_HEADERS = ['Timestamp', 'Lecture', 'Date', 'Doctor', 'Doctor ID', 'Student ID', 'Name', 'Status', 'Time', 'Key'];
 var SETTINGS_HEADERS = ['Setting', 'Value'];
 var DEFAULT_SETTINGS = { requireDoctorId: true };
@@ -275,6 +278,12 @@ function doGet(e) {
       return json_(out);
     }
     if (action === 'checkin') {
+      /* A head of department reads reports only, and a student never writes a
+         check-in from the doctor's side. */
+      var readerRole = roleOf_(p.id);
+      if (readerRole === 'DeptHead' || readerRole === 'Student') {
+        return json_({ ok: false, code: 'FORBIDDEN', error: 'This role reads the reports only' });
+      }
       /* Fallback for browsers that block the POST. Same payload, same dedupe. */
       var payload = p.data ? JSON.parse(p.data) : { items: [] };
       return json_(writeCheckins_(payload.items || []));
@@ -322,9 +331,10 @@ function doGet(e) {
       return json_(confirmWindow_(p.id, p.window || p.sessionKey));
     }
     if (action === 'attendance') {
-      /* Reports are for an Admin or a Supervisor, never a plain doctor. */
-      if (!hasRole_(p.id, ['Admin', 'Supervisor'])) {
-        return json_({ ok: false, code: 'FORBIDDEN', error: 'Reports need an Admin or a Supervisor' });
+      /* Reports are for an Admin, a Supervisor or a head of department, never a
+         plain doctor and never a student. */
+      if (!hasRole_(p.id, ['Admin', 'Supervisor', 'DeptHead'])) {
+        return json_({ ok: false, code: 'FORBIDDEN', error: 'Reports need an Admin, a Supervisor or a head of department' });
       }
       return json_({ ok: true, rows: readAttendance_(p.lecture, p.date) });
     }
@@ -660,9 +670,14 @@ function migrateRoles_(sh, idx) {
 
 function normalizeRole_(v) {
   var s = clean_(v).toLowerCase();
-  if (s === 'admin' || s === 'administrator') return 'Admin';
-  if (s === 'supervisor' || s === 'sup') return 'Supervisor';
-  if (s === 'doctor' || s === 'dr' || s === 'member') return 'Doctor';
+  if (s === 'admin' || s === 'administrator' || s === 'أدمن' || s === 'ادمن' || s === 'مدير') return 'Admin';
+  if (s === 'supervisor' || s === 'sup' || s === 'مشرف') return 'Supervisor';
+  /* Head of department: reads the reports, edits nothing. */
+  if (s === 'depthead' || s === 'dept head' || s === 'dept-head' || s === 'head' ||
+      s === 'head of department' || s === 'رئيس قسم' || s === 'رئيس القسم') return 'DeptHead';
+  if (s === 'doctor' || s === 'dr' || s === 'member' || s === 'دكتور' || s === 'طبيب') return 'Doctor';
+  /* A student row belongs to SigmaSpot's own registration, not to a lecture. */
+  if (s === 'student' || s === 'طالب' || s === 'طالبة') return 'Student';
   return '';
 }
 function settingsSheet_() { return sheet_(CFG.settingsSheet, SETTINGS_HEADERS); }
@@ -983,7 +998,7 @@ function setRole_(actorId, targetId, role, live) {
     else if (lv === 'no' || lv === 'false' || lv === '0' || lv === 'off') wantsLive = false;
     else return { ok: false, code: 'BAD_LIVE', error: 'Live now must be Yes or No' };
   }
-  if (!wanted && wantsLive === null) return { ok: false, code: 'BAD_ROLE', error: 'Role must be Admin, Supervisor or Doctor' };
+  if (!wanted && wantsLive === null) return { ok: false, code: 'BAD_ROLE', error: 'Role must be Admin, Supervisor, DeptHead, Doctor or Student' };
   var target = doctorById_(targetId);
   if (!target) return { ok: false, code: 'NO_DOCTOR', error: 'Doctor ID not found' };
   /* Never let the last Admin demote themselves: the app would lose Settings
@@ -1495,6 +1510,9 @@ function openWindow_(actorId, spec) {
   ensureSelfReg_();
   var d = doctorById_(actorId);
   if (!d) return { ok: false, code: 'FORBIDDEN', error: 'Only a doctor can open registration' };
+  if (d.role === 'DeptHead' || d.role === 'Student') {
+    return { ok: false, code: 'FORBIDDEN', error: 'Only a doctor can open registration' };
+  }
   if (d.status === 'Frozen') return { ok: false, code: 'FROZEN', error: 'Your account is frozen, ask the admin' };
   var s = spec || {};
   var course = clean_(s.course), type = clean_(s.type);

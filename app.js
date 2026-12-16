@@ -1189,8 +1189,22 @@
   }
   /* The Settings screen and the team belong to the Admin. */
   function isAdmin() { return !!(meVerified() && roleOf() === 'Admin'); }
-  /* Reports, merging other doctors' sheets and exporting: Admin or Supervisor. */
-  function canReport() { var r = roleOf(); return meVerified() && (r === 'Admin' || r === 'Supervisor'); }
+  /* Reports and exporting: Admin, Supervisor, or a head of department, who
+     reads them and changes nothing. Merging other doctors' sheets stays with
+     the Admin and the Supervisor because it writes. */
+  function canReport() { var r = roleOf(); return meVerified() && (r === 'Admin' || r === 'Supervisor' || r === 'DeptHead'); }
+  /* A head of department reads only: every write is hidden or refused. */
+  function readOnlyRole() { return roleOf() === 'DeptHead'; }
+  /* The role as the doctor reads it, in the language of the app. */
+  function roleLabel(r) {
+    var v = String(r || '');
+    if (v === 'Admin') return ui('Admin', 'أدمن');
+    if (v === 'Supervisor') return ui('Supervisor', 'مشرف');
+    if (v === 'DeptHead') return ui('DeptHead', 'رئيس قسم');
+    if (v === 'Student') return ui('Student', 'طالب');
+    if (v === 'Doctor') return ui('Doctor', 'دكتور');
+    return v;
+  }
   function settingsLine() {
     var who = db.me && db.me.name ? db.me.name : 'No doctor';
     return who + ' \u00b7 ' + (cloudOn() ? 'Sheets connected' : 'Sheets off');
@@ -5654,7 +5668,7 @@
   }
 
   var TITLE_LIST = ['Professor', 'Assistant Professor', 'Lecturer', 'Assistant Lecturer', 'Teaching Assistant'];
-  var ROLE_LIST = ['Admin', 'Supervisor', 'Doctor'];
+  var ROLE_LIST = ['Admin', 'Supervisor', 'DeptHead', 'Doctor', 'Student'];
 
   /* Everyone in the Doctors tab, and the role each one carries. The admin
      changes a role here instead of opening the sheet. */
@@ -5685,8 +5699,8 @@
         /* Your own row is read-only here, so an Admin cannot lock the app out of
            Settings by demoting the last admin by accident. */
         var chip = mine
-          ? '<span class="tchip static r-' + esc(String(d.role || '').toLowerCase()) + '">' + esc(d.role) + '</span>'
-          : '<button class="tchip r-' + esc(String(d.role || '').toLowerCase()) + '" data-edit="' + esc(d.id) + '" type="button">' + esc(d.role) + '</button>';
+          ? '<span class="tchip static r-' + esc(String(d.role || '').toLowerCase()) + '">' + esc(roleLabel(d.role)) + '</span>'
+          : '<button class="tchip r-' + esc(String(d.role || '').toLowerCase()) + '" data-edit="' + esc(d.id) + '" type="button">' + esc(roleLabel(d.role)) + '</button>';
         var liveBtn = mine
           ? '<span class="tlive static' + (d.live ? ' on' : '') + '">Live now ' + (d.live ? 'Yes' : 'No') + '</span>'
           : '<button class="tlive' + (d.live ? ' on' : '') + '" data-live="' + esc(d.id) + '" data-liveon="' + (d.live ? '1' : '0') + '" type="button" aria-label="Live now for ' + esc(d.name) + '">Live now ' + (d.live ? 'Yes' : 'No') + '</button>';
@@ -5702,7 +5716,7 @@
       return '<li class="teamrow editing">' + head +
         '<div class="troles">' + ROLE_LIST.map(function (r) {
           return '<button class="trole' + (d.role === r ? ' on' : '') + '" data-set="' + esc(d.id) +
-            '" data-role="' + r + '" type="button">' + r + '</button>';
+            '" data-role="' + r + '" type="button">' + esc(roleLabel(r)) + '</button>';
         }).join('') +
         '<button class="tcancel" data-cancel="1" type="button">Cancel</button></div></li>';
     }).join('') || '<li class="teamrow"><div class="tinfo"><h2>No doctors yet</h2><p>The Doctors tab has no rows.</p></div></li>';
@@ -6659,6 +6673,13 @@
       renderSignIn();
       doctorSignIn(id).then(function (r) {
         signin.busy = false;
+        /* A student row belongs to SigmaSpot's own registration page. The
+           doctor's app does not sign it in. */
+        if (r.ok && r.doctor && String(r.doctor.role || '') === 'Student') {
+          signin.error = ui('This is a student account. Students register from the student page, not from this app.',
+                            'الحساب ده حساب طالب. الطالب بيسجل من صفحة الطالب، مش من التطبيق ده.');
+          return renderSignIn();
+        }
         if (r.ok) { signedIn(r.doctor); return; }
         /* A Web App still on the old script asks for a PIN the app no longer
            has. It says so plainly instead of pretending the ID is wrong. */

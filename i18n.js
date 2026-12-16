@@ -479,6 +479,8 @@
   "Doctor": "دكتور",
   "Admin": "أدمن",
   "Supervisor": "مشرف",
+  "DeptHead": "رئيس قسم",
+  "Student": "طالب",
   "Professor": "أستاذ",
   "Lecturer": "مدرّس",
   "Teaching Assistant": "معيد",
