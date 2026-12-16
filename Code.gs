@@ -58,6 +58,7 @@ var CFG = {
   attendanceSheet: 'Attendance',
   doctorsSheet: 'Doctors',
   settingsSheet: 'Settings',
+  coursesSheet: 'Courses',
   /* The script always works on the sheet it is opened from (Extensions >
      Apps Script inside that sheet), so no spreadsheet id is written here: a
      copy of this file can never write into another university's sheet. */
@@ -201,6 +202,10 @@ function doGet(e) {
     }
     if (action === 'coursenames') {
       return json_({ ok: true, names: courseNames_() });
+    }
+    if (action === 'courses') {
+      var cl = readCourses_();
+      return json_({ ok: true, ready: cl.ready, courses: cl.courses, duplicates: cl.duplicates });
     }
     if (action === 'rotatekey') {
       return json_(rotateKey_(p.id));
@@ -1424,6 +1429,90 @@ function courseNames_() {
     }
   }
   return [];
+}
+
+/* ------------------------------------------------------------ the courses */
+
+/* One row per course: the code a doctor picks when starting a lecture, the name
+   it stands for, the academic year it belongs to, the term it runs in, and the
+   department that teaches it. The year is what the app filters by (first to
+   fourth); the term sits beside it as a field of its own, so a course keeps its
+   semester and the list still reads year by year.
+   Nothing is created here. A sheet with no Courses tab reads as an empty list
+   with ready:false, because adding a tab changes the institution's own sheet
+   and only its admin does that. */
+var COURSE_HEADERS = ['Code', 'Name', 'Year', 'Semester', 'Department'];
+
+function coursesTab_() {
+  return book_().getSheetByName(CFG.coursesSheet || 'Courses');
+}
+
+/* A year written any of the ways a list gets written, as 1 to 4. Empty when the
+   cell says something else, so a stray note never becomes a year. */
+function courseYear_(v) {
+  var s = clean_(v).toLowerCase();
+  if (!s) return '';
+  if (s === '1' || s === '2' || s === '3' || s === '4') return s;
+  /* «الفرقة الأولى» and «أولى» and «First year» are the same year, so the word
+     is looked for anywhere in the cell, not only at its start. */
+  if (s.indexOf('first') > -1 || s.indexOf('أول') > -1 || s.indexOf('اول') > -1) return '1';
+  if (s.indexOf('second') > -1 || s.indexOf('تاني') > -1 || s.indexOf('ثاني') > -1) return '2';
+  if (s.indexOf('third') > -1 || s.indexOf('تالت') > -1 || s.indexOf('ثالث') > -1) return '3';
+  if (s.indexOf('fourth') > -1 || s.indexOf('رابع') > -1) return '4';
+  return '';
+}
+
+/* The term beside the year: 1 or 2. Left empty when the cell says neither. */
+function courseTerm_(v) {
+  var s = clean_(v).toLowerCase();
+  if (!s) return '';
+  if (s === '1' || s === '2') return s;
+  if (s.indexOf('first') > -1 || s.indexOf('أول') > -1 || s.indexOf('اول') > -1) return '1';
+  if (s.indexOf('second') > -1 || s.indexOf('تاني') > -1 || s.indexOf('ثاني') > -1) return '2';
+  return '';
+}
+
+function readCourses_() {
+  var sh = coursesTab_();
+  if (!sh) return { ready: false, courses: [], duplicates: [] };
+  var last = sh.getLastRow();
+  if (last < 2) return { ready: true, courses: [], duplicates: [] };
+  var width = Math.max(sh.getLastColumn(), COURSE_HEADERS.length);
+  var values = sh.getRange(1, 1, last, width).getValues();
+  var header = values[0];
+  var cCode = findCol_(header, 'Code');
+  var cName = findCol_(header, 'Name');
+  var cYear = findCol_(header, 'Year');
+  var cTerm = findCol_(header, 'Semester');
+  var cDept = findCol_(header, 'Department');
+  var out = [];
+  var seen = {};
+  var duplicates = [];
+  for (var r = 1; r < values.length; r++) {
+    var row = values[r];
+    var code = clean_(cCode > -1 ? row[cCode] : '');
+    var name = clean_(cName > -1 ? row[cName] : '');
+    if (!code && !name) continue;
+    var key = code.toLowerCase();
+    if (key && seen[key]) { if (duplicates.indexOf(code) < 0) duplicates.push(code); continue; }
+    if (key) seen[key] = true;
+    out.push({
+      code: code,
+      name: name,
+      year: cYear > -1 ? courseYear_(row[cYear]) : '',
+      yearText: cYear > -1 ? clean_(row[cYear]) : '',
+      term: cTerm > -1 ? courseTerm_(row[cTerm]) : '',
+      semester: cTerm > -1 ? clean_(row[cTerm]) : '',
+      department: cDept > -1 ? clean_(row[cDept]) : ''
+    });
+  }
+  /* Fourth year first: a doctor teaching the last year sees his courses at the
+     top of a list he never had to type. */
+  out.sort(function (a, b) {
+    if (a.year !== b.year) return (b.year || '0') > (a.year || '0') ? 1 : -1;
+    return a.code < b.code ? -1 : (a.code > b.code ? 1 : 0);
+  });
+  return { ready: true, courses: out, duplicates: duplicates };
 }
 
 function setSetting_(name, value) {
