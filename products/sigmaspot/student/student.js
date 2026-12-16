@@ -542,17 +542,28 @@
   }
   function head() {
     var ar = lang() === 'ar';
-    return '<div class="st-head">' +
-      /* The platform's mark alone, on the page background: no plate behind it,
-         in either theme. It is the same artwork the app header uses, so the
-         mark never changes shape between the app and this page. */
-      '<span class="st-mark"><img src="' + esc(B.badge || '../assets/sigmatrack-badge.png') + '" alt=""></span>' +
-      '<span class="st-names"><b>' + esc(ar ? (B.nameAr || '') : (B.nameEn || '')) + '</b>' +
-        '<span>' + esc(ar ? (B.universityAr || '') : (B.universityEn || '')) + '</span></span>' +
-      '<span class="st-sw">' +
+    var name = ar ? (B.nameAr || '') : (B.nameEn || '');
+    var uni = ar ? (B.universityAr || '') : (B.universityEn || '');
+    /* The platform's own page names itself once, in the lockup at the foot, so
+       the header is the mark alone: a small mark with the same name beside it
+       read as two separate things instead of one brand. A build that belongs to
+       an institution keeps its name up here, because the lockup is not its. */
+    var own = (name === 'سيجما تراك' || name === 'SigmaTrack') && !uni;
+    var sw = '<span class="st-sw">' +
         '<button type="button" id="swLang" aria-label="Language">' + (ar ? 'EN' : 'ع') + '</button>' +
         '<button type="button" id="swTheme" aria-label="Theme">' + THEME_ICON() + '</button>' +
-      '</span></div>';
+      '</span>';
+    /* The platform's own build wears the same lockup at the top as at the foot,
+       small: one brand, twice on the page, never a mark beside a repeated name.
+       A build that belongs to an institution keeps its mark and its own name,
+       because the lockup is not its. */
+    if (own) {
+      return '<div class="st-head st-head--lock">' + lockupMarkup('st-lock-top') + sw + '</div>';
+    }
+    return '<div class="st-head">' +
+      '<span class="st-mark"><img src="' + esc(B.badge || '../assets/sigmatrack-badge.png') + '" alt=""></span>' +
+      '<span class="st-names"><b>' + esc(name) + '</b>' + (uni ? '<span>' + esc(uni) + '</span>' : '') + '</span>' +
+      sw + '</div>';
   }
   /* The number is the identity; the name is never typed. The page asks the
      server as he types, shows the name the sheet holds, and lets him say yes.
@@ -681,15 +692,108 @@
      platform under both. A build with no product name (the faculty's own page)
      shows the two it always did, and a build whose institution is the platform
      itself names it once instead of twice. */
-  function footLine() {
+  /* The three sections under the card: what to do when something goes wrong,
+     how the page is used, and what counts as cheating. Native details and
+     summary, so they open and close with no script of ours and a phone's own
+     reader announces them properly. The first one is open, because the number
+     that is not on the list is the thing a student meets first. */
+  var HELP = {
+    ar: [
+      { title: 'مشاكل شائعة وحلولها', open: true, kind: 'faq', items: [
+        ['رقمي غير موجود في القائمة', 'راجع الرقم الذي أدخلته أولًا. إذا كان صحيحًا، فراجع الدكتور قبل نهاية المحاضرة لتسجيلك في كشف المحاضرة.'],
+        ['ضغطت ولم يظهر تأكيد', 'انتظر حتى تنتهي رسالة التحقق. إذا لم تظهر رسالة «تم تسجيل حضورك»، فحدّث الصفحة وأعد المحاولة.'],
+        ['ظهرت رسالة «لا توجد محاضرة مفتوحة الآن»', 'لم يفتح الدكتور التسجيل بعد. انتظر قليلًا ثم حدّث الصفحة. إن كنت داخل القاعة ولم يُفتح التسجيل، فذلك شأن الدكتور.'],
+        ['ظهرت رسالة أن التسجيل مغلق أو أن الوقت انتهى', 'انتهت مدة التسجيل. يُرفض التسجيل بعد الإغلاق، أو يُسجَّل متأخرًا بوقت الضغط ويظهر ذلك للدكتور.'],
+        ['خدمة الموقع لا تعمل', 'فعّل خدمة الموقع في الهاتف، واسمح للمتصفح باستخدامها، ثم أعد الضغط على زر التسجيل.'],
+        ['ظهرت رسالة أنك خارج نطاق القاعة', 'اقترب من مكان المحاضرة ثم أعد الضغط. التسجيل من خارج النطاق لا يُحتسب حضورًا.'],
+        ['ضغطت مرتين', 'الضغطة الثانية تأكيد للحضور وليست تسجيلًا مكررًا. والتسجيل المكرر يرفضه التطبيق برسالة واضحة.'],
+        ['لا يوجد اتصال بالإنترنت', 'يُحفظ التسجيل على هاتفك ويُرسل تلقائيًا عند عودة الشبكة. ويُحتسب بوقت الضغط، لا بوقت الإرسال.']
+      ]},
+      { title: 'تعليمات الاستخدام', open: false, kind: 'steps', items: [
+        'افتح رابط المحاضرة من هاتفك، وأنت داخل القاعة.',
+        'اكتب رقم الطالب في الحقل المخصص. يظهر الاسم من القائمة.',
+        'اضغط زر «أنا هنا» أثناء فتح التسجيل.',
+        'اضغط «أكدت حضوري» لتأكيد وجودك في القاعة.',
+        'تأكد من ظهور رسالة «تم تسجيل حضورك». وإذا ظهر أن التسجيل بانتظار الشبكة، فهو محفوظ وسيُرسل تلقائيًا.',
+        'راجع الوقت والمسافة المعروضين على الشاشة. وإذا ظهرت مسافة خارج النطاق، فأعد التسجيل من داخل القاعة.'
+      ]},
+      { title: 'تحذيرات من الغش في الحضور', open: false, kind: 'warn', items: [
+        ['التسجيل بالنيابة عن زميل.', 'يرفض التطبيق تسجيل أكثر من طالب من هاتف واحد في المحاضرة نفسها. ومن يفعل ذلك يُعرض نفسه للمساءلة التأديبية وفق اللوائح المعتمدة.'],
+        ['مشاركة رابط المحاضرة مع من ليس داخل القاعة.', 'يُعرض التسجيل للمراجعة ويُلغى، ويُعرض صاحب الرابط للمساءلة التأديبية.'],
+        ['تزييف الموقع أو استخدام تطبيقات تغيير الموقع.', 'يُرفض التسجيل، ويُحال الطالب إلى لجنة الانضباط.'],
+        ['التسجيل من خارج القاعة.', 'لا يُحتسب حضورًا، حتى لو ظهرت رسالة أن التسجيل حُفظ.'],
+        ['استخدام هاتف زميل.', 'يرفض التطبيق التسجيل، ويُعرض الطالبان للمساءلة التأديبية.'],
+        ['التلاعب بوقت الهاتف أو محاولة التسجيل بعد إغلاق النافذة.', 'يُسجَّل وقت الضغط الفعلي، ويُعرض التسجيل للمراجعة، ويُعرض الطالب للمساءلة التأديبية.']
+      ]}
+    ],
+    en: [
+      { title: 'Common problems, and what to do', open: true, kind: 'faq', items: [
+        ['My number is not on the list', 'Check the number you typed first. If it is right, speak to the doctor before the lecture ends so he can add you to the roster.'],
+        ['I tapped and no confirmation appeared', 'Wait for the check to finish. If "your attendance is recorded" does not appear, reload the page and try again.'],
+        ['It says "no lecture is open now"', 'The doctor has not opened registration yet. Wait a little and reload. If you are in the hall and it is still closed, that is the doctor\'s side.'],
+        ['It says registration is closed or the time is over', 'The window has ended. A tap after it closes is refused, or recorded as late with the time it was taken, and the doctor sees that.'],
+        ['Location does not work', 'Turn location on in the phone, allow the browser to use it, then tap the button again.'],
+        ['It says I am outside the hall', 'Move closer to where the lecture is and tap again. A tap from outside the radius does not count as attendance.'],
+        ['I tapped twice', 'The second tap confirms the first; it is not a second registration. A repeat is refused with a clear message.'],
+        ['There is no internet', 'The tap is kept on your phone and sent by itself when the network comes back. It counts from the time you tapped, not the time it was sent.']
+      ]},
+      { title: 'How to use the page', open: false, kind: 'steps', items: [
+        'Open the lecture link on your phone while you are in the hall.',
+        'Type your student number in the field. The name comes from the list.',
+        'Tap "I am here" while registration is open.',
+        'Tap "I confirmed" to confirm you are in the hall.',
+        'Make sure "your attendance is recorded" appears. If it says the tap is waiting for the network, it is saved and will be sent by itself.',
+        'Check the time and the distance on the screen. If the distance is outside the radius, register again from inside the hall.'
+      ]},
+      { title: 'Warnings about attendance fraud', open: false, kind: 'warn', items: [
+        ['Registering for a classmate.', 'The app refuses more than one student from the same phone in the same lecture. Anyone who does it exposes himself to disciplinary action under the approved rules.'],
+        ['Sharing the lecture link with someone outside the hall.', 'The registration is reviewed and cancelled, and the person who shared the link faces disciplinary action.'],
+        ['Faking the location, or using an app that changes it.', 'The registration is refused and the student is referred to the discipline committee.'],
+        ['Registering from outside the hall.', 'It does not count as attendance, even when the app says the tap was saved.'],
+        ['Using a classmate\'s phone.', 'The app refuses the registration, and both students face disciplinary action.'],
+        ['Changing the phone clock, or trying to register after the window closed.', 'The real time of the tap is recorded, the registration is reviewed, and the student faces disciplinary action.']
+      ]}
+    ]
+  };
+
+  function helpSections() {
     var ar = lang() === 'ar';
-    var name = (ar ? B.nameAr : B.nameEn) || '';
-    var prod = (ar ? B.productAr : B.productEn) || '';
-    var parts = [];
-    if (name && name !== 'سيجما تراك' && name !== 'SigmaTrack') parts.push(esc(name));
-    if (prod) parts.push(esc(prod));
-    parts.push('SigmaTrack');
-    return '<p class="st-foot">' + parts.join(' · ') + '</p>';
+    var set = HELP[ar ? 'ar' : 'en'] || HELP.ar;
+    var out = '<section class="st-help">';
+    set.forEach(function (sec) {
+      var body = '';
+      if (sec.kind === 'steps') {
+        body = '<ol class="st-steps">' + sec.items.map(function (x) {
+          return '<li>' + esc(x) + '</li>';
+        }).join('') + '</ol>';
+      } else if (sec.kind === 'warn') {
+        body = '<ul class="st-warn">' + sec.items.map(function (x) {
+          return '<li><b>' + esc(x[0]) + '</b>' + esc(x[1]) + '</li>';
+        }).join('') + '</ul>';
+      } else {
+        body = '<dl class="st-faq">' + sec.items.map(function (x) {
+          return '<dt>' + esc(x[0]) + '</dt><dd>' + esc(x[1]) + '</dd>';
+        }).join('') + '</dl>';
+      }
+      out += '<details class="st-acc"' + (sec.open ? ' open' : '') + '>' +
+        '<summary><span class="st-acc-t">' + esc(sec.title) + '</span>' +
+        '<svg class="st-acc-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></summary>' +
+        '<div class="st-acc-b">' + body + '</div></details>';
+    });
+    return out + '</section>';
+  }
+
+  /* The platform's own lockup, the same artwork the doctor's page ends on: the
+     navy one on a light page, the white one on the dark. One function, so the
+     top and the foot can never drift apart. */
+  function lockupMarkup(cls) {
+    return '<span class="st-lockwrap ' + (cls || '') + '">' +
+      '<img class="st-lock st-lock--light" src="../sigmatrack-logo.png" alt="SigmaTrack">' +
+      '<img class="st-lock st-lock--dark" src="../assets/sigmatrack-full-dark.png" alt="" aria-hidden="true">' +
+      '</span>';
+  }
+  function footLine() {
+    return '<p class="st-foot">' + lockupMarkup('st-lock-foot') + '</p>';
   }
   function render() {
     var ar = lang() === 'ar';
@@ -700,11 +804,11 @@
     if (B.capture) document.documentElement.setAttribute('data-product', B.capture);
     var app = el('app');
     if (!state.me) {
-      app.innerHTML = head() + identity() + footLine();
+      app.innerHTML = head() + identity() + helpSections() + footLine();
       bindForm();
       return;
     }
-    app.innerHTML = head() + queueStrip() + mainCard() + pendingCard() + resultCard() + footCard() + footLine();
+    app.innerHTML = head() + queueStrip() + mainCard() + pendingCard() + resultCard() + footCard() + helpSections() + footLine();
     bindMain();
   }
 

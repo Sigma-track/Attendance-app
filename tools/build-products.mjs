@@ -133,7 +133,7 @@ function manifestFor(p) {
 
 /* Bumped when a product's own files change, so a phone holding the old
    cache is told to fetch the new screen. */
-const CACHE_VERSION = { sigmacard: 2, sigmaspot: 5 };
+const CACHE_VERSION = { sigmacard: 2, sigmaspot: 6 };
 
 function swFor(p) {
   const shell = ['./index.html', './app.css', './product.css', './app.js', './brand.config.js',

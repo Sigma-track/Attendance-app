@@ -278,3 +278,20 @@ html[data-theme="dark"] .screen.live.spot .spmark.off { background: #26323C; col
 .screen.signin a.srole { color: var(--teal); border-color: var(--teal); }
 .screen.signin .srole.is-on { color: var(--teal); border-color: var(--teal); background: var(--chip, rgba(31, 78, 95, .06)); }
 html[data-theme="dark"] .screen.signin .srole.is-on { background: rgba(127, 208, 230, .12); }
+
+/* ---------------------------------------------------- the sign-in on a wide window
+   Above 1024px the app hands the whole content pane to the screen, and the
+   sign-in screen filled it: the product lockup sat in the middle while the
+   heading, the card and the buttons ran the full width on the other side. The
+   form is one column on a phone, so on a wide window it stays one column, the
+   same width as a phone, centred under the lockup. */
+@media (min-width: 1024px) {
+  .screen.signin { padding-left: 0; padding-right: 0; }
+  .screen.signin .sbrand,
+  .screen.signin .smain {
+    width: 100%; max-width: 430px;
+    margin-left: auto; margin-right: auto;
+    box-sizing: border-box;
+  }
+  .screen.signin .sbrand { justify-content: center; }
+}

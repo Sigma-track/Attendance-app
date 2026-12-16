@@ -3,21 +3,45 @@
    looks like the same product: the same teal, the same rounded cards, the
    same font, light and dark.
    --------------------------------------------------------------------------- */
-html, body { height: 100%; }
+/* The page scrolls as a page, not inside a body pinned to one screen: with a
+   body of a fixed height the sections under the card scrolled inside it, the
+   browser's own bars never moved out of the way, and the foot sat outside the
+   part that could be reached. */
+html, body { height: auto; min-height: 100%; }
 body { background: #F4F6F8; }
 
 .st {
   width: 100%;
   max-width: 430px;
+  /* 100vh on a phone is the tallest the page ever gets: the browser's own bars
+     are counted out of it, so the page is always a little taller than the part
+     you can see, and the first scroll pulls the header up behind the status
+     bar. 100dvh is the height that is actually on screen. */
   min-height: 100vh;
+  min-height: 100dvh;
+  /* A webview that draws the page from the top of the screen (the link opened
+     inside another app) reports no safe-area inset at all, so the header sat
+     under the status bar. The floor is the clearance that keeps it below the
+     bar there; a device that does report the inset gets the larger of the two. */
   padding: calc(18px + env(safe-area-inset-top)) calc(16px + env(safe-area-inset-right)) calc(28px + env(safe-area-inset-bottom)) calc(16px + env(safe-area-inset-left));
+  padding-top: max(calc(18px + env(safe-area-inset-top, 0px)), 44px);
   display: flex;
   flex-direction: column;
   gap: 14px;
+  /* On a wide window the page keeps the width of a phone and sits in the
+     middle, instead of hugging one edge of an empty screen. */
+  margin-left: auto;
+  margin-right: auto;
 }
 
 /* header: badge, the two names, and the two switches */
-.st-head { display: flex; align-items: center; gap: 10px; }
+.st-head { display: flex; align-items: center; gap: 10px; position: relative; }
+/* The platform's own build: the full lockup at the start of the row, the two
+   switches at the end. The same artwork as the foot, small. */
+.st-head--lock { justify-content: space-between; min-height: 44px; }
+.st-lockwrap { display: block; min-width: 0; }
+.st-head .st-lock { height: 27px; }
+.st-foot .st-lock { height: 38px; }
 /* The crest sits on the page background: no plate behind it, in either theme.
    The artwork is the cut-out mark, so it reads on white and on the night
    background without a second asset. */
@@ -103,7 +127,15 @@ body { background: #F4F6F8; }
 .st-qdot { width: 9px; height: 9px; flex: 0 0 9px; border-radius: 999px; background: #C77700; margin-top: 5px; }
 .st-warn { color: #C77700 !important; font-size: 12.5px; font-weight: 600; }
 .st-note { font-size: 12px; color: var(--muted); line-height: 1.5; }
-.st-foot { margin-top: auto; font-size: 11.5px; color: var(--label); text-align: center; }
+/* The foot is the platform's lockup, not a line of text: the same artwork the
+   doctor's page ends on, at the width this page can hold. */
+.st-foot { margin-top: auto; padding-top: 26px; display: flex; justify-content: center; }
+/* the lockup, drawn once and used twice: the navy artwork on a light page, the
+   white one on the dark */
+.st-lock { display: block; width: auto; }
+.st-lock--dark { display: none; }
+html[data-theme="dark"] .st-lock--light { display: none; }
+html[data-theme="dark"] .st-lock--dark { display: block; }
 
 /* dark */
 html[data-theme="dark"] body { background: #0B1115; }
@@ -124,7 +156,7 @@ html[data-theme="dark"] .st-result b { color: #E7EDF0; }
 html[data-theme="dark"] .st-result span { color: #ABB7C0; }
 html[data-theme="dark"] .st-queue { background: #2A2213; border-color: #4A3B1C; color: #F0D9A8; }
 html[data-theme="dark"] .st-note { color: #ABB7C0; }
-html[data-theme="dark"] .st-foot { color: #657681; }
+
 html[data-theme="dark"] .st-btn.ghost { color: #8AD6E9; border-color: #26323C; }
 
 /* The number is checked as it is typed: the name comes from the sheet, and the
@@ -190,5 +222,49 @@ html[data-product="spot"] .st-here { background: #0F4A47; border-radius: 26px; b
 html[data-product="spot"] .st-open.stack span { background: #E8F7F2; color: #14795C; }
 html[data-product="spot"] .st-here.saved { background: #E8F7F2; color: #0F4A47; }
 html[data-theme="dark"][data-product="spot"] body { background: #08110F; }
-html[data-theme="dark"][data-product="spot"] .st-here { background: #1B9C79; box-shadow: none; }
+/* The button is the app's own teal in both themes. The green it used to take in
+   the dark was reading as a status light rather than as the product's colour;
+   the countdown pill beside it is what says the window is open. */
+html[data-theme="dark"][data-product="spot"] .st-here { background: #1F4E5F; box-shadow: none; }
 html[data-theme="dark"][data-product="spot"] .st-here.saved { background: #10241F; color: #47D6AE; }
+
+/* ---------------------------------------------------------------------------
+   The three sections under the card: common problems, how the page is used,
+   and the warnings. Native details/summary, drawn with the same card, radius,
+   border and type as everything above them.
+   --------------------------------------------------------------------------- */
+.st-help { display: flex; flex-direction: column; gap: 10px; }
+.st-acc {
+  background: var(--card); border: 1px solid var(--track);
+  border-radius: 20px; overflow: hidden;
+}
+.st-acc > summary {
+  list-style: none; cursor: pointer; display: flex; align-items: center;
+  justify-content: space-between; gap: 10px;
+  padding: 16px 18px; font-size: 15px; font-weight: 700; color: var(--ink);
+}
+.st-acc > summary::-webkit-details-marker { display: none; }
+.st-acc > summary:focus-visible { outline: 2px solid var(--teal); outline-offset: -2px; }
+.st-acc-t { min-width: 0; }
+.st-acc-i { width: 20px; height: 20px; flex: 0 0 auto; color: var(--muted); transition: transform .18s ease; }
+.st-acc[open] .st-acc-i { transform: rotate(180deg); }
+.st-acc-b { padding: 0 18px 16px; }
+.st-faq { margin: 0; }
+.st-faq dt { margin-top: 14px; font-size: 13.5px; font-weight: 700; color: var(--ink); }
+.st-faq dt:first-child { margin-top: 0; }
+.st-faq dd { margin: 4px 0 0; font-size: 13px; line-height: 1.75; color: var(--muted); }
+.st-steps { margin: 0; padding-inline-start: 18px; }
+.st-steps li { margin-top: 9px; font-size: 13px; line-height: 1.75; color: var(--muted); }
+.st-steps li:first-child { margin-top: 0; }
+.st-warn { margin: 0; padding: 0; list-style: none; }
+.st-warn li { margin-top: 12px; font-size: 13px; line-height: 1.75; color: var(--muted); }
+.st-warn li:first-child { margin-top: 0; }
+.st-warn b { display: block; margin-bottom: 2px; font-weight: 700; color: var(--ink); }
+
+html[data-theme="dark"] .st-acc { background: #121A20; border-color: #26323C; }
+html[data-theme="dark"] .st-acc > summary,
+html[data-theme="dark"] .st-faq dt,
+html[data-theme="dark"] .st-warn b { color: #E7EDF0; }
+html[data-theme="dark"] .st-faq dd,
+html[data-theme="dark"] .st-steps li,
+html[data-theme="dark"] .st-warn li { color: #ABB7C0; }
