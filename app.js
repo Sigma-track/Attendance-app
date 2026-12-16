@@ -88,6 +88,16 @@
      number. A build without it (the SigmaTrack product copy) types the lecture
      name by hand. One codebase and one dialog, no second copy to keep in step. */
   var LECTURE_TYPES_ON = !!PROFILE.lectureTypes;
+  /* The departments this build carries. A build that sets none never asks. */
+  var DEPARTMENTS = (PROFILE.departments || []).map(function (d) {
+    if (typeof d === 'string') return { ar: d, en: d };
+    return { ar: String(d.ar || d.en || ''), en: String(d.en || d.ar || '') };
+  }).filter(function (d) { return d.ar || d.en; });
+  function deptLabel(d) { return d ? (I18N.lang() === 'ar' ? (d.ar || d.en) : (d.en || d.ar)) : ''; }
+  function deptByEn(en) {
+    for (var i = 0; i < DEPARTMENTS.length; i++) if (DEPARTMENTS[i].en === en) return DEPARTMENTS[i];
+    return null;
+  }
   /* Only an institution whose profile says so may show the institutions list
      and switch to another one. A faculty build leaves the flag out, so it opens
      on itself with no list, no row in Settings and no route to that screen: the
@@ -3677,6 +3687,13 @@
     bindPrint();
   }
 
+  /* The department a lecture carries, in the reader's language. */
+  function sessionDept(s) {
+    if (!s) return '';
+    if (I18N.lang() === 'ar') return String(s.deptAr || s.dept || '');
+    return String(s.dept || s.deptAr || '');
+  }
+
   function renderSheets() {
     var items = db.sessions.slice().sort(function (a, b) {
       if (a.field_2 !== b.field_2) return String(b.field_2 || '').localeCompare(String(a.field_2 || ''));
@@ -3689,7 +3706,8 @@
       return '<li class="lecrow"><a class="rowcard leccard" data-nav="sheet:' + s.Id + '" href="#">' +
         '<span class="chip">' + ICON_DOC + '</span>' +
         '<div class="txt"><h2>' + codeHtml(sessionName(s)) + '</h2>' +
-        '<p>' + esc(fmtDateShort(s.field_2)) + ' &middot; ' + esc(fmtHM(s.field_3)) + '</p>' +
+        '<p>' + esc(fmtDateShort(s.field_2)) + ' &middot; ' + esc(fmtHM(s.field_3)) +
+          (sessionDept(s) ? ' &middot; ' + esc(sessionDept(s)) : '') + '</p>' +
         '<p class="sub2">' + n + ' of ' + total + ' present</p></div>' +
         (isCancelled(s) ? '<span class="pill upcoming">Cancelled</span>' :
           (isEnded(s) ? '<span class="pill upcoming">Ended</span>' : '<span class="pill open"><i class="dot"></i>LIVE</span>')) +
@@ -4357,6 +4375,24 @@
       setLecture(firstOpen(done, lecType));
       openLectureList(false);
     }
+    /* The department question, only where the build carries departments. */
+    var dlab = document.getElementById('deptLabel'), dsel = document.getElementById('fDept');
+    if (dlab && dsel) {
+      var hasDept = DEPARTMENTS.length > 0;
+      dlab.hidden = !hasDept;
+      dsel.hidden = !hasDept;
+      if (hasDept) {
+        dlab.textContent = ui('DEPARTMENT', 'القسم');
+        var keep = dsel.value;
+        dsel.innerHTML = DEPARTMENTS.map(function (d) {
+          return '<option value="' + esc(d.en) + '">' + esc(deptLabel(d)) + '</option>';
+        }).join('');
+        var lastDept = '';
+        try { lastDept = localStorage.getItem('att.dept.v1') || ''; } catch (e0) { }
+        if (keep && deptByEn(keep)) dsel.value = keep;
+        else if (lastDept && deptByEn(lastDept)) dsel.value = lastDept;
+      }
+    }
     var rsel = document.getElementById('fRoster');
     if (rsel) {
       var mine = rostersMine();
@@ -4439,6 +4475,9 @@
       var m = /^S(\d+)$/.exec(String(s.Title || ''));
       if (m) num = Math.max(num, parseInt(m[1], 10) + 1);
     });
+    var dsel = document.getElementById('fDept');
+    var deptEn = (DEPARTMENTS.length && dsel && !dsel.hidden) ? dsel.value : '';
+    var deptObj = deptByEn(deptEn);
     var rsel = document.getElementById('fRoster');
     var rid = rsel ? rsel.value : '';
     var ro = rid ? rosterById(rid) : null;
@@ -4451,7 +4490,11 @@
       'field_3': nowHM(),
       'field_4': '',
       'DoctorName': doctor,
-      'DoctorId': (db.me && db.me.id) || ''
+      'DoctorId': (db.me && db.me.id) || '',
+      /* the department travels with the record, so a reload and a report both
+         still know which one the lecture belongs to */
+      'dept': deptObj ? deptObj.en : '',
+      'deptAr': deptObj ? deptObj.ar : ''
     };
     if (ro) {
       body.rosterId = ro.id;
@@ -4469,7 +4512,11 @@
            to guess it from the lecture name again */
         type: LECTURE_TYPES_ON ? lecType : 'lecture',
         day: body.day || 0,
+        /* the department the lecture belongs to, when the build has them */
+        dept: deptObj ? deptObj.en : '',
+        deptAr: deptObj ? deptObj.ar : '',
         expected: body.expected || [] };
+      if (deptObj) { try { localStorage.setItem('att.dept.v1', deptObj.en); } catch (e3) { } }
       if (ro) { try { localStorage.setItem(LS_LASTROSTER, ro.id); } catch (e2) { } }
       db.sessions.unshift(s);
       auditAdd({ action: 'start', session: s.Id, sessionLabel: lecture, before: '',

@@ -33,7 +33,19 @@ window.BRAND = {
       /* Numbered lectures, sections, labs and practicals: the start dialog asks
          for the type and the number instead of a typed name, and a number the
          lecturer has already recorded cannot be recorded twice. */
-      lectureTypes: true
+      lectureTypes: true,
+      /* The departments this faculty runs. The start dialog asks which one the
+         lecture belongs to, and the lecture carries it. A build with no
+         `departments` never shows the question. */
+      departments: [
+        { ar: 'التمريض الباطني الجراحي', en: 'Medical-Surgical Nursing' },
+        { ar: 'صحة الأم وحديثي الولادة', en: 'Maternal and Newborn Health' },
+        { ar: 'الأطفال', en: 'Pediatric Nursing' },
+        { ar: 'صحة المجتمع', en: 'Community Health Nursing' },
+        { ar: 'الصحة النفسية', en: 'Mental Health Nursing' },
+        { ar: 'الحالات الحرجة والطوارئ', en: 'Critical Care and Emergency Nursing' },
+        { ar: 'إدارة التمريض', en: 'Nursing Administration' }
+      ]
     }
   },
   product: {
