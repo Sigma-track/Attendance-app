@@ -404,7 +404,7 @@
      message to the visitor's own mail app (mailto), which works with no server.
      Put the form endpoint (a Google Apps Script web app /exec URL) in this one
      variable and the form switches to a JSON POST. Nothing else changes. */
-  var FORM_ENDPOINT = '';
+  var FORM_ENDPOINT = 'https://script.google.com/macros/s/AKfycbzj8wT2EGpxBielkTrEX8VYF552_kPD5Ch_CejvAS7OPewfgfo93TMuuYWWsFhah_SI/exec';
 
   var NAMES = {
     track: { ar: 'سيجما تراك', en: 'SigmaTrack' },

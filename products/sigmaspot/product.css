@@ -145,6 +145,20 @@
 .screen.live.spot .spn.warn { background: #FDECEC; border-color: #F3CFCF; }
 .screen.live.spot .spn.warn b { color: var(--red); }
 
+/* The arrival line: how many of the hall's taps have reached the sheet, and
+   whether the doctor may close yet. */
+.screen.live.spot .sparrive {
+  display: flex; flex-direction: column; gap: calc(2 * var(--k));
+  border: calc(2 * var(--k)) solid var(--track); border-radius: calc(20 * var(--k));
+  padding: calc(14 * var(--k)) calc(18 * var(--k)); background: #fff;
+}
+.screen.live.spot .sparrive b { font-size: max(13px, calc(30 * var(--k))); color: var(--ink); font-variant-numeric: tabular-nums; }
+.screen.live.spot .sparrive span { font-size: max(11px, calc(24 * var(--k))); color: var(--muted); }
+.screen.live.spot .sparrive.ok { background: var(--green-soft); border-color: #CFE3D1; }
+.screen.live.spot .sparrive.ok b { color: var(--green); }
+.screen.live.spot .sparrive.warn { background: #FDECEC; border-color: #F3CFCF; }
+.screen.live.spot .sparrive.warn b { color: var(--red); }
+
 .screen.live.spot .splabel {
   margin: 0; font-size: max(11px, calc(24 * var(--k))); font-weight: 700;
   letter-spacing: .05em; text-transform: uppercase; color: var(--label);
@@ -198,9 +212,17 @@
 .screen.live.spot .spmsg { margin: 0; color: var(--red); font-size: max(12px, calc(27 * var(--k))); }
 .screen.live.spot .spacts { display: flex; flex-direction: column; gap: calc(10 * var(--k)); }
 .screen.live.spot .splink {
-  display: block; margin: calc(16 * var(--k)) calc(40 * var(--k)) 0;
+  display: flex; align-items: center; gap: calc(8 * var(--k));
+  margin: calc(16 * var(--k)) calc(40 * var(--k)) 0;
   font-size: max(11px, calc(24 * var(--k))); color: var(--muted); text-decoration: none;
-  overflow-wrap: anywhere;
+  max-width: 100%; min-width: 0; overflow: hidden; white-space: nowrap;
+}
+.screen.live.spot .splink-label { flex: 0 0 auto; font-weight: 700; }
+/* The address takes what is left and ends in an ellipsis rather than wrapping
+   onto a second line: one line on a 320 px phone, the whole thing on a desk. */
+.screen.live.spot .splink-url {
+  flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis;
+  white-space: nowrap; unicode-bidi: isolate;
 }
 
 /* ------------------------------------------------------------ dark themes
@@ -222,6 +244,12 @@ html[data-theme="dark"] .screen.live.spot .spn.ok { background: #17301D; border-
 html[data-theme="dark"] .screen.live.spot .spn.ok b { color: #7FD08A; }
 html[data-theme="dark"] .screen.live.spot .spn.warn { background: #33171A; border-color: #4A2326; }
 html[data-theme="dark"] .screen.live.spot .spn.warn b { color: #FF9090; }
+html[data-theme="dark"] .screen.live.spot .sparrive { background: #0E1418; border-color: #26323C; }
+html[data-theme="dark"] .screen.live.spot .sparrive b { color: #E7EDF0; }
+html[data-theme="dark"] .screen.live.spot .sparrive.ok { background: #17301D; border-color: #20412A; }
+html[data-theme="dark"] .screen.live.spot .sparrive.ok b { color: #7FD08A; }
+html[data-theme="dark"] .screen.live.spot .sparrive.warn { background: #33171A; border-color: #4A2326; }
+html[data-theme="dark"] .screen.live.spot .sparrive.warn b { color: #FF9090; }
 html[data-theme="dark"] .screen.live.spot .spchip { background: #0E1418; border-color: #26323C; color: #E7EDF0; }
 html[data-theme="dark"] .screen.live.spot .spchip.on { background: #1F4E5F; border-color: #1F4E5F; color: #fff; }
 html[data-theme="dark"] .screen.live.spot .spbtn { background: #1F4E5F; color: #fff; }

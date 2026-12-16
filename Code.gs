@@ -740,7 +740,21 @@ function ensureColumns_(sh, wanted) {
   return indexMap_(header);
 }
 
+/* The roster is read on every tap and only changes when an admin edits the tab,
+   so one answer is reused for a few seconds: the tap path stops paying for a
+   full Students read two hundred times in a minute. */
 function readStudents_() {
+  var cached = null;
+  try { cached = CacheService.getScriptCache().get('students1'); } catch (eC) { cached = null; }
+  if (cached) {
+    try { var parsed = JSON.parse(cached); if (parsed && parsed.length != null) return parsed; } catch (eP) { }
+  }
+  var out = readStudentsSheet_();
+  try { CacheService.getScriptCache().put('students1', JSON.stringify(out), 10); } catch (eQ) { }
+  return out;
+}
+
+function readStudentsSheet_() {
   var sh = studentsSheet_();
   var last = sh.getLastRow();
   if (last < 2) return [];
@@ -1326,7 +1340,7 @@ function keyOf_(date, lecture, studentId) {
 var SELFREG_SHEET = 'SelfReg';
 var SELFREG_HEADERS = ['Tap time', 'Received', 'Lecture', 'Date', 'Course', 'Type', 'Doctor ID',
   'Student ID', 'Name', 'Device', 'Status', 'Late', 'Distance m', 'Accuracy m',
-  'Lat', 'Lng', 'Spot', 'Note', 'Key', 'Stage'];
+  'Lat', 'Lng', 'Spot', 'Note', 'Key', 'Stage', 'Tap ID'];
 
 /* The six Attendance columns the confirmation fills in. They are added by the
    confirmation alone, never by the app's own check-in: the existing app and
@@ -1880,7 +1894,7 @@ function selfRegRows_(windowKey) {
   var cKey = col('Key'), cDev = col('Device'), cSid = col('Student ID'), cStatus = col('Status'),
     cRec = col('Received'),
     cLate = col('Late'), cDist = col('Distance m'), cTap = col('Tap time'), cName = col('Name'),
-    cLat = col('Lat'), cLng = col('Lng');
+    cLat = col('Lat'), cLng = col('Lng'), cTapId = col('Tap ID');
   var rows = [];
   for (var r = 1; r < values.length; r++) {
     var row = values[r];
@@ -1907,6 +1921,7 @@ function selfRegRows_(windowKey) {
       lng: (lng == null || isNaN(lng) ? null : lng),
       noPlace: (lat == null || isNaN(lat)) && (lng == null || isNaN(lng)),
       at: (row[cTap] instanceof Date ? row[cTap].toISOString() : String(row[cTap] == null ? '' : row[cTap])),
+      tapId: (cTapId >= 0 ? clean_(row[cTapId]) : ''),
       note: (cNote >= 0 ? clean_(row[cNote]) : '')
     });
   }
@@ -1939,6 +1954,8 @@ function writeSelfReg_(rec, windowKey) {
   row[idx['Note']] = rec.note || '';
   row[idx['Key']] = windowKey + '#' + (rec.stage === 'correct' ? 'C#' : '') + rec.studentId;
   row[idx['Stage']] = rec.stage || 'register';
+  if (idx['Tap ID'] != null) row[idx['Tap ID']] = rec.tapId || '';
+  if (idx['Tap ID'] != null) row[idx['Tap ID']] = rec.tapId || '';
   sh.getRange(sh.getLastRow() + 1, 1, 1, width).setValues([row]);
   SpreadsheetApp.flush();
 }
@@ -1998,6 +2015,44 @@ function studentWho_(body) {
   return { ok: false, code: 'UNKNOWN_STUDENT', error: 'This ID is not on the students list' };
 }
 
+/* ------------------------------------------------------- the window's index */
+/* Who has already tapped in one window, kept in the script cache so the tap
+   path does not read the whole SelfReg tab under the lock. The tab is the
+   record; this is only the answer to "who is already in", rebuilt from the tab
+   whenever the cache is missing, and written inside the same lock that writes
+   the row, so it can never be behind it. */
+var SELFREG_IDX_TTL = 6 * 3600;
+function selfRegIdxKey_(windowKey) { return 'sridx1|' + clean_(windowKey); }
+function selfRegIdxGet_(windowKey) {
+  var raw = null;
+  try { raw = CacheService.getScriptCache().get(selfRegIdxKey_(windowKey)); } catch (e) { raw = null; }
+  if (!raw) return null;
+  try {
+    var j = JSON.parse(raw);
+    if (j && j.v === 1 && j.ids && j.dev && j.taps && j.count != null) return j;
+  } catch (e2) { }
+  return null;
+}
+function selfRegIdxPut_(windowKey, idx) {
+  try { CacheService.getScriptCache().put(selfRegIdxKey_(windowKey), JSON.stringify(idx), SELFREG_IDX_TTL); } catch (e) { }
+}
+function selfRegIdxBuild_(windowKey) {
+  var idx = { v: 1, count: 0, ids: {}, dev: {}, taps: {} };
+  selfRegRows_(windowKey).forEach(function (r) {
+    if (r.tapId) idx.taps[r.tapId] = (r.status === 'refused' ? 'refused:DEVICE_USED' : r.status);
+    if (r.status === 'refused') return;
+    if (r.studentId) {
+      idx.ids[String(r.studentId).toLowerCase()] = {
+        s: r.status, d: (r.distance == null ? null : r.distance), np: !!r.noPlace, late: !!r.late
+      };
+    }
+    if (r.device) idx.dev[r.device] = r.studentId;
+    idx.count++;
+  });
+  selfRegIdxPut_(windowKey, idx);
+  return idx;
+}
+
 function studentCheckin_(rec) {
   var cfg = studentCfg_();
   /* A switch that is ON means the structure is there; make sure of it before a
@@ -2010,6 +2065,13 @@ function studentCheckin_(rec) {
   var studentId = clean_(body.studentId);
   var device = clean_(body.deviceId);
   var windowKey = clean_(body.sessionKey);
+  /* The phone's own name for this tap. It is what makes a resend harmless:
+     the same tap arriving twice writes one row. */
+  var tapId = clean_(body.tapId);
+  /* A page that sends from a queue asks for the fast lane. A caller that does
+     not ask keeps the old behaviour exactly, so an older page is never handed
+     an answer it does not know. */
+  var fast = clean_(body.mode) === 'queue';
   if (!studentId || !device || !windowKey) {
     return { ok: false, code: 'BAD_REQUEST', error: 'Missing student, device or session' };
   }
@@ -2038,16 +2100,11 @@ function studentCheckin_(rec) {
     return { ok: false, code: 'OUT_OF_WINDOW', error: 'Registration was not open yet when this tap was taken' };
   }
   /* A tap kept on the phone through a long dead spot still lands, but not a
-     week later: past this the window is history. */
+     week later: past this the window is history. The phone sends within
+     minutes of the tap, so twelve hours is a ceiling, not a rule. */
   if (tapMs > closes + 12 * 3600 * 1000) {
     return { ok: false, code: 'OUT_OF_WINDOW', error: 'This tap is older than the registration window' };
   }
-  /* The window is measured against the tap, never against the arrival: a tap
-     taken after the window closed is outside it, however much later the phone
-     gets a signal. The button is gone from the student's page by then, so this
-     only catches a phone whose clock runs fast or a caller that skips the page.
-     `late` stays in the row's shape for rows written by an older build; a new
-     tap never carries it. */
   if (tapMs > closes) {
     return { ok: false, code: 'OUT_OF_WINDOW', error: 'The window was closed when this tap was taken' };
   }
@@ -2086,60 +2143,101 @@ function studentCheckin_(rec) {
   }
 
   var lock = LockService.getScriptLock();
-  lock.waitLock(20000);
+  /* The fast lane refuses instead of waiting: a phone told "busy" in a second
+     goes back to its own queue and comes again, which costs the hall far less
+     than two hundred executions each holding the lock for twenty. */
+  if (fast) {
+    if (!lock.tryLock(1200)) {
+      return {
+        ok: false, code: 'BUSY', status: 503,
+        retryAfterMs: 900 + Math.floor(Math.random() * 2100),
+        error: 'The sheet is busy right now; the tap is saved on the phone and will be sent again'
+      };
+    }
+  } else {
+    lock.waitLock(20000);
+  }
   try {
-    var rows = selfRegRows_(windowKey);
-    var counted = rows.filter(function (r) { return r.status === 'confirmed' || r.status === 'unconfirmed'; });
+    /* Who is already in this window, from the cache the writes below keep
+       current, so a tap does not read the whole tab under the lock. A missing
+       cache is rebuilt from the tab, which is the record. */
+    var idx = selfRegIdxGet_(windowKey) || selfRegIdxBuild_(windowKey);
+    var sidKey = studentId.toLowerCase();
+    var mine = idx.ids[sidKey];
+
+    /* The same tap again: its answer never reached the phone, so the phone
+       asked again. It gets the first answer and nothing is written. */
+    if (tapId && idx.taps[tapId]) {
+      var was = String(idx.taps[tapId]);
+      if (was.indexOf('refused:') === 0) {
+        return {
+          ok: false, duplicate: true, code: was.slice(8) || 'REFUSED',
+          error: 'This tap was already refused'
+        };
+      }
+      return {
+        ok: true, duplicate: true, status: was, late: !!(mine && mine.late),
+        distance: (mine && mine.d != null ? mine.d : null),
+        noPlace: !!(mine && mine.np),
+        sentAt: now.toISOString()
+      };
+    }
 
     /* Already registered: the same student, from this phone or another one.
        The answer is the success he expects, so a retried send never looks
        like a refusal. */
-    for (var a = 0; a < counted.length; a++) {
-      if (counted[a].studentId.toLowerCase() === studentId.toLowerCase()) {
-        /* He tapped again, and this time from inside the radius: the later tap
-           is the true one, so his row is corrected instead of a second row
-           being written. A student who tapped from the bus and then walked in
-           is present, not absent. */
-        if (counted[a].status === 'unconfirmed' && status === 'confirmed') {
-          var fixed = updateSelfRegRow_(windowKey, counted[a].studentId, {
-            status: 'confirmed', late: late, distance: distance, accuracy: accuracy,
-            lat: lat, lng: lng, received: now,
-            note: 'confirmed on a later tap from inside the radius'
-          });
-          if (fixed) {
-            return {
-              ok: true, duplicate: true, status: 'confirmed', late: late,
-              distance: (distance == null ? null : Math.round(distance)),
-              noPlace: (lat == null || lng == null),
-              sentAt: now.toISOString()
-            };
-          }
+    if (mine) {
+      /* He tapped again, and this time from inside the radius: the later tap
+         is the true one, so his row is corrected instead of a second row
+         being written. A student who tapped from the bus and then walked in
+         is present, not absent. */
+      if (mine.s === 'unconfirmed' && status === 'confirmed') {
+        var fixed = updateSelfRegRow_(windowKey, studentId, {
+          status: 'confirmed', late: late, distance: distance, accuracy: accuracy,
+          lat: lat, lng: lng, received: now,
+          note: 'confirmed on a later tap from inside the radius'
+        });
+        if (fixed) {
+          mine.s = 'confirmed';
+          mine.d = (distance == null ? null : Math.round(distance));
+          mine.np = (lat == null || lng == null);
+          mine.late = late;
+          if (tapId) idx.taps[tapId] = 'confirmed';
+          selfRegIdxPut_(windowKey, idx);
+          return {
+            ok: true, duplicate: true, status: 'confirmed', late: late,
+            distance: (distance == null ? null : Math.round(distance)),
+            noPlace: (lat == null || lng == null),
+            sentAt: now.toISOString()
+          };
         }
-        return {
-          ok: true, duplicate: true, status: counted[a].status, late: counted[a].late,
-          distance: counted[a].distance, noPlace: !!counted[a].noPlace,
-          sentAt: now.toISOString()
-        };
       }
+      if (tapId) { idx.taps[tapId] = mine.s; selfRegIdxPut_(windowKey, idx); }
+      return {
+        ok: true, duplicate: true, status: mine.s, late: !!mine.late,
+        distance: (mine.d == null ? null : mine.d), noPlace: !!mine.np,
+        sentAt: now.toISOString()
+      };
     }
+
     /* One phone, one student, per window. A second student on the same phone
        is refused, and the attempt is written so the admin sees it. */
-    for (var b = 0; b < counted.length; b++) {
-      if (counted[b].device && counted[b].device === device) {
-        var attempt = {
-          tap: tap, received: now, lecture: clean_(w.course), date: clean_(w.date),
-          course: clean_(w.course), type: clean_(w.type), doctorId: clean_(w.doctorId),
-          studentId: studentId, name: found.name || '', device: device,
-          status: 'refused', late: late, distance: distance, accuracy: accuracy,
-          lat: lat, lng: lng, spot: false,
-          note: 'refused: device already used by ' + counted[b].studentId
-        };
-        writeSelfReg_(attempt, windowKey);
-        return { ok: false, code: 'DEVICE_USED', error: 'This phone already registered another student' };
-      }
+    var holder = idx.dev[device];
+    if (holder) {
+      var attempt = {
+        tap: tap, received: now, lecture: clean_(w.course), date: clean_(w.date),
+        course: clean_(w.course), type: clean_(w.type), doctorId: clean_(w.doctorId),
+        studentId: studentId, name: found.name || '', device: device,
+        status: 'refused', late: late, distance: distance, accuracy: accuracy,
+        lat: lat, lng: lng, spot: false, tapId: tapId,
+        note: 'refused: device already used by ' + holder
+      };
+      writeSelfReg_(attempt, windowKey);
+      if (tapId) { idx.taps[tapId] = 'refused:DEVICE_USED'; selfRegIdxPut_(windowKey, idx); }
+      return { ok: false, code: 'DEVICE_USED', error: 'This phone already registered another student' };
     }
     var cap = (w.max == null ? 500 : Number(w.max));
-    if (counted.length >= cap) {
+    if (idx.count >= cap) {
       return { ok: false, code: 'FULL', error: 'This lecture reached its registration limit' };
     }
 
@@ -2156,8 +2254,19 @@ function studentCheckin_(rec) {
       course: clean_(w.course), type: clean_(w.type), doctorId: clean_(w.doctorId),
       studentId: found.id || studentId, name: found.name || '', device: device,
       status: status, late: late, distance: distance, accuracy: accuracy,
-      lat: lat, lng: lng, spot: spot, note: note.join('; ')
+      lat: lat, lng: lng, spot: spot, tapId: tapId, note: note.join('; ')
     }, windowKey);
+
+    /* The cache the next tap reads is written here, inside the same lock that
+       wrote the row, so it can never be behind the tab. */
+    idx.count++;
+    idx.ids[sidKey] = {
+      s: status, d: (distance == null ? null : Math.round(distance)),
+      np: (lat == null || lng == null), late: late
+    };
+    idx.dev[device] = found.id || studentId;
+    if (tapId) idx.taps[tapId] = status;
+    selfRegIdxPut_(windowKey, idx);
 
     return {
       ok: true, duplicate: false, status: status, late: late,

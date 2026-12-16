@@ -2023,12 +2023,27 @@
      server action the registration page uses, so the sheet, the students and
      the record are one set of data under both products, and a doctor who has
      both sees the same names. */
-  var spot = { win: null, counts: null, students: [], busy: '', msg: '', minutes: 15, draw: null, err: '', sig: '', timer: null };
+  var spot = { win: null, counts: null, students: [], busy: '', msg: '', minutes: 15, draw: null, err: '', sig: '', timer: null, closeAck: 0 };
+
+  /* Who should be in the room, and how many taps have reached the sheet. The
+     doctor sees both, so "close" is never pressed blind while the hall is still
+     uploading: the page says how many are missing and asks again. */
+  function spotExpected(s) {
+    var ids = expectedIds(s);
+    return (ids && ids.length) ? ids.length : ((db.students || []).length);
+  }
+  function spotArrived() {
+    return (spot.counts && spot.counts.registered != null) ? Number(spot.counts.registered) : 0;
+  }
+  function spotMissing(s) { return Math.max(spotExpected(s) - spotArrived(), 0); }
 
   function spotMe() { return encodeURIComponent((db.me && db.me.id) || ''); }
   function spotCall(action, extra) {
     return cloudGet(action, 'id=' + spotMe() + (extra ? '&' + extra : ''));
   }
+  /* The address without its scheme: the part a doctor reads is the path, and
+     the scheme costs eight characters of a 320 px line. */
+  function shortUrl(u) { return String(u || '').replace(/^https?:\/\//i, ''); }
   function spotStudentUrl() { return location.href.split('#')[0].replace(/[^/]*$/, '') + 'student/'; }
   /* The times the spot screen shows come from the sheet as full timestamps,
      not as the "HH:MM" clock the local record keeps, so they are read here. */
@@ -2085,6 +2100,22 @@
     };
     spot.busy = what; spot.msg = ''; spotPaint(s);
     if (what === 'close') {
+      /* Closing is the moment a tap stops being counted as "on its way", so a
+         hall that has not finished uploading is said out loud, and the button
+         has to be pressed again before the window shuts. */
+      var miss = spotMissing(s);
+      if (miss > 0 && !spot.closeAck) {
+        spot.closeAck = miss;
+        spot.busy = '';
+        spot.msg = (miss === 1
+          ? ui('1 tap has not reached the sheet yet. Press close again to close anyway.',
+               '\u0644\u0633\u0647 \u0636\u063a\u0637\u0629 \u0648\u0627\u062d\u062f\u0629 \u0645\u0648\u0635\u0644\u062a\u0634 \u0644\u0644\u0634\u064a\u062a. \u0627\u0636\u063a\u0637 \u0627\u0642\u0641\u0644 \u062a\u0627\u0646\u064a \u0644\u0648 \u0639\u0627\u064a\u0632 \u062a\u0642\u0641\u0644 \u0628\u0631\u0636\u0647.')
+          : ui(miss + ' taps have not reached the sheet yet. Press close again to close anyway.',
+               '\u0644\u0633\u0647 ' + miss + ' \u0636\u063a\u0637\u0629 \u0645\u0648\u0635\u0644\u062a\u0634 \u0644\u0644\u0634\u064a\u062a. \u0627\u0636\u063a\u0637 \u0627\u0642\u0641\u0644 \u062a\u0627\u0646\u064a \u0644\u0648 \u0639\u0627\u064a\u0632 \u062a\u0642\u0641\u0644 \u0628\u0631\u0636\u0647.'));
+        spotPaint(s);
+        return;
+      }
+      spot.closeAck = 0;
       spotCall('closewindow', key).then(function () { spot.busy = ''; return spotRead(s); })
         .then(function () { spotPaint(s); }, fail);
     } else if (what === 'confirm') {
@@ -2099,6 +2130,7 @@
         return spotRead(s);
       }).then(function () { spotPaint(s); }, fail);
     } else if (what === 'refresh') {
+      spot.closeAck = 0;
       spotRead(s).then(function () { spot.busy = ''; spotPaint(s); }, fail);
     }
   }
@@ -2121,7 +2153,7 @@
      window carries the place, and every tap is measured from there. */
   function spotOpen(s) {
     if (spot.busy) return;
-    spot.busy = 'open'; spot.msg = ''; spotPaint(s);
+    spot.busy = 'open'; spot.msg = ''; spot.closeAck = 0; spotPaint(s);
     var send = function (pos) {
       if (!pos) {
         spot.busy = '';
@@ -2215,6 +2247,19 @@
         '</div>'
       : '';
 
+    var missing = spotMissing(s);
+    var arrival = win
+      ? '<div class="sparrive ' + (missing ? 'warn' : 'ok') + '">' +
+        '<b>' + esc(ui('Arrived ' + spotArrived() + ' of ' + spotExpected(s),
+                       '\u0648\u0635\u0644 ' + spotArrived() + ' \u0645\u0646 ' + spotExpected(s))) + '</b>' +
+        '<span>' + esc(missing
+          ? (missing === 1 ? ui('1 tap has not reached the sheet yet',
+                                '\u0644\u0633\u0647 \u0636\u063a\u0637\u0629 \u0648\u0627\u062d\u062f\u0629 \u0645\u0648\u0635\u0644\u062a\u0634')
+            : ui(missing + ' taps have not reached the sheet yet',
+                 '\u0644\u0633\u0647 ' + missing + ' \u0636\u063a\u0637\u0629 \u0645\u0648\u0635\u0644\u062a\u0634'))
+          : ui('All taps have arrived', '\u0643\u0644 \u0627\u0644\u0636\u063a\u0637\u0627\u062a \u0648\u0635\u0644\u062a')) + '</span></div>'
+      : '';
+
     var drawCard = (spot.draw && spot.draw.length)
       ? '<section class="spotcard"><p class="splabel">' + esc(ui('Spot check', 'تأكيد عشوائي')) + ' \u00b7 ' + spot.draw.length + '</p>' +
         '<div class="spchips">' + spot.draw.map(function (x) {
@@ -2232,15 +2277,20 @@
             : (isEnded(s) ? '<span class="live-pill off">' + esc(ui('Ended', 'خلصت')) + '</span>'
               : '<span class="live-pill"><i class="dot"></i>LIVE</span>')) +
         '</div>' +
-        '<section class="spotcard">' + head + counters + openForm +
+        '<section class="spotcard">' + head + counters + arrival + openForm +
           (win ? '<ul class="splist">' + rows + '</ul>' + acts : '') +
           (spot.msg ? '<p class="spmsg">' + esc(spot.msg) + '</p>' : '') +
           (spot.err ? '<p class="spmsg">' + esc(ui('The sheet is not answering.', 'الشيت مش بيرد.')) + '</p>' : '') +
         '</section>' +
         drawCard +
         (isEnded(s) || isCancelled(s) ? '' :
-          '<a class="splink" href="' + esc(spotStudentUrl()) + '" target="_blank" rel="noopener">' +
-          esc(ui('Student page', 'صفحة الطالب')) + ' \u00b7 ' + esc(spotStudentUrl()) + '</a>') +
+          /* The link, in two pieces: the words stay whole, the address gives way
+             with an ellipsis when the screen is narrow. The address is the same
+             one in href and in the tooltip, so nothing is lost to the shortening
+             and a long press still copies the whole thing. */
+          '<a class="splink" href="' + esc(spotStudentUrl()) + '" target="_blank" rel="noopener" title="' + esc(spotStudentUrl()) + '">' +
+          '<span class="splink-label">' + esc(ui('Student page', 'صفحة الطالب')) + '</span>' +
+          '<span class="splink-url" dir="ltr">' + esc(shortUrl(spotStudentUrl())) + '</span></a>') +
         (isEnded(s) || isCancelled(s) ? '' :
           '<button class="end" id="endBtn" type="button">' +
           '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l14 14M19 5L5 19" fill="none" stroke="' + C.danger + '" stroke-width="3" stroke-linecap="round"/></svg>' +

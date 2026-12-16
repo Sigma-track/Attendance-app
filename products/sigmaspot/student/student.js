@@ -143,8 +143,10 @@
     day: ['اليوم', 'Day'],
     /* the offline mode */
     savedTitle: ['اتسجل على موبايلك', 'Saved on your phone'],
-    savedWait: ['مستني الرفع', 'waiting to upload'],
-    savedWaitHint: ['هيترفع لوحده أول ما النت يرجع. سيب الصفحة مفتوحة أو ارجع لها.', 'It uploads by itself as soon as the network is back. Leave this page open or come back to it.'],
+    savedWait: ['تم التسجيل ✓', 'Registered ✓'],
+    savedWaitHint: ['الضغط محفوظ على موبايلك، والإرسال بيتم لوحده. لو قفلت الصفحة هيكمّل لما تفتحها.', 'Saved on your phone; the upload goes on its own, and it picks up again if you close the page.'],
+    busyHint: ['الزحمة عالية دلوقتي، فالإرسال بيتم على موجات. ضغطتك محفوظة وبتتحسب بوقتها.', 'Busy right now, so uploads go out in waves. Your tap is saved and counts by its own time.'],
+    gaveUpHint: ['لسه محفوظ على موبايلك، وهيكمّل لما تفتح الصفحة تاني.', 'Still saved on your phone; it will carry on when you open the page again.'],
     savedPlace: ['الموقع اتسجل مع وقت الضغط', 'the place was saved with the tap time'],
     savedNoPlace: ['من غير موقع — الدكتور هيراجعه', 'no location; the doctor will review it'],
     uploadNow: ['ارفع دلوقتي', 'Upload now'],
@@ -159,6 +161,26 @@
     alreadySent: ['انت متسجل بالفعل في المحاضرة دي.', 'You are already registered in this lecture.']
   };
   function t(k) { var p = S[k]; if (!p) return k; return lang() === 'ar' ? p[0] : p[1]; }
+
+  /* How the taps leave the phone. Nothing here waits for a student: the tap is
+     taken and answered on the phone, and this only decides when the upload
+     goes. Every number can be overridden on a device (localStorage
+     `st.send.v1`) for a test, and the defaults are what ships. */
+  var SEND = {
+    spreadMs: 90000,      /* 0-90 s after the tap, at random */
+    gapMs: 1600,          /* between two uploads from this phone */
+    gapJitterMs: 1200,
+    maxTries: 12,
+    baseBackoffMs: 2000,
+    maxBackoffMs: 45000,
+    busyFloorMs: 8000     /* a BUSY answer waits at least this long */
+  };
+  (function () {
+    try {
+      var o = JSON.parse(localStorage.getItem('st.send.v1') || 'null');
+      if (o) for (var k in o) if (SEND.hasOwnProperty(k) && typeof o[k] === 'number' && o[k] >= 0) SEND[k] = o[k];
+    } catch (e) { }
+  })();
 
   /* ---------- state ---------- */
   function loadSkew() {
@@ -301,6 +323,11 @@
     if (!u) return Promise.reject(new Error('no api'));
     var payload = { action: 'student_checkin' };
     for (var k in rec) if (Object.prototype.hasOwnProperty.call(rec, k)) payload[k] = rec[k];
+    /* The phone's own name for this tap, and the request to be answered fast
+       instead of held: a page that sends from a queue can wait, a page that is
+       waiting for an answer cannot. */
+    payload.tapId = rec.tapId || rec.id || '';
+    payload.mode = 'queue';
     var body = JSON.stringify(payload);
     var join = u.indexOf('?') < 0 ? '?' : '&';
     return fetch(u, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: body })
@@ -311,17 +338,46 @@
       });
   }
 
-  /* ---------- flushing the taps taken offline ---------- */
-  /* One tap at a time, oldest first, and it stays in the queue until the server
-     answers it. A network failure only moves the next try back; it never drops
-     a tap. A refusal is the server's own decision on that tap, so it leaves the
-     queue and is shown as it is. */
+  /* ---------- sending the taps, one at a time, in waves ---------- */
+  /* The tap is taken and answered on the phone; the upload is this page's own
+     business and nobody waits for it. Each tap leaves after its own random
+     delay, so two hundred phones in one hall do not reach the script in the
+     same second, and each phone sends one request at a time with a small gap.
+     A "busy" answer is not a failure: it is the hall asking for room, and the
+     tap goes back to its place in the queue. */
   var flushing = false;
-  function backoff() {
+  var sendTimer = null;
+  function recTries(rec) { return Number(rec && rec.tries) || 0; }
+  function jitter(ms) { return Math.round(ms * (0.75 + Math.random() * 0.5)); }
+  function putBack(rec, delayMs, reason) {
+    var q = queue();
+    for (var i = 0; i < q.length; i++) {
+      if (String(q[i].id) === String(rec.id)) {
+        q[i].tries = recTries(q[i]) + 1;
+        q[i].sendAt = Date.now() + delayMs;
+        q[i].lastTry = reason || '';
+        q[i] = q[i];
+        break;
+      }
+    }
+    setQueue(q);
+  }
+  function backoff(rec, floor) {
+    var n = recTries(rec) + 1;
+    var wait = Math.min(SEND.maxBackoffMs, SEND.baseBackoffMs * Math.pow(2, Math.min(n - 1, 6)));
+    if (floor) wait = Math.max(wait, floor);
+    putBack(rec, jitter(wait), 'net');
     state.net = false;
-    state.tries = (Number(state.tries) || 0) + 1;
-    var wait = Math.min(60000, 5000 * Math.pow(2, state.tries - 1));
     state.retryAt = Date.now() + wait;
+  }
+  function armSend() {
+    if (sendTimer) { clearTimeout(sendTimer); sendTimer = null; }
+    var q = queue();
+    if (!q.length) return;
+    var head = q[0];
+    var at = Math.max(Number(head.sendAt) || 0, Number(state.retryAt) || 0, Date.now());
+    var wait = Math.min(Math.max(at - Date.now(), 300), 60000);
+    sendTimer = setTimeout(function () { sendTimer = null; flush(); }, wait);
   }
   function flush(force) {
     if (flushing) return;
@@ -329,18 +385,24 @@
     if (!q.length) { state.queueMsg = ''; render(); return; }
     if (!apiUrl()) { state.net = false; render(); return; }
     if (typeof navigator !== 'undefined' && navigator.onLine === false) { state.net = false; render(); return; }
-    if (!force && Date.now() < state.retryAt) { render(); return; }
+    var rec = q[0];
+    /* In order: the head of the queue goes first, and only when its own delay
+       has passed. Nothing jumps the line, so the order the taps were taken is
+       the order they land. */
+    if (!force && rec.sendAt && Number(rec.sendAt) > Date.now()) { armSend(); render(); return; }
+    if (!force && Date.now() < state.retryAt) { armSend(); render(); return; }
     flushing = true;
     state.sending = true;
-    var rec = q[0];
     send(rec).then(function (j) {
       flushing = false;
       state.sending = false;
+      var code = (j && j.code) || '';
       if (j && j.ok) {
         state.net = true;
         state.tries = 0;
         state.retryAt = 0;
         state.queueMsg = '';
+        state.busySeen = false;
         state.last = {
           at: Date.now(), status: j.status || 'unconfirmed', late: !!j.late,
           distance: (j.distance == null ? null : j.distance), noPlace: !!j.noPlace,
@@ -349,32 +411,48 @@
         };
         lsSet(LS_LAST, state.last);
         setQueue(queue().filter(function (x) { return x.id !== rec.id; }));
+        /* A small gap between two taps from the same phone. */
+        state.retryAt = Date.now() + SEND.gapMs + Math.round(Math.random() * SEND.gapJitterMs);
         render();
-        flush();
+        armSend();
         return;
       }
-      var code = (j && j.code) || '';
-      if (code === 'NETWORK' || code === '') { backoff(); render(); return; }
+      /* Busy, throttled, or the network: all three mean "later", never "lost". */
+      if (code === 'BUSY' || code.indexOf('RATE') === 0) {
+        var floor = Math.max(Number(j.retryAfterMs) || 0, SEND.busyFloorMs);
+        putBack(rec, jitter(floor), 'busy');
+        state.net = true;
+        state.busySeen = true;
+        state.retryAt = Date.now() + floor;
+        render();
+        armSend();
+        return;
+      }
+      if (code === 'NETWORK' || code === '') { backoff(rec, 0); render(); armSend(); return; }
       /* A real refusal is final: it leaves the queue and is shown as it is. */
       state.net = true;
       state.tries = 0;
       state.retryAt = 0;
       state.last = {
-        at: Date.now(), refused: code, message: (j && j.error) || '',
-        sessionKey: rec.sessionKey, studentId: rec.studentId,
-        course: rec.course || '', name: rec.name || ''
+        at: Date.now(), refused: code, sessionKey: rec.sessionKey,
+        studentId: rec.studentId, course: rec.course || ''
       };
       lsSet(LS_LAST, state.last);
       setQueue(queue().filter(function (x) { return x.id !== rec.id; }));
       render();
-      flush();
+      armSend();
     }, function () {
       flushing = false;
       state.sending = false;
-      backoff();
+      backoff(rec, 0);
       render();
+      armSend();
     });
   }
+  /* A tap that has been refused again and again is still the student's record:
+     it stays on the phone, and the page says it will try again, instead of
+     pretending it was never taken. */
+  function overTried(rec) { return recTries(rec) >= SEND.maxTries; }
 
   /* ---------- taking the tap ---------- */
   function position() {
@@ -425,14 +503,26 @@
         lng: pos ? pos.lng : null,
         accuracy: pos ? pos.accuracy : null,
         noPlace: !pos,
-        queuedAt: Date.now()
+        queuedAt: Date.now(),
+        /* The name this tap carries for the rest of its life: the server uses
+           it to answer a resend with the first answer instead of writing the
+           tap twice. */
+        tapId: '',
+        tries: 0,
+        /* Its own place in the wave: every phone spreads its taps over the
+           window so the script is never asked by the whole hall at once. */
+        sendAt: Date.now() + Math.round(Math.random() * SEND.spreadMs)
       };
+      rec.tapId = rec.id;
       var q = queue();
       q.push(rec);
       setQueue(q);
       state.busy = false;
+      /* The student is registered the moment he taps: the page says so with
+         the tap's own time, and the upload happens behind it. */
+      state.savedAt = rec.tapAt;
       render();
-      flush(true);
+      armSend();
     });
   }
 
