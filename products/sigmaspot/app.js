@@ -2846,7 +2846,8 @@
     var groups = {}, order = [];
     function group(key, roster) {
       if (!groups[key]) {
-        groups[key] = { roster: roster, lectures: 0, recorded: 0, missing: 0, cancelled: 0, zero: 0, expected: 0, actual: 0 };
+        groups[key] = { roster: roster, course: '', department: '', lectures: 0, recorded: 0,
+          missing: 0, cancelled: 0, zero: 0, expected: 0, actual: 0 };
         order.push(key);
       }
       return groups[key];
@@ -2864,6 +2865,11 @@
           year: '', group: '', ids: [], doctorName: '' };
       }
       var g = group(rid, roster);
+      /* The course and the department the lectures of this group carry: the
+         first one that names them, so a group taught for one course reads as
+         that course and never as an empty cell. */
+      if (!g.course && courseLine(s)) g.course = courseLine(s);
+      if (!g.department && sessionDept(s)) g.department = sessionDept(s);
       g.lectures += 1;
       if (isCancelled(s)) { g.cancelled += 1; return; }
       if (!sessionHeld(s)) { g.missing += 1; return; }
@@ -3158,6 +3164,8 @@
         [ui('Date', 'التاريخ'), esc(s.field_2 ? fmtDateShort(s.field_2) : '')],
         [ui('Start', 'البداية'), esc(fmtHM(s.field_3)) + (String(s.field_4 || '').trim() ? ' \u2013 ' + esc(fmtHM(s.field_4)) : '')],
         [ui('Doctor', 'الدكتور'), esc(s.DoctorName || '')],
+        [ui('Course', 'المادة'), esc(courseLine(s))],
+        [ui('Department', 'القسم'), esc(sessionDept(s))],
         [ui('Status', 'الحالة'), esc(status)],
         [ui('Present', 'الحضور'), esc(present + ' / ' + ids.length + ' (' + (ids.length ? Math.round(present * 100 / ids.length) : 0) + '%)')]
       ],
@@ -3816,6 +3824,9 @@
       var inner = '<span class="chip">' + ICON_DOC + '</span>' +
         '<div class="txt"><h2>' + (x.roster.subject ? datum(x.roster.subject) : I18N.t('Roster')) + '</h2>' +
         '<p>' + esc(x.roster.id ? (rosterMeta(x.roster) || I18N.t('No group')) : ui('Started from the device list', 'بدأت من قائمة الجهاز')) + '</p>' +
+        (x.course || x.department
+          ? '<p class="sub2">' + esc((x.course || '') + (x.department ? (x.course ? ' \u00b7 ' : '') + x.department : '')) + '</p>'
+          : '') +
         '<p class="sub2">' + esc(reportLine(x)) + '</p></div>';
       return x.roster.id
         ? '<li class="lecrow"><a class="rowcard leccard" data-nav="roster:' + esc(x.roster.id) + '" href="#">' + inner + ICON_CHEV + '</a></li>'
@@ -3865,15 +3876,26 @@
 
     var ex = document.getElementById('repExport');
     if (ex) ex.addEventListener('click', function () {
-      var out = [['Roster', 'Subject', 'Year', 'Group', 'Doctor', 'Students', 'Lectures counted', 'Not recorded', 'Expected', 'Actual', 'Percent']];
+      var out = [['Roster', 'Subject', 'Course', 'Department', 'Year', 'Group', 'Doctor', 'Students',
+        'Lectures counted', 'Not recorded', 'Expected', 'Actual', 'Percent']];
       rows.forEach(function (x) {
-        out.push([x.roster.id, x.roster.subject || '', x.roster.year || '', x.roster.group || '',
-          x.roster.doctorName || '', (x.roster.ids || []).length, x.recorded, x.missing,
-          x.expected, x.actual, Math.round(x.pct) + '%']);
+        out.push([x.roster.id, x.roster.subject || '', x.course || '', x.department || '',
+          x.roster.year || '', x.roster.group || '', x.roster.doctorName || '', (x.roster.ids || []).length,
+          x.recorded, x.missing, x.expected, x.actual, Math.round(x.pct) + '%']);
       });
       downloadXlsx(out, 'Term report', 'sigmatrack-term-report.xlsx');
     });
     bindPrint();
+  }
+
+  /* The course a lecture carries, as «NUR401 · Critical Care Nursing». The code
+     is what the institution's list calls it; the name is what a reader needs. */
+  function courseLine(s) {
+    if (!s) return '';
+    var code = String(s.courseCode || '').trim();
+    var name = String(s.courseName || sessionCourse(s) || '').trim();
+    if (code && name && code.toLowerCase() !== name.toLowerCase()) return code + ' \u00b7 ' + name;
+    return code || name;
   }
 
   /* The department a lecture carries, in the reader's language. */
@@ -3979,6 +4001,12 @@
           '<div class="head-text"><h1>' + codeHtml(sessionName(s)) + '</h1>' +
             '<p>' + esc(fmtDateLong(s.field_2)) + ' &middot; ' + clockLabel(s.field_3) + (isCancelled(s) ? ui(' &middot; Cancelled',' &middot; ملغية') : isEnded(s) ? ' &ndash; ' + clockLabel(s.field_4) : ui(' &middot; running',' &middot; شغالة')) + '</p></div>' +
         '</div>' +
+        (courseLine(s) || sessionDept(s)
+          ? '<p class="sheetmeta">' +
+            (courseLine(s) ? '<span><b>' + esc(ui('Course', 'المادة')) + '</b> ' + esc(courseLine(s)) + '</span>' : '') +
+            (sessionDept(s) ? '<span><b>' + esc(ui('Department', 'القسم')) + '</b> ' + esc(sessionDept(s)) + '</span>' : '') +
+            '</p>'
+          : '') +
         '<section class="summary">' +
           '<p class="count"><span class="big">' + present + '</span><span class="of">/ ' + total + ' students</span></p>' +
           '<p class="cap">Present on this sheet</p>' +
@@ -4373,12 +4401,13 @@
     var byId = Object.create(null);
     att.forEach(function (a) { byId[String(a.field_1).trim()] = a; });
     var expected = expectedIds(s);
-    var rows = [['Lecture', 'Date', 'Doctor', 'Session', 'ID', 'Name', 'Status', 'Time']];
+    var rows = [['Lecture', 'Course code', 'Course', 'Department', 'Date', 'Doctor', 'Session', 'ID', 'Name', 'Status', 'Time']];
     expected.forEach(function (id) {
       var a = byId[id];
       var st = studentById(id) || { field_1: id, Title: (a && a.field_2) || id };
       rows.push([
-        String(s.field_1 || ''), String(s.field_2 || ''), String(s.DoctorName || ''), String(s.Title || ''),
+        String(s.field_1 || ''), String(s.courseCode || ''), String(s.courseName || sessionCourse(s) || ''),
+        String(sessionDept(s)), String(s.field_2 || ''), String(s.DoctorName || ''), String(s.Title || ''),
         String(st.field_1), String(st.Title), a ? 'Present' : 'Absent', a ? String(a.field_3 || '') : ''
       ]);
     });

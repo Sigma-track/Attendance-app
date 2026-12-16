@@ -2899,3 +2899,11 @@ html[dir="rtl"] .nmsheet .nmrow .who h2,
 html[dir="rtl"] .nmsheet .nmrow .who p { text-align: right; }
 html[dir="ltr"] .nmsheet .nmrow .who h2,
 html[dir="ltr"] .nmsheet .nmrow .who p { text-align: left; }
+
+/* The course and the department a lecture belongs to, under its title. */
+.screen.sheet .sheetmeta {
+  display: flex; flex-wrap: wrap; gap: calc(6 * var(--k)) calc(22 * var(--k));
+  margin: calc(14 * var(--k)) 0 0; font-size: max(12px, calc(27 * var(--k))); color: var(--muted);
+}
+.screen.sheet .sheetmeta b { color: var(--label); font-weight: 600; }
+html[data-theme="dark"] .screen.sheet .sheetmeta b { color: #9FB0BC; }
