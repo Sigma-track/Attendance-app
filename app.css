@@ -1992,10 +1992,11 @@ html[data-theme="dark"] .field { background: #16202A; border-color: #26323C; col
 .bigpct { font-size: calc(96 * var(--k)); font-weight: 700; color: var(--ink); line-height: 1; margin: calc(10 * var(--k)) 0; }
 html[data-theme="dark"] .bigpct { color: #E7EDF0; }
 .emptyrow { list-style: none; padding: calc(24 * var(--k)) calc(6 * var(--k)); color: var(--muted); font-size: max(12px, calc(30 * var(--k))); }
-select#fRoster, select#fDept, select#fYear, select#fCourse { width: 100%; box-sizing: border-box; padding: calc(16 * var(--k)) calc(18 * var(--k));
+select#fRoster, select#fDept, select#fYear, select#fCourse, select#ecYear, select#ecCourse { width: 100%; box-sizing: border-box; padding: calc(16 * var(--k)) calc(18 * var(--k));
   border: 1px solid #DDE3E7; border-radius: calc(14 * var(--k)); font-size: max(12px, calc(30 * var(--k)));
   background: #fff; color: var(--text); }
-html[data-theme="dark"] select#fDept, html[data-theme="dark"] select#fYear, html[data-theme="dark"] select#fCourse { background: #16202A; border-color: #26323C; color: #E7EDF0; }
+html[data-theme="dark"] select#fDept, html[data-theme="dark"] select#fYear, html[data-theme="dark"] select#fCourse,
+html[data-theme="dark"] select#ecYear, html[data-theme="dark"] select#ecCourse { background: #16202A; border-color: #26323C; color: #E7EDF0; }
 
 /* Roster and report cards. */
 .screen.sheets .card { margin: calc(26 * var(--k)) calc(60 * var(--k)) 0; padding: calc(28 * var(--k));

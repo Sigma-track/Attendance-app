@@ -695,7 +695,10 @@
   }
   function sessionCourse(s) {
     var r = (s && s.rosterId) ? rosterById(s.rosterId) : null;
-    return String((s && s.subject) || (r && r.subject) || '').trim();
+    /* The course picked from the institution's list wins: it is the one the
+       lecture says it belongs to, and the roster's subject is only a fallback
+       for a lecture started before there was a list. */
+    return String((s && s.courseName) || (s && s.subject) || (r && r.subject) || '').trim();
   }
   /* What one student actually missed: only the held lectures they were expected
      in, so a lecture for another cohort never counts against them. */
@@ -802,10 +805,17 @@
       return I18N.lang() === 'ar' ? 'محاضرة' : 'Lecture';
     }
     var kind = activityKind(s), n = sessionNo(s);
-    if (kind === 'practical') return dayName(n);
-    var ty = (typeof typeById === 'function' ? typeById(kind) : null) || { ar: 'محاضرة', en: 'Lecture' };
-    var noun = I18N.lang() === 'ar' ? ty.ar : ty.en;
-    return n ? noun + ' ' + n : noun;
+    var base;
+    if (kind === 'practical') base = dayName(n);
+    else {
+      var ty = (typeof typeById === 'function' ? typeById(kind) : null) || { ar: 'محاضرة', en: 'Lecture' };
+      var noun = I18N.lang() === 'ar' ? ty.ar : ty.en;
+      base = n ? noun + ' ' + n : noun;
+    }
+    /* The course the lecture belongs to, when the record carries one: the same
+       line the doctor saw when he started it. */
+    var cn = String((s && s.courseName) || '').trim();
+    return cn ? (cn + ' \u00b7 ' + base) : base;
   }
   /* One fraction for a set of activity kinds. Lectures and sections are summed
      together: every held session the student was expected in is one place in
@@ -2405,6 +2415,80 @@
       '</main>';
   }
 
+  /* The course on a lecture that is already running or finished. It rewrites
+     this one record's name and its course fields and nothing else: the students
+     who checked in, the times and the rest of the day stay as they are. */
+  function courseTailOf(s) {
+    var name = String((s && s.field_1) || '');
+    var at = name.indexOf(' \u00b7 ');
+    if (at > -1) return name.slice(at + 3);
+    var t = (s && s.type) || 'lecture';
+    var n = (s && s.day) || 1;
+    return (t === 'practical') ? dayName(n) : (typeLabel(t) + ' ' + n);
+  }
+  function openCourseDialog(s) {
+    var old = document.getElementById('courseModal');
+    if (old) old.parentNode.removeChild(old);
+    var wrap = document.createElement('div');
+    wrap.className = 'modal';
+    wrap.id = 'courseModal';
+    wrap.innerHTML =
+      '<form class="sheetbox" id="courseForm">' +
+        '<h2>' + esc(ui('Course', 'المادة')) + '</h2>' +
+        '<p class="sub">' + esc(ui('This lecture only. Its students and its times stay as they are.', 'المحاضرة دي بس. طلابها ومواعيدها زي ما هي.')) + '</p>' +
+        '<label for="ecYear">' + esc(ui('YEAR', 'السنة الدراسية')) + '</label>' +
+        '<select id="ecYear" name="year"></select>' +
+        '<label for="ecCourse">' + esc(ui('COURSE', 'المادة')) + '</label>' +
+        '<select id="ecCourse" name="course"></select>' +
+        '<div class="actions">' +
+          '<button type="button" class="ghost" id="ecCancel">' + esc(ui('Cancel', 'إلغاء')) + '</button>' +
+          '<button type="submit" class="primary" id="ecSave">' + esc(ui('Save', 'حفظ')) + '</button>' +
+        '</div>' +
+      '</form>';
+    document.body.appendChild(wrap);
+    var ysel = document.getElementById('ecYear'), csel = document.getElementById('ecCourse');
+    var years = [];
+    COURSES.list.forEach(function (c) { var y = String(c.year || ''); if (y && years.indexOf(y) < 0) years.push(y); });
+    years.sort();
+    function fillCourses() {
+      var y = ysel.value;
+      var list = COURSES.list.filter(function (c) { return !y || String(c.year || '') === y; });
+      csel.innerHTML = '<option value="">' + esc(ui('NO COURSE', 'بدون مادة')) + '</option>' +
+        list.map(function (c) {
+          return '<option value="' + esc(c.code || c.name) + '">' + esc(courseLabel(c)) + '</option>';
+        }).join('');
+    }
+    ysel.innerHTML = '<option value="">' + esc(ui('ALL YEARS', 'كل السنوات')) + '</option>' +
+      years.map(function (y) { return '<option value="' + esc(y) + '">' + esc(yearLabel(y) || y) + '</option>'; }).join('');
+    var cur = courseByCode(s.courseCode);
+    if (cur && cur.year) ysel.value = String(cur.year);
+    fillCourses();
+    if (cur) csel.value = cur.code || cur.name;
+    ysel.addEventListener('change', function () { fillCourses(); csel.value = ''; });
+    function close() { if (wrap.parentNode) wrap.parentNode.removeChild(wrap); }
+    document.getElementById('ecCancel').addEventListener('click', close);
+    wrap.addEventListener('click', function (e) { if (e.target === wrap) close(); });
+    document.getElementById('courseForm').addEventListener('submit', function (e) {
+      e.preventDefault();
+      var c = courseByCode(csel.value);
+      var tail = courseTailOf(s);
+      var name = c ? ((c.name || c.code || '') + (tail ? ' \u00b7 ' + tail : '')) : tail;
+      var before = String(s.field_1 || '');
+      s.field_1 = name;
+      s.courseCode = c ? (c.code || '') : '';
+      s.courseName = c ? (c.name || '') : '';
+      s.courseYear = c ? (c.year || '') : '';
+      s.courseSemester = c ? (c.semester || '') : '';
+      flow('update', { list: 'Sessions', id: s.Id, fields: {
+        field_1: s.field_1, courseCode: s.courseCode, courseName: s.courseName,
+        courseYear: s.courseYear, courseSemester: s.courseSemester } }).then(function () {
+        auditAdd({ action: 'course', session: s.Id, sessionLabel: s.field_1, before: before, after: s.field_1 });
+        close();
+        toast(ui('Course changed on this lecture', 'المادة اتغيّرت على المحاضرة دي'), 'ok');
+        renderLive(s);
+      }).catch(function (err) { toast(err.message || 'Could not save', 'err'); });
+    });
+  }
   function renderLive(s) {
     /* The capture decides this screen and nothing else does: the card product
        scans a printed card here, the spot product opens the hall. */
@@ -2481,6 +2565,14 @@
         /* Cancelling is how a lecture that did not happen stops counting. It is
            offered on an ended lecture too, because that is the lecture whose
            absences a doctor finds out about afterwards. */
+        /* Changing the course is the doctor's own correction, and it touches
+           this lecture only: the record keeps its students and its times. */
+        (canCancelLecture(s) && COURSES.list.length
+          ? '<button class="cancel-lect" id="courseBtn" type="button">' +
+            '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h11M4 12h7M4 17h5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>' +
+            '<circle cx="18" cy="16" r="4" fill="none" stroke="currentColor" stroke-width="2.4"/></svg>' +
+            '<span>' + esc(ui('Change course', 'غيّر المادة')) + '</span></button>'
+          : '') +
         (canCancelLecture(s)
           ? '<button class="cancel-lect' + (isCancelled(s) ? ' on' : '') + '" id="cancelBtn" type="button">' +
             (isCancelled(s) ? ICON_UNDO : ICON_NOENTRY) +
@@ -2505,6 +2597,16 @@
     }
     var sc = document.getElementById('cscan');
     if (sc) sc.addEventListener('click', function () { openScanner(s); });
+    /* The course list may not have been read yet on this screen: read it once
+       and draw the button when it lands. The loader remembers its own answer,
+       so a sheet with no list never asks twice in a row. */
+    if (!COURSES.list.length && !COURSES.busy && cloudOn()) {
+      loadCourses(false).then(function () {
+        if (route && route.name === 'live') renderLive(s);
+      });
+    }
+    var cc = document.getElementById('courseBtn');
+    if (cc) cc.addEventListener('click', function () { openCourseDialog(s); });
     var cb = document.getElementById('cancelBtn');
     if (cb) cb.addEventListener('click', function () {
       if (!canCancelLecture(s)) {
