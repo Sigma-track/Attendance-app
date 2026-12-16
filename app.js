@@ -4310,6 +4310,9 @@
     { id: 'practical', en: 'Practical', ar: 'عملي', nounAr: 'العملي', ord: ORD_M }
   ];
   var lecType = 'lecture';
+  /* The number the doctor has chosen, so a course picked after it can be put in
+     front of the same number without asking again. */
+  var lecNum = 1;
 
   function typeById(id) {
     for (var i = 0; i < LEC_TYPES.length; i++) { if (LEC_TYPES[i].id === id) return LEC_TYPES[i]; }
@@ -4365,11 +4368,26 @@
     for (var i = 1; i <= n; i++) { if (!d[i]) return i; }
     return 1;
   }
+  /* The lecture is known by its course, its type and its number together, one
+     line: «Pediatric Nursing · محاضرة ٣». A build with no course picked, or no
+     course list at all, keeps the plain type-and-number name. */
+  function lectureWithCourse(n) {
+    var csel = document.getElementById('fCourse');
+    if (!csel || csel.hidden) return '';
+    var c = courseByCode(csel.value);
+    if (!c) return '';
+    var name = c.name || c.code || '';
+    if (!name) return '';
+    var tail = (lecType === 'practical') ? dayName(n) : (typeLabel(lecType) + ' ' + n);
+    return name + ' \u00b7 ' + tail;
+  }
   function setLecture(n) {
+    lecNum = n || 1;
     var hid = document.getElementById('fLecture');
-    if (hid) hid.value = lectureKey(n);
+    var withCourse = LECTURE_TYPES_ON ? lectureWithCourse(lecNum) : '';
+    if (hid) hid.value = withCourse || lectureKey(lecNum);
     var val = document.getElementById('fLectureVal');
-    if (val) val.textContent = lectureLabel(n);
+    if (val) val.textContent = withCourse || lectureLabel(lecNum);
     [].forEach.call(document.querySelectorAll('#fLectureList .lecopt'), function (o) {
       o.setAttribute('aria-selected', o.getAttribute('data-lec') === String(n) ? 'true' : 'false');
     });
@@ -4562,9 +4580,9 @@
     if (!c) return;
     var name = c.name || c.code || '';
     if (!name) return;
-    /* The course's own name, exactly: the type-and-number scheme is for a
-       lecture with no course behind it, and it would put «Lecture» in front of
-       a name that already says what the lecture is. */
+    /* Course, type and number on one line: the number the doctor already chose
+       is kept, and the course name goes in front of it. */
+    if (LECTURE_TYPES_ON) { setLecture(lecNum); return; }
     var el = document.getElementById('fLecture');
     if (el) el.value = name;
   }
