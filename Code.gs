@@ -1441,7 +1441,7 @@ function courseNames_() {
    Nothing is created here. A sheet with no Courses tab reads as an empty list
    with ready:false, because adding a tab changes the institution's own sheet
    and only its admin does that. */
-var COURSE_HEADERS = ['Code', 'Name', 'Year', 'Semester', 'Department'];
+var COURSE_HEADERS = ['Code', 'Name', 'Year', 'Semester', 'Department', 'Lectures'];
 
 function coursesTab_() {
   return book_().getSheetByName(CFG.coursesSheet || 'Courses');
@@ -1472,6 +1472,23 @@ function courseTerm_(v) {
   return '';
 }
 
+/* A whole number of lectures, or null. Anything that is not a number is null:
+   a stray note in the cell never becomes a count the reports would divide by. */
+function courseCount_(v) {
+  var s = clean_(v).replace(/[٠-٩]/g, function (d) { return String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)); });
+  if (!s) return null;
+  var n = Number(s);
+  /* «14 lectures» is 14: the number the cell starts with is the count, and a
+     cell with no number in front of it is not a count at all. */
+  if (!isFinite(n)) {
+    var m = /^\s*(\d+)/.exec(s);
+    if (!m) return null;
+    n = Number(m[1]);
+  }
+  if (!isFinite(n) || n < 0) return null;
+  return Math.round(n);
+}
+
 function readCourses_() {
   var sh = coursesTab_();
   if (!sh) return { ready: false, courses: [], duplicates: [] };
@@ -1485,6 +1502,7 @@ function readCourses_() {
   var cYear = findCol_(header, 'Year');
   var cTerm = findCol_(header, 'Semester');
   var cDept = findCol_(header, 'Department');
+  var cLec = findCol_(header, 'Lectures');
   var out = [];
   var seen = {};
   var duplicates = [];
@@ -1503,7 +1521,11 @@ function readCourses_() {
       yearText: cYear > -1 ? clean_(row[cYear]) : '',
       term: cTerm > -1 ? courseTerm_(row[cTerm]) : '',
       semester: cTerm > -1 ? clean_(row[cTerm]) : '',
-      department: cDept > -1 ? clean_(row[cDept]) : ''
+      department: cDept > -1 ? clean_(row[cDept]) : '',
+      /* How many lectures the course is meant to hold. A blank cell is null, not
+         zero: a course nobody has counted yet is not a course with no lectures,
+         and a sheet without the column answers null the same way. */
+      lectures: courseCount_(cLec > -1 ? row[cLec] : '')
     });
   }
   /* Fourth year first: a doctor teaching the last year sees his courses at the
