@@ -2458,7 +2458,7 @@
              one in href and in the tooltip, so nothing is lost to the shortening
              and a long press still copies the whole thing. */
           '<a class="splink" href="' + esc(spotStudentUrl()) + '" target="_blank" rel="noopener" title="' + esc(spotStudentUrl()) + '">' +
-          '<span class="splink-label">' + esc(ui('Student page', 'صفحة الطالب')) + '</span>' +
+          '<span class="splink-label">' + esc(ui('Student page', 'صفحة الطالب')) + '</span> \u00b7 ' +
           '<span class="splink-url" dir="ltr">' + esc(shortUrl(spotStudentUrl())) + '</span></a>') +
         (isEnded(s) || isCancelled(s) ? '' :
           '<button class="end" id="endBtn" type="button">' +
