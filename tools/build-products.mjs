@@ -118,6 +118,10 @@ function manifestFor(p) {
   }, null, 2) + '\n';
 }
 
+/* Bumped when a product's own files change, so a phone holding the old
+   cache is told to fetch the new screen. */
+const CACHE_VERSION = { sigmaspot: 2 };
+
 function swFor(p) {
   const shell = ['./index.html', './app.css', './product.css', './app.js', './brand.config.js',
     './i18n.js', './jsQR.js', './xlsx.mini.min.js', './manifest.json', './inter-var.woff2',
@@ -132,7 +136,7 @@ function swFor(p) {
   }
   return '/* ' + p.name + ' - offline shell. Network first, so an update lands on the\n' +
     '   next reload and the app still opens with no connection. */\n' +
-    'var CACHE = \'attendance-' + p.id + '-v1\';\n' +
+    'var CACHE = \'attendance-' + p.id + '-v' + (CACHE_VERSION[p.id] || 1) + '\';\n' +
     'var SHELL = ' + JSON.stringify(shell, null, 2).replace(/\n/g, '\n') + ';\n' +
     'var BUDGET = 3500;\n' +
     'var CACHE_FAMILY = CACHE.replace(/(-v\\d+|-v\\d+$)/, \'-\');\n\n' +
