@@ -11,12 +11,15 @@ window.BRAND = {
   profiles: {
     nursing: {
       name: 'Institution',
-      /* The letter on the badge when badgeLogo is empty. */
-      short: 'N',
+      /* No letter stands in for an institution: the header carries the name
+         itself, and the institution that runs this copy sets its own badge and
+         name here. */
+      short: '',
       /* The badge beside the name in the header: square PNG, transparent.
          Empty on a public build: the header shows the letter in `short`, and
          the institution that runs this copy sets its own badge here. */
-      badgeLogo: '',
+      badgeLogo: 'assets/sigmatrack-badge.png',
+      badgeLogoDark: 'assets/sigmatrack-badge-dark.png',
       /* The university's crest, drawn beside the badge so the row carries both
          marks as one lockup. Empty on a public build, for the same reason. */
       uniLogo: '',
@@ -58,10 +61,13 @@ window.BRAND = {
     logoDark: 'assets/sigmatrack-full-dark.png',
     version: 'V.01'
   },
-  /* This faculty's own Google Sheets Web App. The App Key is never here: the
-     doctor gets it from the admin as a link with #key=... or types it once. */
+  /* This build ships with no sheet of its own. The address of the institution's
+     own Web App goes here when the copy is set up for it, and nowhere else: the
+     App Key is never in this file. The doctor gets the key from the admin as a
+     link with #key=... or types it once, and the app stays unconnected until
+     then. */
   cloud: {
-    exec: 'https://script.google.com/macros/s/AKfycbynhoqK6Y_FmooqenEqboYD3pM85PfLIzvI04Rytd4mLJSRKuW_kwViD8A4vupLg2IW-Q/exec'
+    exec: ''
   },
   colors: {
     ink: '#1F4E5F',
