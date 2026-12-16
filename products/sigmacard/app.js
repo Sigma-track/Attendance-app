@@ -89,6 +89,102 @@
      number. A build without it (the SigmaTrack product copy) types the lecture
      name by hand. One codebase and one dialog, no second copy to keep in step. */
   var LECTURE_TYPES_ON = !!PROFILE.lectureTypes;
+  /* The departments this build carries. A build that sets none never asks. */
+  var DEPARTMENTS = (PROFILE.departments || []).map(function (d) {
+    if (typeof d === 'string') return { ar: d, en: d };
+    return { ar: String(d.ar || d.en || ''), en: String(d.en || d.ar || '') };
+  }).filter(function (d) { return d.ar || d.en; });
+  function deptLabel(d) { return d ? (I18N.lang() === 'ar' ? (d.ar || d.en) : (d.en || d.ar)) : ''; }
+
+  /* The institution's course list, read from its sheet's Courses tab: the code a
+     doctor picks, the name it stands for, the academic year it belongs to and
+     the term stored beside it. A sheet with no Courses tab answers ready:false
+     and the start dialog never shows the two questions. */
+  var COURSES = { ready: false, list: [], duplicates: [], at: 0, busy: false, err: '' };
+  var YEAR_LABELS = {
+    '1': { ar: 'الفرقة الأولى', en: 'First year' },
+    '2': { ar: 'الفرقة التانية', en: 'Second year' },
+    '3': { ar: 'الفرقة التالتة', en: 'Third year' },
+    '4': { ar: 'الفرقة الرابعة', en: 'Fourth year' }
+  };
+  function yearLabel(y) {
+    var l = YEAR_LABELS[String(y || '')];
+    return l ? (I18N.lang() === 'ar' ? l.ar : l.en) : '';
+  }
+  function courseLabel(c) {
+    if (!c) return '';
+    if (!c.code) return c.name || '';
+    if (!c.name) return c.code;
+    return c.code + ' \u00b7 ' + c.name;
+  }
+  function courseByCode(code) {
+    var want = String(code || '').trim().toLowerCase();
+    if (!want) return null;
+    for (var i = 0; i < COURSES.list.length; i++) {
+      if (String(COURSES.list[i].code || '').toLowerCase() === want) return COURSES.list[i];
+    }
+    return null;
+  }
+  /* Read once per session of the dialog, and again when the sheet has never
+     answered: a list that arrives later fills the selects without the doctor
+     doing anything. */
+  function loadCourses(force) {
+    if (!cloudOn() || COURSES.busy) return Promise.resolve(COURSES);
+    if (!force && COURSES.at && (Date.now() - COURSES.at) < 5 * 60 * 1000) return Promise.resolve(COURSES);
+    COURSES.busy = true;
+    return cloudGet('courses').then(function (j) {
+      COURSES.busy = false;
+      COURSES.ready = !!j.ready;
+      COURSES.list = Array.isArray(j.courses) ? j.courses : [];
+      COURSES.duplicates = Array.isArray(j.duplicates) ? j.duplicates : [];
+      COURSES.err = '';
+      COURSES.at = Date.now();
+      return COURSES;
+    }, function (e) {
+      COURSES.busy = false;
+      COURSES.err = (e && e.message) || 'The course list did not answer';
+      return COURSES;
+    });
+  }
+  function coursesForYear(year) {
+    var y = String(year || '');
+    return COURSES.list.filter(function (c) { return !y || String(c.year || '') === y; });
+  }
+  function fillCourseSelects() {
+    var ysel = document.getElementById('fYear'), csel = document.getElementById('fCourse');
+    if (!ysel || !csel) return;
+    var has = COURSES.list.length > 0;
+    var ylab = document.getElementById('yearLabel'), clab = document.getElementById('courseLabel');
+    if (ylab) ylab.hidden = !has;
+    if (clab) clab.hidden = !has;
+    ysel.hidden = !has;
+    csel.hidden = !has;
+    if (!has) { ysel.innerHTML = ''; csel.innerHTML = ''; return; }
+    if (ylab) ylab.textContent = ui('YEAR', 'السنة الدراسية');
+    if (clab) clab.textContent = ui('COURSE', 'المادة');
+    var keepYear = ysel.value, keepCode = csel.value;
+    var years = [];
+    COURSES.list.forEach(function (c) {
+      var y = String(c.year || '');
+      if (y && years.indexOf(y) < 0) years.push(y);
+    });
+    years.sort();
+    ysel.innerHTML = '<option value="">' + esc(ui('ALL YEARS', 'كل السنوات')) + '</option>' +
+      years.map(function (y) {
+        return '<option value="' + esc(y) + '">' + esc(yearLabel(y) || y) + '</option>';
+      }).join('');
+    if (keepYear && years.indexOf(keepYear) > -1) ysel.value = keepYear;
+    var list = coursesForYear(ysel.value);
+    csel.innerHTML = '<option value="">' + esc(ui('NO COURSE', 'بدون مادة')) + '</option>' +
+      list.map(function (c) {
+        return '<option value="' + esc(c.code || c.name) + '">' + esc(courseLabel(c)) + '</option>';
+      }).join('');
+    if (keepCode && list.some(function (c) { return (c.code || c.name) === keepCode; })) csel.value = keepCode;
+  }
+  function deptByEn(en) {
+    for (var i = 0; i < DEPARTMENTS.length; i++) if (DEPARTMENTS[i].en === en) return DEPARTMENTS[i];
+    return null;
+  }
   /* Only an institution whose profile says so may show the institutions list
      and switch to another one. A faculty build leaves the flag out, so it opens
      on itself with no list, no row in Settings and no route to that screen: the
@@ -97,10 +193,12 @@
   var PROFILE_SHORT = PROFILE.short || PROFILE_NAME;
 
   /* --------------------------------------------------------------- product
-     Two products ride this one engine, and the profile says which one it is.
-     SigmaCard takes attendance by scanning the printed QR card; SigmaSpot
-     takes it by the student's own phone inside the hall. The capture is the
-     only thing that differs: the lectures, the students, the sheet, the three
+     Two products are built from this code, and the profile says which one it
+     is. SigmaCard takes attendance by scanning the printed QR card; SigmaSpot
+     takes it by the student's own phone inside the hall. Each product is
+     delivered on its own, with its own sheet, its own students and its own
+     records: nothing is shared between them. What the profile picks is the
+     capture screen and the name, not a shared sheet. The three
      stages, the counters, the archive, the languages and the dark theme are
      one set of code under both, so a doctor's records look the same in each. */
   var PRODUCT_SPEC = PROFILE.product || null;
@@ -1190,8 +1288,22 @@
   }
   /* The Settings screen and the team belong to the Admin. */
   function isAdmin() { return !!(meVerified() && roleOf() === 'Admin'); }
-  /* Reports, merging other doctors' sheets and exporting: Admin or Supervisor. */
-  function canReport() { var r = roleOf(); return meVerified() && (r === 'Admin' || r === 'Supervisor'); }
+  /* Reports and exporting: Admin, Supervisor, or a head of department, who
+     reads them and changes nothing. Merging other doctors' sheets stays with
+     the Admin and the Supervisor because it writes. */
+  function canReport() { var r = roleOf(); return meVerified() && (r === 'Admin' || r === 'Supervisor' || r === 'DeptHead'); }
+  /* A head of department reads only: every write is hidden or refused. */
+  function readOnlyRole() { return roleOf() === 'DeptHead'; }
+  /* The role as the doctor reads it, in the language of the app. */
+  function roleLabel(r) {
+    var v = String(r || '');
+    if (v === 'Admin') return ui('Admin', 'أدمن');
+    if (v === 'Supervisor') return ui('Supervisor', 'مشرف');
+    if (v === 'DeptHead') return ui('DeptHead', 'رئيس قسم');
+    if (v === 'Student') return ui('Student', 'طالب');
+    if (v === 'Doctor') return ui('Doctor', 'دكتور');
+    return v;
+  }
   function settingsLine() {
     var who = db.me && db.me.name ? db.me.name : 'No doctor';
     return who + ' \u00b7 ' + (cloudOn() ? 'Sheets connected' : 'Sheets off');
@@ -2556,7 +2668,7 @@
         '</div>' +
         '<section class="card">' +
           '<p class="cstat">Subject</p>' +
-          '<input id="rSubject" class="field" type="text" value="' + esc(r.subject || '') + '" placeholder="e.g. Course quality standards">' +
+          '<input id="rSubject" class="field" type="text" value="' + esc(r.subject || '') + '" placeholder="e.g. Nursing Quality Standards">' +
           '<p class="cstat" style="margin-top:calc(18 * var(--k))">Year</p>' +
           '<input id="rYear" class="field" type="text" value="' + esc(r.year || '') + '" placeholder="e.g. Third year">' +
           '<p class="cstat" style="margin-top:calc(18 * var(--k))">Group</p>' +
@@ -3662,6 +3774,13 @@
     bindPrint();
   }
 
+  /* The department a lecture carries, in the reader's language. */
+  function sessionDept(s) {
+    if (!s) return '';
+    if (I18N.lang() === 'ar') return String(s.deptAr || s.dept || '');
+    return String(s.dept || s.deptAr || '');
+  }
+
   function renderSheets() {
     var items = db.sessions.slice().sort(function (a, b) {
       if (a.field_2 !== b.field_2) return String(b.field_2 || '').localeCompare(String(a.field_2 || ''));
@@ -3674,7 +3793,8 @@
       return '<li class="lecrow"><a class="rowcard leccard" data-nav="sheet:' + s.Id + '" href="#">' +
         '<span class="chip">' + ICON_DOC + '</span>' +
         '<div class="txt"><h2>' + codeHtml(sessionName(s)) + '</h2>' +
-        '<p>' + esc(fmtDateShort(s.field_2)) + ' &middot; ' + esc(fmtHM(s.field_3)) + '</p>' +
+        '<p>' + esc(fmtDateShort(s.field_2)) + ' &middot; ' + esc(fmtHM(s.field_3)) +
+          (sessionDept(s) ? ' &middot; ' + esc(sessionDept(s)) : '') + '</p>' +
         '<p class="sub2">' + n + ' of ' + total + ' present</p></div>' +
         (isCancelled(s) ? '<span class="pill upcoming">Cancelled</span>' :
           (isEnded(s) ? '<span class="pill upcoming">Ended</span>' : '<span class="pill open"><i class="dot"></i>LIVE</span>')) +
@@ -4190,6 +4310,9 @@
     { id: 'practical', en: 'Practical', ar: 'عملي', nounAr: 'العملي', ord: ORD_M }
   ];
   var lecType = 'lecture';
+  /* The number the doctor has chosen, so a course picked after it can be put in
+     front of the same number without asking again. */
+  var lecNum = 1;
 
   function typeById(id) {
     for (var i = 0; i < LEC_TYPES.length; i++) { if (LEC_TYPES[i].id === id) return LEC_TYPES[i]; }
@@ -4245,11 +4368,26 @@
     for (var i = 1; i <= n; i++) { if (!d[i]) return i; }
     return 1;
   }
+  /* The lecture is known by its course, its type and its number together, one
+     line: «Pediatric Nursing · محاضرة ٣». A build with no course picked, or no
+     course list at all, keeps the plain type-and-number name. */
+  function lectureWithCourse(n) {
+    var csel = document.getElementById('fCourse');
+    if (!csel || csel.hidden) return '';
+    var c = courseByCode(csel.value);
+    if (!c) return '';
+    var name = c.name || c.code || '';
+    if (!name) return '';
+    var tail = (lecType === 'practical') ? dayName(n) : (typeLabel(lecType) + ' ' + n);
+    return name + ' \u00b7 ' + tail;
+  }
   function setLecture(n) {
+    lecNum = n || 1;
     var hid = document.getElementById('fLecture');
-    if (hid) hid.value = lectureKey(n);
+    var withCourse = LECTURE_TYPES_ON ? lectureWithCourse(lecNum) : '';
+    if (hid) hid.value = withCourse || lectureKey(lecNum);
     var val = document.getElementById('fLectureVal');
-    if (val) val.textContent = lectureLabel(n);
+    if (val) val.textContent = withCourse || lectureLabel(lecNum);
     [].forEach.call(document.querySelectorAll('#fLectureList .lecopt'), function (o) {
       o.setAttribute('aria-selected', o.getAttribute('data-lec') === String(n) ? 'true' : 'false');
     });
@@ -4342,6 +4480,29 @@
       setLecture(firstOpen(done, lecType));
       openLectureList(false);
     }
+    /* The department question, only where the build carries departments. */
+    var dlab = document.getElementById('deptLabel'), dsel = document.getElementById('fDept');
+    if (dlab && dsel) {
+      var hasDept = DEPARTMENTS.length > 0;
+      dlab.hidden = !hasDept;
+      dsel.hidden = !hasDept;
+      if (hasDept) {
+        dlab.textContent = ui('DEPARTMENT', 'القسم');
+        var keep = dsel.value;
+        dsel.innerHTML = DEPARTMENTS.map(function (d) {
+          return '<option value="' + esc(d.en) + '">' + esc(deptLabel(d)) + '</option>';
+        }).join('');
+        var lastDept = '';
+        try { lastDept = localStorage.getItem('att.dept.v1') || ''; } catch (e0) { }
+        if (keep && deptByEn(keep)) dsel.value = keep;
+        else if (lastDept && deptByEn(lastDept)) dsel.value = lastDept;
+      }
+    }
+    /* The year and the course questions, only where the sheet has a list: the
+       cached one fills them at once, and a fresh answer fills them if the cache
+       was empty, without the doctor doing anything. */
+    fillCourseSelects();
+    loadCourses(false).then(function () { fillCourseSelects(); });
     var rsel = document.getElementById('fRoster');
     if (rsel) {
       var mine = rostersMine();
@@ -4410,6 +4571,31 @@
       if (b) b.focus();
     });
   })();
+  /* Picking a year narrows the codes; picking a code names the lecture. The
+     code travels with the record, so a report can group by it later. */
+  function applyCourseToLecture() {
+    var csel = document.getElementById('fCourse');
+    if (!csel || csel.hidden) return;
+    var c = courseByCode(csel.value);
+    if (!c) return;
+    var name = c.name || c.code || '';
+    if (!name) return;
+    /* Course, type and number on one line: the number the doctor already chose
+       is kept, and the course name goes in front of it. */
+    if (LECTURE_TYPES_ON) { setLecture(lecNum); return; }
+    var el = document.getElementById('fLecture');
+    if (el) el.value = name;
+  }
+  (function () {
+    var ysel = document.getElementById('fYear');
+    if (ysel) ysel.addEventListener('change', function () {
+      fillCourseSelects();
+      var csel = document.getElementById('fCourse');
+      if (csel) csel.value = '';
+    });
+    var csel = document.getElementById('fCourse');
+    if (csel) csel.addEventListener('change', applyCourseToLecture);
+  })();
   document.getElementById('cancelStart').addEventListener('click', closeStart);
   modal.addEventListener('click', function (e) { if (e.target === modal) closeStart(); });
   document.getElementById('startForm').addEventListener('submit', function (e) {
@@ -4424,6 +4610,11 @@
       var m = /^S(\d+)$/.exec(String(s.Title || ''));
       if (m) num = Math.max(num, parseInt(m[1], 10) + 1);
     });
+    var cselPicked = document.getElementById('fCourse');
+    var course = (cselPicked && !cselPicked.hidden) ? courseByCode(cselPicked.value) : null;
+    var dsel = document.getElementById('fDept');
+    var deptEn = (DEPARTMENTS.length && dsel && !dsel.hidden) ? dsel.value : '';
+    var deptObj = deptByEn(deptEn);
     var rsel = document.getElementById('fRoster');
     var rid = rsel ? rsel.value : '';
     var ro = rid ? rosterById(rid) : null;
@@ -4436,7 +4627,17 @@
       'field_3': nowHM(),
       'field_4': '',
       'DoctorName': doctor,
-      'DoctorId': (db.me && db.me.id) || ''
+      'DoctorId': (db.me && db.me.id) || '',
+      /* the department travels with the record, so a reload and a report both
+         still know which one the lecture belongs to */
+      'dept': deptObj ? deptObj.en : '',
+      'deptAr': deptObj ? deptObj.ar : '',
+      /* The course the lecture belongs to, taken from the institution's own
+         Courses tab. Empty when the sheet has no list or none was picked. */
+      'courseCode': course ? (course.code || '') : '',
+      'courseName': course ? (course.name || '') : '',
+      'courseYear': course ? (course.year || '') : '',
+      'courseSemester': course ? (course.semester || '') : ''
     };
     if (ro) {
       body.rosterId = ro.id;
@@ -4454,7 +4655,15 @@
            to guess it from the lecture name again */
         type: LECTURE_TYPES_ON ? lecType : 'lecture',
         day: body.day || 0,
+        /* the department the lecture belongs to, when the build has them */
+        dept: deptObj ? deptObj.en : '',
+        deptAr: deptObj ? deptObj.ar : '',
+        courseCode: course ? (course.code || '') : '',
+        courseName: course ? (course.name || '') : '',
+        courseYear: course ? (course.year || '') : '',
+        courseSemester: course ? (course.semester || '') : '',
         expected: body.expected || [] };
+      if (deptObj) { try { localStorage.setItem('att.dept.v1', deptObj.en); } catch (e3) { } }
       if (ro) { try { localStorage.setItem(LS_LASTROSTER, ro.id); } catch (e2) { } }
       db.sessions.unshift(s);
       auditAdd({ action: 'start', session: s.Id, sessionLabel: lecture, before: '',
@@ -5655,7 +5864,7 @@
   }
 
   var TITLE_LIST = ['Professor', 'Assistant Professor', 'Lecturer', 'Assistant Lecturer', 'Teaching Assistant'];
-  var ROLE_LIST = ['Admin', 'Supervisor', 'Doctor'];
+  var ROLE_LIST = ['Admin', 'Supervisor', 'DeptHead', 'Doctor', 'Student'];
 
   /* Everyone in the Doctors tab, and the role each one carries. The admin
      changes a role here instead of opening the sheet. */
@@ -5686,8 +5895,8 @@
         /* Your own row is read-only here, so an Admin cannot lock the app out of
            Settings by demoting the last admin by accident. */
         var chip = mine
-          ? '<span class="tchip static r-' + esc(String(d.role || '').toLowerCase()) + '">' + esc(d.role) + '</span>'
-          : '<button class="tchip r-' + esc(String(d.role || '').toLowerCase()) + '" data-edit="' + esc(d.id) + '" type="button">' + esc(d.role) + '</button>';
+          ? '<span class="tchip static r-' + esc(String(d.role || '').toLowerCase()) + '">' + esc(roleLabel(d.role)) + '</span>'
+          : '<button class="tchip r-' + esc(String(d.role || '').toLowerCase()) + '" data-edit="' + esc(d.id) + '" type="button">' + esc(roleLabel(d.role)) + '</button>';
         var liveBtn = mine
           ? '<span class="tlive static' + (d.live ? ' on' : '') + '">Live now ' + (d.live ? 'Yes' : 'No') + '</span>'
           : '<button class="tlive' + (d.live ? ' on' : '') + '" data-live="' + esc(d.id) + '" data-liveon="' + (d.live ? '1' : '0') + '" type="button" aria-label="Live now for ' + esc(d.name) + '">Live now ' + (d.live ? 'Yes' : 'No') + '</button>';
@@ -5703,7 +5912,7 @@
       return '<li class="teamrow editing">' + head +
         '<div class="troles">' + ROLE_LIST.map(function (r) {
           return '<button class="trole' + (d.role === r ? ' on' : '') + '" data-set="' + esc(d.id) +
-            '" data-role="' + r + '" type="button">' + r + '</button>';
+            '" data-role="' + r + '" type="button">' + esc(roleLabel(r)) + '</button>';
         }).join('') +
         '<button class="tcancel" data-cancel="1" type="button">Cancel</button></div></li>';
     }).join('') || '<li class="teamrow"><div class="tinfo"><h2>No doctors yet</h2><p>The Doctors tab has no rows.</p></div></li>';
@@ -6660,6 +6869,13 @@
       renderSignIn();
       doctorSignIn(id).then(function (r) {
         signin.busy = false;
+        /* A student row belongs to SigmaSpot's own registration page. The
+           doctor's app does not sign it in. */
+        if (r.ok && r.doctor && String(r.doctor.role || '') === 'Student') {
+          signin.error = ui('This is a student account. Students register from the student page, not from this app.',
+                            'الحساب ده حساب طالب. الطالب بيسجل من صفحة الطالب، مش من التطبيق ده.');
+          return renderSignIn();
+        }
         if (r.ok) { signedIn(r.doctor); return; }
         /* A Web App still on the old script asks for a PIN the app no longer
            has. It says so plainly instead of pretending the ID is wrong. */

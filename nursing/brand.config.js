@@ -13,17 +13,20 @@ window.BRAND = {
       name: 'Institution',
       /* The letter on the badge when badgeLogo is empty. */
       short: 'N',
-      /* The badge beside the name in the header: square PNG, transparent. */
+      /* The badge beside the name in the header: square PNG, transparent.
+         Empty on a public build: the header shows the letter in `short`, and
+         the institution that runs this copy sets its own badge here. */
       badgeLogo: '',
-      /* The university's crest, drawn beside the badge in the faculty row so
-         the row carries both marks as one lockup: the official crest cut to
-         its shield silhouette, on a white plate in the light theme and bare
-         on the dark one. */
+      /* The university's crest, drawn beside the badge so the row carries both
+         marks as one lockup. Empty on a public build, for the same reason. */
       uniLogo: '',
       uniLogoDark: '',
       /* The wide logo on the sign-in screen. Empty shows the two text lines. */
       logo: '',
       logoDark: '',
+      /* No institution's name on a public build. The organisation that runs
+         this copy fills these four in its own config, and the university line
+         disappears while both stay empty. */
       facultyAr: 'مؤسسة تعليمية',
       facultyEn: 'Institution',
       universityAr: '',
@@ -33,7 +36,19 @@ window.BRAND = {
       /* Numbered lectures, sections, labs and practicals: the start dialog asks
          for the type and the number instead of a typed name, and a number the
          lecturer has already recorded cannot be recorded twice. */
-      lectureTypes: true
+      lectureTypes: true,
+      /* The departments this faculty runs. The start dialog asks which one the
+         lecture belongs to, and the lecture carries it. A build with no
+         `departments` never shows the question. */
+      departments: [
+        { ar: 'التمريض الباطني الجراحي', en: 'Medical-Surgical Nursing' },
+        { ar: 'صحة الأم وحديثي الولادة', en: 'Maternal and Newborn Health' },
+        { ar: 'الأطفال', en: 'Pediatric Nursing' },
+        { ar: 'صحة المجتمع', en: 'Community Health Nursing' },
+        { ar: 'الصحة النفسية', en: 'Mental Health Nursing' },
+        { ar: 'الحالات الحرجة والطوارئ', en: 'Critical Care and Emergency Nursing' },
+        { ar: 'إدارة التمريض', en: 'Nursing Administration' }
+      ]
     }
   },
   product: {

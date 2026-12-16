@@ -89,12 +89,162 @@
      number. A build without it (the SigmaTrack product copy) types the lecture
      name by hand. One codebase and one dialog, no second copy to keep in step. */
   var LECTURE_TYPES_ON = !!PROFILE.lectureTypes;
+  /* The departments this build carries. A build that sets none never asks. */
+  var DEPARTMENTS = (PROFILE.departments || []).map(function (d) {
+    if (typeof d === 'string') return { ar: d, en: d };
+    return { ar: String(d.ar || d.en || ''), en: String(d.en || d.ar || '') };
+  }).filter(function (d) { return d.ar || d.en; });
+  function deptLabel(d) { return d ? (I18N.lang() === 'ar' ? (d.ar || d.en) : (d.en || d.ar)) : ''; }
+
+  /* The institution's course list, read from its sheet's Courses tab: the code a
+     doctor picks, the name it stands for, the academic year it belongs to and
+     the term stored beside it. A sheet with no Courses tab answers ready:false
+     and the start dialog never shows the two questions. */
+  var COURSES = { ready: false, list: [], duplicates: [], at: 0, busy: false, err: '' };
+  var YEAR_LABELS = {
+    '1': { ar: 'الفرقة الأولى', en: 'First year' },
+    '2': { ar: 'الفرقة التانية', en: 'Second year' },
+    '3': { ar: 'الفرقة التالتة', en: 'Third year' },
+    '4': { ar: 'الفرقة الرابعة', en: 'Fourth year' }
+  };
+  function yearLabel(y) {
+    var l = YEAR_LABELS[String(y || '')];
+    return l ? (I18N.lang() === 'ar' ? l.ar : l.en) : '';
+  }
+  function courseLabel(c) {
+    if (!c) return '';
+    if (!c.code) return c.name || '';
+    if (!c.name) return c.code;
+    return c.code + ' \u00b7 ' + c.name;
+  }
+  function courseByCode(code) {
+    var want = String(code || '').trim().toLowerCase();
+    if (!want) return null;
+    for (var i = 0; i < COURSES.list.length; i++) {
+      if (String(COURSES.list[i].code || '').toLowerCase() === want) return COURSES.list[i];
+    }
+    return null;
+  }
+  /* Read once per session of the dialog, and again when the sheet has never
+     answered: a list that arrives later fills the selects without the doctor
+     doing anything. */
+  function loadCourses(force) {
+    if (!cloudOn() || COURSES.busy) return Promise.resolve(COURSES);
+    if (!force && COURSES.at && (Date.now() - COURSES.at) < 5 * 60 * 1000) return Promise.resolve(COURSES);
+    COURSES.busy = true;
+    return cloudGet('courses').then(function (j) {
+      COURSES.busy = false;
+      COURSES.ready = !!j.ready;
+      COURSES.list = Array.isArray(j.courses) ? j.courses : [];
+      COURSES.duplicates = Array.isArray(j.duplicates) ? j.duplicates : [];
+      COURSES.err = '';
+      COURSES.at = Date.now();
+      return COURSES;
+    }, function (e) {
+      COURSES.busy = false;
+      COURSES.err = (e && e.message) || 'The course list did not answer';
+      return COURSES;
+    });
+  }
+  function coursesForYear(year) {
+    var y = String(year || '');
+    return COURSES.list.filter(function (c) { return !y || String(c.year || '') === y; });
+  }
+  function fillCourseSelects() {
+    var ysel = document.getElementById('fYear'), csel = document.getElementById('fCourse');
+    if (!ysel || !csel) return;
+    var has = COURSES.list.length > 0;
+    var ylab = document.getElementById('yearLabel'), clab = document.getElementById('courseLabel');
+    if (ylab) ylab.hidden = !has;
+    if (clab) clab.hidden = !has;
+    ysel.hidden = !has;
+    csel.hidden = !has;
+    if (!has) { ysel.innerHTML = ''; csel.innerHTML = ''; return; }
+    if (ylab) ylab.textContent = ui('YEAR', 'السنة الدراسية');
+    if (clab) clab.textContent = ui('COURSE', 'المادة');
+    var keepYear = ysel.value, keepCode = csel.value;
+    var years = [];
+    COURSES.list.forEach(function (c) {
+      var y = String(c.year || '');
+      if (y && years.indexOf(y) < 0) years.push(y);
+    });
+    years.sort();
+    ysel.innerHTML = '<option value="">' + esc(ui('ALL YEARS', 'كل السنوات')) + '</option>' +
+      years.map(function (y) {
+        return '<option value="' + esc(y) + '">' + esc(yearLabel(y) || y) + '</option>';
+      }).join('');
+    if (keepYear && years.indexOf(keepYear) > -1) ysel.value = keepYear;
+    var list = coursesForYear(ysel.value);
+    csel.innerHTML = '<option value="">' + esc(ui('NO COURSE', 'بدون مادة')) + '</option>' +
+      list.map(function (c) {
+        return '<option value="' + esc(c.code || c.name) + '">' + esc(courseLabel(c)) + '</option>';
+      }).join('');
+    if (keepCode && list.some(function (c) { return (c.code || c.name) === keepCode; })) csel.value = keepCode;
+  }
+  function deptByEn(en) {
+    for (var i = 0; i < DEPARTMENTS.length; i++) if (DEPARTMENTS[i].en === en) return DEPARTMENTS[i];
+    return null;
+  }
   /* Only an institution whose profile says so may show the institutions list
      and switch to another one. A faculty build leaves the flag out, so it opens
      on itself with no list, no row in Settings and no route to that screen: the
      rule lives in the config, never in a name in the code. */
   var CAN_SWITCH = !!PROFILE.canSwitch;
   var PROFILE_SHORT = PROFILE.short || PROFILE_NAME;
+
+  /* --------------------------------------------------------------- product
+     Two products are built from this code, and the profile says which one it
+     is. SigmaCard takes attendance by scanning the printed QR card; SigmaSpot
+     takes it by the student's own phone inside the hall. Each product is
+     delivered on its own, with its own sheet, its own students and its own
+     records: nothing is shared between them. What the profile picks is the
+     capture screen and the name, not a shared sheet. The three
+     stages, the counters, the archive, the languages and the dark theme are
+     one set of code under both, so a doctor's records look the same in each. */
+  var PRODUCT_SPEC = PROFILE.product || null;
+  var CAPTURE = String(PROFILE.capture || 'card').toLowerCase();
+  var IS_SPOT = CAPTURE === 'spot';
+  function productName() {
+    return PRODUCT_SPEC ? ui(String(PRODUCT_SPEC.en || ''), String(PRODUCT_SPEC.ar || '')) : PROFILE_NAME;
+  }
+  function productTag() {
+    return PRODUCT_SPEC ? ui(String(PRODUCT_SPEC.tagEn || ''), String(PRODUCT_SPEC.tagAr || '')) : '';
+  }
+  function productPlatform() {
+    return PRODUCT_SPEC ? ui(String(PRODUCT_SPEC.platformEn || 'by SigmaTrack'), String(PRODUCT_SPEC.platformAr || 'من SigmaTrack')) : '';
+  }
+  /* The two marks are drawn here, not shipped as artwork: they stay crisp at
+     every size, they take the product's own ink, and a build carries no file
+     it does not use. */
+  var CARD_MARK = '<svg viewBox="0 0 40 40" aria-hidden="true">' +
+    '<g fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round">' +
+    '<rect x="4.5" y="11" width="23" height="21" rx="4"/>' +
+    '<path d="M10.5 11V8.6a3.1 3.1 0 0 1 3.1-3.1h18.8a3.1 3.1 0 0 1 3.1 3.1v18.8a3.1 3.1 0 0 1-3.1 3.1H32"/>' +
+    '</g>' +
+    '<g fill="currentColor"><rect x="10" y="16.5" width="5" height="5" rx="1.2"/><rect x="18.5" y="16.5" width="4.5" height="4.5" rx="1"/><rect x="10" y="25" width="4.5" height="4.5" rx="1"/><rect x="18.5" y="24.5" width="5" height="5" rx="1.2"/></g></svg>';
+  var SPOT_MARK = '<svg viewBox="0 0 40 40" aria-hidden="true">' +
+    '<g fill="none" stroke="currentColor" stroke-width="2.2">' +
+    '<circle cx="20" cy="20" r="16" opacity=".28"/><circle cx="20" cy="20" r="9.6" opacity=".55"/></g>' +
+    '<circle cx="20" cy="20" r="4.6" fill="currentColor"/></svg>';
+  function productMark(cls) {
+    return '<span class="' + (cls || 'pmark') + '">' + (IS_SPOT ? SPOT_MARK : CARD_MARK) + '</span>';
+  }
+  /* The product, on the doctor's sign-in screen too. The first screen of a
+     link is what the Faculty sees before any sheet is linked, so it says
+     which of the two apps this is: the mark, the name, and the platform line
+     under it. A build that is not a product carries none of it. */
+  function signInProduct() {
+    if (!PRODUCT_SPEC) return '';
+    var tag = productTag();
+    return '<div class="sprod">' +
+      productMark('pmark') +
+      '<div class="pnames">' +
+        '<div class="pname">' + esc(productName()) + '</div>' +
+        '<div class="ptag">' + (tag ? esc(tag) : '') +
+          '<i>' + esc(productPlatform()) + '</i></div>' +
+      '</div>' +
+    '</div>';
+  }
 
   /* The layout is sized from the real client width, not 100vw, so a visible
      scrollbar can never make the app wider than the screen. */
@@ -113,7 +263,7 @@
     r.setProperty('--ink', C.text);
     r.setProperty('--muted', C.muted);
     r.setProperty('--label', C.label);
-    document.title = 'Attendance Sheet' + (PROFILE.short ? ' \u00b7 ' + PROFILE.short : '');
+    document.title = (PRODUCT_SPEC ? productName() : 'Attendance Sheet') + (PROFILE.short ? ' \u00b7 ' + PROFILE.short : '');
   }
 
   /* The same artwork rules serve profile cards, sign-in and the footer.
@@ -1138,8 +1288,22 @@
   }
   /* The Settings screen and the team belong to the Admin. */
   function isAdmin() { return !!(meVerified() && roleOf() === 'Admin'); }
-  /* Reports, merging other doctors' sheets and exporting: Admin or Supervisor. */
-  function canReport() { var r = roleOf(); return meVerified() && (r === 'Admin' || r === 'Supervisor'); }
+  /* Reports and exporting: Admin, Supervisor, or a head of department, who
+     reads them and changes nothing. Merging other doctors' sheets stays with
+     the Admin and the Supervisor because it writes. */
+  function canReport() { var r = roleOf(); return meVerified() && (r === 'Admin' || r === 'Supervisor' || r === 'DeptHead'); }
+  /* A head of department reads only: every write is hidden or refused. */
+  function readOnlyRole() { return roleOf() === 'DeptHead'; }
+  /* The role as the doctor reads it, in the language of the app. */
+  function roleLabel(r) {
+    var v = String(r || '');
+    if (v === 'Admin') return ui('Admin', 'أدمن');
+    if (v === 'Supervisor') return ui('Supervisor', 'مشرف');
+    if (v === 'DeptHead') return ui('DeptHead', 'رئيس قسم');
+    if (v === 'Student') return ui('Student', 'طالب');
+    if (v === 'Doctor') return ui('Doctor', 'دكتور');
+    return v;
+  }
   function settingsLine() {
     var who = db.me && db.me.name ? db.me.name : 'No doctor';
     return who + ' \u00b7 ' + (cloudOn() ? 'Sheets connected' : 'Sheets off');
@@ -1627,6 +1791,9 @@
        doctor opened for it. Names are compared without case or spaces. */
     /* The name the doctor typed, which is what the registration screen opens
        the window with; sessionName may be a numbered label for a faculty. */
+    /* Only the place product has windows at all: the card product takes its
+       attendance on this device and asks the server nothing about them. */
+    if (!selfRegOn()) return Promise.resolve(null);
     var want = String(s.field_1 || sessionName(s) || '').trim().toLowerCase();
     if (!want) return Promise.resolve(null);
     return selfRegRequest().then(function (j) {
@@ -1652,24 +1819,65 @@
     }).catch(function () { homeStage.err = 'neterr'; return null; });
   }
   function stageCountsHtml() {
+    /* The card product has no server counters: its numbers are the ones this
+       device recorded, which is the same record it sends to the sheet. */
+    if (!IS_SPOT) {
+      var live = liveSession();
+      var exp = live ? expectedIds(live) : [];
+      var rows = live ? attendanceFor(live.Id) : [];
+      var p = presentCount(rows, exp);
+      var tot = exp.length;
+      return '<div class="lc-counts">' +
+        '<button class="lcc ok" type="button" data-count="present"><b>' + p + '</b><span>' + esc(ui('Present', 'حاضر')) + '</span></button>' +
+        '<button class="lcc no" type="button" data-count="absent"><b>' + Math.max(0, tot - p) + '</b><span>' + esc(ui('Absent', 'غايب')) + '</span></button>' +
+        '<button class="lcc" type="button" data-count="all"><b>' + tot + '</b><span>' + esc(ui('On the list', 'في الكشف')) + '</span></button>' +
+        '</div>';
+    }
     var c = homeStage.counts;
     var v = function (k) { return c && c[k] != null ? c[k] : '\u2014'; };
+    /* The third counter is the one the doctor acts on: a refusal under the
+       card product, a registration with no place under the spot product. */
+    var thirdKey = IS_SPOT ? 'review' : 'refused';
+    var thirdLabel = IS_SPOT ? ui('Needs review', 'محتاج مراجعة') : ui('Refused', 'مرفوض');
     return '<div class="lc-counts">' +
       '<button class="lcc" type="button" data-count="registered"><b>' + v('registered') + '</b><span>' + esc(ui('Registered', 'سجّلوا')) + '</span></button>' +
       '<button class="lcc ok" type="button" data-count="confirmed"><b>' + v('confirmed') + '</b><span>' + esc(ui('Confirmed', 'أكدوا')) + '</span></button>' +
-      '<button class="lcc no" type="button" data-count="refused"><b>' + v('refused') + '</b><span>' + esc(ui('Refused', 'مرفوض')) + '</span></button>' +
+      '<button class="lcc no" type="button" data-count="' + thirdKey + '"><b>' + v(thirdKey) + '</b><span>' + esc(thirdLabel) + '</span></button>' +
       '</div>';
   }
   function presentLine(a, b) {
     return a + ' ' + ui('of', 'من') + ' ' + b + ' ' + ui('present', 'حاضر');
   }
-  var COUNT_LABEL = { registered: ['Registered', 'سجّلوا'], confirmed: ['Confirmed', 'أكدوا'], refused: ['Refused', 'مرفوض'] };
+  var COUNT_LABEL = { registered: ['Registered', 'سجّلوا'], confirmed: ['Confirmed', 'أكدوا'], refused: ['Refused', 'مرفوض'], review: ['Needs review', 'محتاج مراجعة'],
+    present: ['Present', 'حاضر'], absent: ['Absent', 'غايب'], all: ['On the list', 'في الكشف'] };
   function namesFor(kind) {
     var out = [];
+    /* The card product's three lists come off this device. */
+    if (kind === 'present' || kind === 'absent' || kind === 'all') {
+      var live = liveSession();
+      if (!live) return out;
+      var exp = expectedIds(live);
+      var seen = {};
+      attendanceFor(live.Id).forEach(function (a) { seen[String(a.field_1 || '').trim()] = a; });
+      if (kind === 'present') {
+        return attendanceFor(live.Id).map(function (a) { return { id: a.field_1, name: a.field_2 }; });
+      }
+      if (kind === 'absent') {
+        return exp.filter(function (id) { return !seen[id]; }).map(function (id) {
+          var st = studentById(id);
+          return { id: id, name: (st && st.Title) || id };
+        });
+      }
+      return exp.map(function (id) {
+        var st = studentById(id);
+        return { id: id, name: (st && st.Title) || id };
+      });
+    }
     (homeStage.students || []).forEach(function (x) {
       if (kind === 'registered' && x.registered) out.push(x);
       else if (kind === 'confirmed' && (x.confirmed || x.state === 'corrected')) out.push(x);
       else if (kind === 'refused' && x.refused) out.push(x);
+      else if (kind === 'review' && (x.state === 'review' || (x.noPlace && x.registered && !x.confirmed))) out.push(x);
     });
     return out;
   }
@@ -1742,7 +1950,11 @@
         '<section class="hero">' +
           '<div class="hero-body">' +
             '<p class="eyebrow">' + fmtDateLong() + '</p>' +
-            '<h1 class="title">Attendance</h1>' +
+            (PRODUCT_SPEC
+              ? '<div class="prod">' + productMark('pmark') +
+                '<div class="pnames"><h1 class="title pname">' + esc(productName()) + '</h1>' +
+                '<p class="ptag">' + esc(productTag()) + '<i>' + esc(productPlatform()) + '</i></p></div></div>'
+              : '<h1 class="title">Attendance</h1>') +
             '<p class="subtitle">' + (I18N.lang() === 'ar' ? nLectures(today.length) + ' النهاردة' : nLectures(today.length) + ' today') + scopeLine + '</p>' +
           '</div>' +
           /* The hero counts the day on this device only. Class attendance is a
@@ -1750,13 +1962,19 @@
              never mixed into one ratio. */
           '<div class="statcard">' +
             '<p class="counter"><span class="num">' + dayCounts.people + '</span>' +
-              '<span class="rest">checked in today on this device</span></p>' +
-            '<p class="devnote">Class attendance counts against each lecture\u2019s roster.</p>' +
+              '<span class="rest">' + esc(IS_SPOT
+                ? ui('presence taps today on this device', 'حضور بالمكان النهاردة على الموبايل ده')
+                : 'checked in today on this device') + '</span></p>' +
+            '<p class="devnote">' + esc(IS_SPOT
+              ? ui('Each lecture counts the students whose tap was inside the hall.', 'كل محاضرة بتعد الطلبة اللي ضغطوا جوّه القاعة.')
+              : 'Class attendance counts against each lecture\u2019s roster.') + '</p>' +
           '</div>' +
         '</section>' +
         '<a class="start" data-nav="start" href="#">' +
-          '<span class="chip"><svg viewBox="0 0 46 46" aria-hidden="true"><g fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 15V9.5A6 6 0 0 1 9.5 3.5H15"/><path d="M31 3.5h5.5a6 6 0 0 1 6 6V15"/><path d="M42.5 31v5.5a6 6 0 0 1-6 6H31"/><path d="M15 42.5H9.5a6 6 0 0 1-6-6V31"/></g><rect x="16.5" y="16.5" width="13" height="13" rx="3.4" fill="#fff"/></svg></span>' +
-          '<span class="label">' + esc(ui('Start Lecture', 'ابدأ محاضرة')) + '</span>' +
+          '<span class="chip">' + (IS_SPOT
+            ? '<svg viewBox="0 0 46 46" aria-hidden="true"><g fill="none" stroke="#fff" stroke-width="3.4"><circle cx="23" cy="23" r="17" opacity=".45"/><circle cx="23" cy="23" r="10" opacity=".75"/></g><circle cx="23" cy="23" r="5" fill="#fff"/></svg>'
+            : '<svg viewBox="0 0 46 46" aria-hidden="true"><g fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 15V9.5A6 6 0 0 1 9.5 3.5H15"/><path d="M31 3.5h5.5a6 6 0 0 1 6 6V15"/><path d="M42.5 31v5.5a6 6 0 0 1-6 6H31"/><path d="M15 42.5H9.5a6 6 0 0 1-6-6V31"/></g><rect x="16.5" y="16.5" width="13" height="13" rx="3.4" fill="#fff"/></svg>') + '</span>' +
+          '<span class="label">' + esc(IS_SPOT ? ui('Open a lecture', 'افتح محاضرة') : ui('Start Lecture', 'ابدأ محاضرة')) + '</span>' +
           '<svg class="chev" viewBox="0 0 38 38" aria-hidden="true"><path d="M14 7.5 26 19 14 30.5" fill="none" stroke="#fff" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg>' +
         '</a>' +
         '<div class="section-head"><span class="accent"></span><span class="label">' + esc(ui('TODAY\u2019S LECTURES', 'محاضرات النهاردة')) + '</span>' +
@@ -1911,6 +2129,259 @@
     }, 30000);
   }
 
+  /* ------------------------------------------------------------- the spot
+     The lecture screen for the place product: no scanner and no ID box. The
+     doctor opens the hall for a few minutes, watches the names arrive with
+     their three counters, closes it and confirms. Every call here is the same
+     server action the registration page uses, so the sheet, the students and
+     the record are one set of data under both products, and a doctor who has
+     both sees the same names. */
+  var spot = { win: null, counts: null, students: [], busy: '', msg: '', minutes: 15, draw: null, err: '', sig: '', timer: null };
+
+  function spotMe() { return encodeURIComponent((db.me && db.me.id) || ''); }
+  function spotCall(action, extra) {
+    return cloudGet(action, 'id=' + spotMe() + (extra ? '&' + extra : ''));
+  }
+  function spotStudentUrl() { return location.href.split('#')[0].replace(/[^/]*$/, '') + 'student/'; }
+  /* The times the spot screen shows come from the sheet as full timestamps,
+     not as the "HH:MM" clock the local record keeps, so they are read here. */
+  function spotClock(iso) {
+    var d = new Date(iso);
+    if (isNaN(d.getTime())) return '';
+    var h = d.getHours(), m = d.getMinutes();
+    var ap = I18N.lang() === 'ar' ? (h >= 12 ? '\u0645' : '\u0635') : (h >= 12 ? 'PM' : 'AM');
+    h = h % 12; if (h === 0) h = 12;
+    return h + ':' + (m < 10 ? '0' : '') + m + ' ' + ap;
+  }
+
+  /* What the server knows about this lecture's registration: the window the
+     doctor opened for it, and the names inside it. Nothing is kept on the
+     phone, so two doctors watching one lecture see one set of numbers. */
+  function spotRead(s) {
+    return stageWindowFor(s).then(function (w) {
+      spot.win = w || null;
+      if (!w) { spot.counts = null; spot.students = []; return null; }
+      return spotCall('lecturestate', 'lecture=' + encodeURIComponent(w.key)).then(function (j) {
+        spot.counts = j.counts || null;
+        spot.students = j.students || [];
+        return j;
+      });
+    }).then(function (j) { spot.err = ''; return j; }, function () { spot.err = 'neterr'; return null; });
+  }
+
+  /* The five answers a name can carry, in the words the doctor uses. */
+  function spotState(x) {
+    if (x.state === 'corrected') return 'present';
+    if (x.state === 'confirmed') return 'confirmed';
+    if (x.state === 'review' || (x.noPlace && x.registered && !x.confirmed)) return 'review';
+    if (x.state === 'unsure') return 'unsure';
+    if (x.registered) return 'wait';
+    return 'absent';
+  }
+
+  /* Redraw only when something actually changed, so the screen can keep itself
+     current every few seconds without flickering under his hand. */
+  function spotPaint(s) {
+    var sig = JSON.stringify([spot.win, spot.counts, spot.students, spot.busy, spot.msg, spot.minutes, spot.draw, spot.err]);
+    if (sig === spot.sig) return;
+    spot.sig = sig;
+    renderSpot(s);
+  }
+
+  function spotAct(what, s) {
+    var win = spot.win;
+    if (what === 'open') { spotOpen(s); return; }
+    if (!win) return;
+    var key = 'window=' + encodeURIComponent(win.key);
+    var fail = function (e) {
+      spot.busy = ''; spot.msg = (e && e.message) || ui('The sheet did not answer', 'الشيت مش بيرد'); spotPaint(s);
+    };
+    spot.busy = what; spot.msg = ''; spotPaint(s);
+    if (what === 'close') {
+      spotCall('closewindow', key).then(function () { spot.busy = ''; return spotRead(s); })
+        .then(function () { spotPaint(s); }, fail);
+    } else if (what === 'confirm') {
+      spotCall('confirmreg', key).then(function (j) {
+        spot.busy = '';
+        toast(ui('Added ' + (j.added || 0) + ' to attendance', 'نزل ' + (j.added || 0) + ' في الحضور'), 'ok');
+        return spotRead(s);
+      }).then(function () { spotPaint(s); }, fail);
+    } else if (what === 'draw') {
+      spotCall('spotdraw', key + '&n=10').then(function (j) {
+        spot.busy = ''; spot.draw = (j.students || []);
+        return spotRead(s);
+      }).then(function () { spotPaint(s); }, fail);
+    } else if (what === 'refresh') {
+      spotRead(s).then(function () { spot.busy = ''; spotPaint(s); }, fail);
+    }
+  }
+
+  /* The doctor's own word at the correction stage: he is standing in front of
+     the student, so his decision is the record. */
+  function spotCorrect(s, id, state) {
+    var win = spot.win;
+    if (!win) return;
+    spot.busy = 'corr'; spotPaint(s);
+    var spec = { lecture: win.key, studentId: id, state: state };
+    spotCall('correct', 'data=' + encodeURIComponent(JSON.stringify(spec))).then(function () {
+      spot.busy = ''; return spotRead(s);
+    }).then(function () { spotPaint(s); }, function (e) {
+      spot.busy = ''; spot.msg = (e && e.message) || ui('The sheet did not answer', 'الشيت مش بيرد'); spotPaint(s);
+    });
+  }
+
+  /* The hall is the rule, so opening registration means standing in it: the
+     window carries the place, and every tap is measured from there. */
+  function spotOpen(s) {
+    if (spot.busy) return;
+    spot.busy = 'open'; spot.msg = ''; spotPaint(s);
+    var send = function (pos) {
+      if (!pos) {
+        spot.busy = '';
+        spot.msg = ui('We could not read your location. Allow it and try again.',
+          'مش قادرين ناخد موقعك. اسمح بالموقع وجرّب تاني.');
+        spotPaint(s);
+        return;
+      }
+      var now = Date.now();
+      var spec = {
+        course: String(sessionName(s) || '').trim(),
+        type: String(s.Type || 'lecture'),
+        date: String(s.field_2 || '').slice(0, 10) || new Date().toISOString().slice(0, 10),
+        opensAt: new Date(now).toISOString(),
+        closesAt: new Date(now + spot.minutes * 60000).toISOString(),
+        lat: pos.lat, lng: pos.lng, radius: 100, stage: 'register'
+      };
+      spotCall('openwindow', 'data=' + encodeURIComponent(JSON.stringify(spec))).then(function () {
+        spot.busy = ''; return spotRead(s);
+      }).then(function () { spotPaint(s); }, function (e) {
+        spot.busy = ''; spot.msg = (e && e.message) || ui('The sheet did not answer', 'الشيت مش بيرد'); spotPaint(s);
+      });
+    };
+    if (!navigator.geolocation) { send(null); return; }
+    navigator.geolocation.getCurrentPosition(function (p) {
+      send({ lat: p.coords.latitude, lng: p.coords.longitude });
+    }, function () { send(null); }, { enableHighAccuracy: true, timeout: 8000, maximumAge: 0 });
+  }
+
+  function renderSpot(s) {
+    var win = spot.win;
+    var open = !!(win && win.open);
+    var c = spot.counts || {};
+    var v = function (k) { return c && c[k] != null ? c[k] : '\u2014'; };
+    var MARK = {
+      present: [ui('Present', 'كان موجود'), 'ok'],
+      confirmed: [ui('Confirmed', 'مؤكد'), 'ok'],
+      review: [ui('Needs review', 'محتاج مراجعة'), 'warn'],
+      wait: [ui('Waiting', 'مستني'), 'wait'],
+      unsure: [ui('Not sure', 'غير متأكد'), 'warn'],
+      absent: [ui('Absent', 'غايب'), 'off']
+    };
+    var rows = (spot.students || []).map(function (x) {
+      var st = spotState(x);
+      var mk = MARK[st] || MARK.wait;
+      var bits = [esc(x.id)];
+      if (x.at) bits.push(esc(spotClock(x.at)));
+      var fixable = !!win && !open && st !== 'present' && st !== 'confirmed';
+      return '<li class="sprow ' + mk[1] + '"><span class="spdot"></span>' +
+        '<div class="spwho"><b dir="auto">' + esc(x.name || x.id) + '</b><span>' + bits.join(' &middot; ') + '</span></div>' +
+        (fixable
+          ? '<button class="spmini" type="button" data-corr="' + esc(x.id) + '">' + esc(ui('He was there', 'كان موجود')) + '</button>'
+          : '<span class="spmark ' + mk[1] + '">' + esc(mk[0]) + '</span>') +
+        '</li>';
+    }).join('') || '<li class="spempty">' + esc(ui('Nobody has registered yet.', 'مفيش حد سجّل لسه.')) + '</li>';
+
+    var head = win
+      ? '<div class="sphead"><span class="srstat ' + (open ? 'on' : 'off') + '"><i class="srlight" aria-hidden="true"></i>' +
+        '<span class="srlbl">' + esc(open ? ui('Registration open', 'التسجيل مفتوح') : ui('Registration closed', 'التسجيل مقفول')) + '</span></span>' +
+        '<p class="sptime">' + esc(spotClock(win.opensAt)) + ' \u2192 ' + esc(spotClock(win.closesAt)) +
+        ' &middot; ' + esc(ui('hall radius ', 'نطاق القاعة ') + (win.radius || 100) + ui(' m', ' متر')) + '</p></div>'
+      : '<div class="sphead"><span class="srstat off"><i class="srlight" aria-hidden="true"></i>' +
+        '<span class="srlbl">' + esc(ui('No hall open yet', 'مفيش نطاق مفتوح لسه')) + '</span></span></div>';
+
+    var openForm = win ? '' :
+      '<p class="spnote">' + esc(ui('Open the hall and the students register from their own phones inside the radius, with a connection or without one. A tap counts by its own time and place.',
+        'افتح النطاق والطلبة يسجلوا من موبايلاتهم جوّه النطاق، بالنت أو من غيره. الضغط بيتحسب بوقته ومكانه.')) + '</p>' +
+      '<p class="splabel">' + esc(ui('Stays open', 'يفضل مفتوح')) + '</p>' +
+      '<div class="spchips">' + [10, 15, 20, 30].map(function (m) {
+        return '<button class="spchip' + (spot.minutes === m ? ' on' : '') + '" type="button" data-min="' + m + '">' +
+          m + ' ' + esc(ui('min', 'دقيقة')) + '</button>';
+      }).join('') + '</div>' +
+      '<button class="spbtn" type="button" data-spot="open"' + (spot.busy ? ' disabled' : '') + '>' +
+      esc(spot.busy === 'open' ? ui('Opening\u2026', 'بيفتح\u2026') : ui('Open registration', 'افتح التسجيل')) + '</button>';
+
+    var acts = win
+      ? '<div class="spacts">' +
+        (open
+          ? '<button class="spbtn" type="button" data-spot="close">' + esc(ui('Close registration', 'اقفل التسجيل')) + '</button>'
+          : '<button class="spbtn" type="button" data-spot="confirm">' + esc(ui('Add to attendance', 'نزّل الحضور')) + '</button>') +
+        '<button class="spbtn ghost" type="button" data-spot="draw">' + esc(ui('Draw 10 students', 'اسحب ١٠ طلاب')) + '</button>' +
+        '<button class="spbtn ghost" type="button" data-spot="refresh">' + esc(ui('Refresh', 'تحديث')) + '</button>' +
+        '</div>'
+      : '';
+
+    var counters = win
+      ? '<div class="spcounts">' +
+        '<div class="spn"><b>' + v('registered') + '</b><span>' + esc(ui('Registered', 'سجّلوا')) + '</span></div>' +
+        '<div class="spn ok"><b>' + v('confirmed') + '</b><span>' + esc(ui('Confirmed', 'مؤكدين')) + '</span></div>' +
+        '<div class="spn warn"><b>' + v('review') + '</b><span>' + esc(ui('Needs review', 'محتاج مراجعة')) + '</span></div>' +
+        '</div>'
+      : '';
+
+    var drawCard = (spot.draw && spot.draw.length)
+      ? '<section class="spotcard"><p class="splabel">' + esc(ui('Spot check', 'تأكيد عشوائي')) + ' \u00b7 ' + spot.draw.length + '</p>' +
+        '<div class="spchips">' + spot.draw.map(function (x) {
+          return '<span class="spchip">' + esc(x.name || x.id) + '</span>';
+        }).join('') + '</div></section>'
+      : '';
+
+    app.innerHTML =
+      '<main class="screen live spot">' +
+        '<div class="topbar">' +
+          '<a class="back" data-nav="home" href="#" aria-label="Back">' + ICON_BACK + '</a>' +
+          '<div class="head-text"><h1>' + codeHtml(sessionName(s)) + '</h1>' +
+            '<p>' + esc(fmtDateShort(s.field_2)) + ' &middot; ' + clockLabel(s.field_3) + '</p></div>' +
+          (isCancelled(s) ? '<span class="live-pill off">' + esc(ui('Cancelled', 'ملغاة')) + '</span>'
+            : (isEnded(s) ? '<span class="live-pill off">' + esc(ui('Ended', 'خلصت')) + '</span>'
+              : '<span class="live-pill"><i class="dot"></i>LIVE</span>')) +
+        '</div>' +
+        '<section class="spotcard">' + head + counters + openForm +
+          (win ? '<ul class="splist">' + rows + '</ul>' + acts : '') +
+          (spot.msg ? '<p class="spmsg">' + esc(spot.msg) + '</p>' : '') +
+          (spot.err ? '<p class="spmsg">' + esc(ui('The sheet is not answering.', 'الشيت مش بيرد.')) + '</p>' : '') +
+        '</section>' +
+        drawCard +
+        (isEnded(s) || isCancelled(s) ? '' :
+          '<a class="splink" href="' + esc(spotStudentUrl()) + '" target="_blank" rel="noopener">' +
+          esc(ui('Student page', 'صفحة الطالب')) + ' \u00b7 ' + esc(spotStudentUrl()) + '</a>') +
+        (isEnded(s) || isCancelled(s) ? '' :
+          '<button class="end" id="endBtn" type="button">' +
+          '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l14 14M19 5L5 19" fill="none" stroke="' + C.danger + '" stroke-width="3" stroke-linecap="round"/></svg>' +
+          esc(ui('End lecture', 'اقفل المحاضرة')) + '</button>') +
+      '</main>';
+
+    [].forEach.call(document.querySelectorAll('[data-min]'), function (b) {
+      b.addEventListener('click', function () { spot.minutes = Number(b.getAttribute('data-min')); spotPaint(s); });
+    });
+    [].forEach.call(document.querySelectorAll('[data-spot]'), function (b) {
+      b.addEventListener('click', function () { spotAct(b.getAttribute('data-spot'), s); });
+    });
+    [].forEach.call(document.querySelectorAll('[data-corr]'), function (b) {
+      b.addEventListener('click', function () { spotCorrect(s, b.getAttribute('data-corr'), 'present'); });
+    });
+    var eb = document.getElementById('endBtn');
+    if (eb) eb.addEventListener('click', function () { endLecture(s); });
+
+    spot.sig = JSON.stringify([spot.win, spot.counts, spot.students, spot.busy, spot.msg, spot.minutes, spot.draw, spot.err]);
+    spotRead(s).then(function () { spotPaint(s); });
+    if (!spot.timer) {
+      spot.timer = setInterval(function () {
+        if (!document.querySelector('.screen.live.spot')) { clearInterval(spot.timer); spot.timer = null; return; }
+        spotRead(s).then(function () { spotPaint(s); });
+      }, 12000);
+    }
+  }
+
   /* Everything that is not the lecture he is running: the ones that ended, and
      the ones that were called off, each with its own final counts. */
   function renderArchive() {
@@ -1935,6 +2406,9 @@
   }
 
   function renderLive(s) {
+    /* The capture decides this screen and nothing else does: the card product
+       scans a printed card here, the spot product opens the hall. */
+    if (IS_SPOT) return renderSpot(s);
     var expected = expectedIds(s);
     var rows = attendanceFor(s.Id).slice().sort(function (a, b) { return b.Id - a.Id; });
     var total = expected.length;
@@ -3300,6 +3774,13 @@
     bindPrint();
   }
 
+  /* The department a lecture carries, in the reader's language. */
+  function sessionDept(s) {
+    if (!s) return '';
+    if (I18N.lang() === 'ar') return String(s.deptAr || s.dept || '');
+    return String(s.dept || s.deptAr || '');
+  }
+
   function renderSheets() {
     var items = db.sessions.slice().sort(function (a, b) {
       if (a.field_2 !== b.field_2) return String(b.field_2 || '').localeCompare(String(a.field_2 || ''));
@@ -3312,7 +3793,8 @@
       return '<li class="lecrow"><a class="rowcard leccard" data-nav="sheet:' + s.Id + '" href="#">' +
         '<span class="chip">' + ICON_DOC + '</span>' +
         '<div class="txt"><h2>' + codeHtml(sessionName(s)) + '</h2>' +
-        '<p>' + esc(fmtDateShort(s.field_2)) + ' &middot; ' + esc(fmtHM(s.field_3)) + '</p>' +
+        '<p>' + esc(fmtDateShort(s.field_2)) + ' &middot; ' + esc(fmtHM(s.field_3)) +
+          (sessionDept(s) ? ' &middot; ' + esc(sessionDept(s)) : '') + '</p>' +
         '<p class="sub2">' + n + ' of ' + total + ' present</p></div>' +
         (isCancelled(s) ? '<span class="pill upcoming">Cancelled</span>' :
           (isEnded(s) ? '<span class="pill upcoming">Ended</span>' : '<span class="pill open"><i class="dot"></i>LIVE</span>')) +
@@ -3828,6 +4310,9 @@
     { id: 'practical', en: 'Practical', ar: 'عملي', nounAr: 'العملي', ord: ORD_M }
   ];
   var lecType = 'lecture';
+  /* The number the doctor has chosen, so a course picked after it can be put in
+     front of the same number without asking again. */
+  var lecNum = 1;
 
   function typeById(id) {
     for (var i = 0; i < LEC_TYPES.length; i++) { if (LEC_TYPES[i].id === id) return LEC_TYPES[i]; }
@@ -3883,11 +4368,26 @@
     for (var i = 1; i <= n; i++) { if (!d[i]) return i; }
     return 1;
   }
+  /* The lecture is known by its course, its type and its number together, one
+     line: «Pediatric Nursing · محاضرة ٣». A build with no course picked, or no
+     course list at all, keeps the plain type-and-number name. */
+  function lectureWithCourse(n) {
+    var csel = document.getElementById('fCourse');
+    if (!csel || csel.hidden) return '';
+    var c = courseByCode(csel.value);
+    if (!c) return '';
+    var name = c.name || c.code || '';
+    if (!name) return '';
+    var tail = (lecType === 'practical') ? dayName(n) : (typeLabel(lecType) + ' ' + n);
+    return name + ' \u00b7 ' + tail;
+  }
   function setLecture(n) {
+    lecNum = n || 1;
     var hid = document.getElementById('fLecture');
-    if (hid) hid.value = lectureKey(n);
+    var withCourse = LECTURE_TYPES_ON ? lectureWithCourse(lecNum) : '';
+    if (hid) hid.value = withCourse || lectureKey(lecNum);
     var val = document.getElementById('fLectureVal');
-    if (val) val.textContent = lectureLabel(n);
+    if (val) val.textContent = withCourse || lectureLabel(lecNum);
     [].forEach.call(document.querySelectorAll('#fLectureList .lecopt'), function (o) {
       o.setAttribute('aria-selected', o.getAttribute('data-lec') === String(n) ? 'true' : 'false');
     });
@@ -3980,6 +4480,29 @@
       setLecture(firstOpen(done, lecType));
       openLectureList(false);
     }
+    /* The department question, only where the build carries departments. */
+    var dlab = document.getElementById('deptLabel'), dsel = document.getElementById('fDept');
+    if (dlab && dsel) {
+      var hasDept = DEPARTMENTS.length > 0;
+      dlab.hidden = !hasDept;
+      dsel.hidden = !hasDept;
+      if (hasDept) {
+        dlab.textContent = ui('DEPARTMENT', 'القسم');
+        var keep = dsel.value;
+        dsel.innerHTML = DEPARTMENTS.map(function (d) {
+          return '<option value="' + esc(d.en) + '">' + esc(deptLabel(d)) + '</option>';
+        }).join('');
+        var lastDept = '';
+        try { lastDept = localStorage.getItem('att.dept.v1') || ''; } catch (e0) { }
+        if (keep && deptByEn(keep)) dsel.value = keep;
+        else if (lastDept && deptByEn(lastDept)) dsel.value = lastDept;
+      }
+    }
+    /* The year and the course questions, only where the sheet has a list: the
+       cached one fills them at once, and a fresh answer fills them if the cache
+       was empty, without the doctor doing anything. */
+    fillCourseSelects();
+    loadCourses(false).then(function () { fillCourseSelects(); });
     var rsel = document.getElementById('fRoster');
     if (rsel) {
       var mine = rostersMine();
@@ -4048,6 +4571,31 @@
       if (b) b.focus();
     });
   })();
+  /* Picking a year narrows the codes; picking a code names the lecture. The
+     code travels with the record, so a report can group by it later. */
+  function applyCourseToLecture() {
+    var csel = document.getElementById('fCourse');
+    if (!csel || csel.hidden) return;
+    var c = courseByCode(csel.value);
+    if (!c) return;
+    var name = c.name || c.code || '';
+    if (!name) return;
+    /* Course, type and number on one line: the number the doctor already chose
+       is kept, and the course name goes in front of it. */
+    if (LECTURE_TYPES_ON) { setLecture(lecNum); return; }
+    var el = document.getElementById('fLecture');
+    if (el) el.value = name;
+  }
+  (function () {
+    var ysel = document.getElementById('fYear');
+    if (ysel) ysel.addEventListener('change', function () {
+      fillCourseSelects();
+      var csel = document.getElementById('fCourse');
+      if (csel) csel.value = '';
+    });
+    var csel = document.getElementById('fCourse');
+    if (csel) csel.addEventListener('change', applyCourseToLecture);
+  })();
   document.getElementById('cancelStart').addEventListener('click', closeStart);
   modal.addEventListener('click', function (e) { if (e.target === modal) closeStart(); });
   document.getElementById('startForm').addEventListener('submit', function (e) {
@@ -4062,6 +4610,11 @@
       var m = /^S(\d+)$/.exec(String(s.Title || ''));
       if (m) num = Math.max(num, parseInt(m[1], 10) + 1);
     });
+    var cselPicked = document.getElementById('fCourse');
+    var course = (cselPicked && !cselPicked.hidden) ? courseByCode(cselPicked.value) : null;
+    var dsel = document.getElementById('fDept');
+    var deptEn = (DEPARTMENTS.length && dsel && !dsel.hidden) ? dsel.value : '';
+    var deptObj = deptByEn(deptEn);
     var rsel = document.getElementById('fRoster');
     var rid = rsel ? rsel.value : '';
     var ro = rid ? rosterById(rid) : null;
@@ -4074,7 +4627,17 @@
       'field_3': nowHM(),
       'field_4': '',
       'DoctorName': doctor,
-      'DoctorId': (db.me && db.me.id) || ''
+      'DoctorId': (db.me && db.me.id) || '',
+      /* the department travels with the record, so a reload and a report both
+         still know which one the lecture belongs to */
+      'dept': deptObj ? deptObj.en : '',
+      'deptAr': deptObj ? deptObj.ar : '',
+      /* The course the lecture belongs to, taken from the institution's own
+         Courses tab. Empty when the sheet has no list or none was picked. */
+      'courseCode': course ? (course.code || '') : '',
+      'courseName': course ? (course.name || '') : '',
+      'courseYear': course ? (course.year || '') : '',
+      'courseSemester': course ? (course.semester || '') : ''
     };
     if (ro) {
       body.rosterId = ro.id;
@@ -4092,7 +4655,15 @@
            to guess it from the lecture name again */
         type: LECTURE_TYPES_ON ? lecType : 'lecture',
         day: body.day || 0,
+        /* the department the lecture belongs to, when the build has them */
+        dept: deptObj ? deptObj.en : '',
+        deptAr: deptObj ? deptObj.ar : '',
+        courseCode: course ? (course.code || '') : '',
+        courseName: course ? (course.name || '') : '',
+        courseYear: course ? (course.year || '') : '',
+        courseSemester: course ? (course.semester || '') : '',
         expected: body.expected || [] };
+      if (deptObj) { try { localStorage.setItem('att.dept.v1', deptObj.en); } catch (e3) { } }
       if (ro) { try { localStorage.setItem(LS_LASTROSTER, ro.id); } catch (e2) { } }
       db.sessions.unshift(s);
       auditAdd({ action: 'start', session: s.Id, sessionLabel: lecture, before: '',
@@ -5293,7 +5864,7 @@
   }
 
   var TITLE_LIST = ['Professor', 'Assistant Professor', 'Lecturer', 'Assistant Lecturer', 'Teaching Assistant'];
-  var ROLE_LIST = ['Admin', 'Supervisor', 'Doctor'];
+  var ROLE_LIST = ['Admin', 'Supervisor', 'DeptHead', 'Doctor', 'Student'];
 
   /* Everyone in the Doctors tab, and the role each one carries. The admin
      changes a role here instead of opening the sheet. */
@@ -5324,8 +5895,8 @@
         /* Your own row is read-only here, so an Admin cannot lock the app out of
            Settings by demoting the last admin by accident. */
         var chip = mine
-          ? '<span class="tchip static r-' + esc(String(d.role || '').toLowerCase()) + '">' + esc(d.role) + '</span>'
-          : '<button class="tchip r-' + esc(String(d.role || '').toLowerCase()) + '" data-edit="' + esc(d.id) + '" type="button">' + esc(d.role) + '</button>';
+          ? '<span class="tchip static r-' + esc(String(d.role || '').toLowerCase()) + '">' + esc(roleLabel(d.role)) + '</span>'
+          : '<button class="tchip r-' + esc(String(d.role || '').toLowerCase()) + '" data-edit="' + esc(d.id) + '" type="button">' + esc(roleLabel(d.role)) + '</button>';
         var liveBtn = mine
           ? '<span class="tlive static' + (d.live ? ' on' : '') + '">Live now ' + (d.live ? 'Yes' : 'No') + '</span>'
           : '<button class="tlive' + (d.live ? ' on' : '') + '" data-live="' + esc(d.id) + '" data-liveon="' + (d.live ? '1' : '0') + '" type="button" aria-label="Live now for ' + esc(d.name) + '">Live now ' + (d.live ? 'Yes' : 'No') + '</button>';
@@ -5341,7 +5912,7 @@
       return '<li class="teamrow editing">' + head +
         '<div class="troles">' + ROLE_LIST.map(function (r) {
           return '<button class="trole' + (d.role === r ? ' on' : '') + '" data-set="' + esc(d.id) +
-            '" data-role="' + r + '" type="button">' + r + '</button>';
+            '" data-role="' + r + '" type="button">' + esc(roleLabel(r)) + '</button>';
         }).join('') +
         '<button class="tcancel" data-cancel="1" type="button">Cancel</button></div></li>';
     }).join('') || '<li class="teamrow"><div class="tinfo"><h2>No doctors yet</h2><p>The Doctors tab has no rows.</p></div></li>';
@@ -6226,6 +6797,7 @@
     app.innerHTML =
       '<main class="screen signin">' +
         '<div class="sbrand">' + uniMarkup('slogo') + '</div>' +
+        signInProduct() +
         '<div class="smain">' +
           '<h1>' + (idView ? 'Doctor sign-in' : 'Your name') + '</h1>' +
           '<p class="ssub">' + (idView
@@ -6297,6 +6869,13 @@
       renderSignIn();
       doctorSignIn(id).then(function (r) {
         signin.busy = false;
+        /* A student row belongs to SigmaSpot's own registration page. The
+           doctor's app does not sign it in. */
+        if (r.ok && r.doctor && String(r.doctor.role || '') === 'Student') {
+          signin.error = ui('This is a student account. Students register from the student page, not from this app.',
+                            'الحساب ده حساب طالب. الطالب بيسجل من صفحة الطالب، مش من التطبيق ده.');
+          return renderSignIn();
+        }
         if (r.ok) { signedIn(r.doctor); return; }
         /* A Web App still on the old script asks for a PIN the app no longer
            has. It says so plainly instead of pretending the ID is wrong. */

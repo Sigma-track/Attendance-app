@@ -5,7 +5,7 @@
    Attendance data stays on the device unless the doctor connects a Google
    Sheets Web App link on the Cloud sync screen; only then are students and
    check-ins sent to that link. */
-var CACHE = 'attendance-nursing-6b0b0a02';
+var CACHE = 'attendance-nursing-91a9e8a7';
 var SHELL = [
   './index.html',
   './app.css',
@@ -17,9 +17,14 @@ var SHELL = [
   './app.js',
   './brand.config.js',
   './i18n.js',
+  
+  
+  
   './assets/sigmatrack-full-dark.png',
   './assets/sigmatrack-badge.png',
   './assets/sigmatrack-badge-dark.png',
+  
+  
   './jsQR.js',
   './xlsx.mini.min.js',
   './sigmatrack-logo.png',

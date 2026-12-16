@@ -149,7 +149,7 @@
     "NAME LECTURE": "اسم المحاضرة",
     "YOUR NAME": "اسمك",
     "Start": "ابدأ",
-    "e.g. Course quality standards": "مثال: Course quality standards",
+    "e.g. Nursing Quality Standards": "مثال: Nursing Quality Standards",
     "Your name": "اسمك",
     "Find the message, follow its steps": "دوّر على الرسالة واتبع خطواتها",
     "Camera access is blocked": "الكاميرا مقفولة",
@@ -479,6 +479,8 @@
   "Doctor": "دكتور",
   "Admin": "أدمن",
   "Supervisor": "مشرف",
+  "DeptHead": "رئيس قسم",
+  "Student": "طالب",
   "Professor": "أستاذ",
   "Lecturer": "مدرّس",
   "Teaching Assistant": "معيد",
@@ -605,7 +607,7 @@
   "Replacing…": "جاري تغيير المفتاح…",
   "Tap again to replace it": "اضغط تاني لتغيير المفتاح",
   "Delete": "حذف",
-  "e.g. Course quality standards": "مثال: معايير جودة المقرر",
+  "e.g. Nursing Quality Standards": "مثال: معايير جودة التمريض",
   "English": "الإنجليزية"
 });
 
