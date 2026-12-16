@@ -6,6 +6,15 @@ imported doctor sheets are stored in the browser (localStorage), and nothing is
 sent anywhere. Connecting a Google Sheets link on the Cloud sync screen is the
 only thing that sends data, and it sends only the student list and check-ins.
 
+## Where things live
+
+`/` is the company page now, not the app. The app's own page moved to the
+archive at `draft/attendance-app-2026-12/index.html`, and each institution's
+build keeps its own folder (`nursing/`, `nursing-student/`). The root page
+carries no app: it clears the old service worker and the cached app shell from
+a device that used the old address, then hands over to `company/`, so an old
+link lands on the company page instead of a stale copy of the app.
+
 ## Identity
 `brand.config.js` is the one file that says who the app is.
 
@@ -284,11 +293,19 @@ own phone, and it keeps working when the hall has no signal:
   is not used.
 
 ## Files
-`index.html`, `app.css`, `app.js`, `brand.config.js`, `Code.gs` (the Apps
+`app.css`, `app.js`, `brand.config.js`, `Code.gs` (the Apps
 Script for the optional Google Sheets link; it is not part of the site),
 `jsQR.js` (the QR decoder, bundled locally), `manifest.json`, `sw.js`, icons, font,
 `bue-logo.png` and `mark.svg` (the BUE profile), `sigmatrack-logo.png` (the
 product logo).
+
+`index.html` at the root is the hand-over page described above, not the app.
+The app's page is `draft/attendance-app-2026-12/index.html`: it keeps the old
+page word for word, and reads this folder's engine (`app.js`, `app.css`,
+`i18n.js`, `brand.config.js`) through `<base href="../../">`, so the engine
+stays where the institution builds expect it. `tools/build-faculties.mjs`
+builds each institution's folder from those shared files.
+
 All paths are relative, so the folder can be served from any subpath.
 
 ## Publish (GitHub Pages)
