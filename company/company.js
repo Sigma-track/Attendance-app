@@ -40,12 +40,20 @@
     return all.filter(function (s) { return !s.hub && s.page !== false; });
   }
 
+  /* Where a system's page is. systems.config.js keeps `path` from the site
+     root, and this page lives one folder down, so the address is one level up
+     plus that path. The old code read `s.href`, a key the config never had, and
+     every "open" button led to a 404. */
+  function systemHref(s) {
+    return '../' + String((s && s.path) || '').replace(/^\.?\//, '');
+  }
+
   function renderSystems() {
     var heroList = $('heroSystems');
     if (heroList) {
       heroList.innerHTML = systems().map(function (s) {
         var d = pick(s);
-        return '<li><a class="panel-row" href="#systems">' +
+        return '<li><a class="panel-row" href="' + systemHref(s) + '">' +
           '<span class="panel-name">' + d.name + '</span>' +
           '<span class="panel-tag">' + d.tag + '</span>' +
           '<svg class="panel-arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>' +
@@ -63,7 +71,7 @@
           '<h3>' + d.name + '</h3>' +
           '<p class="sys-body">' + d.body + '</p>' +
           '<ul class="ticks">' + pts + '</ul>' +
-          '<a class="sys-link" href="' + s.href + '"><span>' + T('systems.open') + '</span>' +
+          '<a class="sys-link" href="' + systemHref(s) + '"><span>' + T('systems.open') + '</span>' +
             '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>' +
           '</a></article>';
       }).join('');

@@ -1244,6 +1244,46 @@ html[data-theme="dark"] .screen.signin .uniname2 { color: #5FA8BC; opacity: 1; }
   font: inherit; font-size: max(12px, calc(29 * var(--k))); font-weight: 600; color: var(--link); text-align: left;
 }
 
+/* The way into the trial: a visitor with no sheet and no key gets the whole app
+   with sample data. It reads as a button, not as a link, so it is the obvious
+   thing to press on a sign-in screen that cannot go any further. */
+.screen.signin .sdemo {
+  margin-top: calc(22 * var(--k)); padding: calc(18 * var(--k)) calc(26 * var(--k));
+  border: calc(2 * var(--k)) solid var(--teal); border-radius: calc(16 * var(--k));
+  background: #fff; cursor: pointer;
+  font: inherit; font-size: max(12px, calc(29 * var(--k))); font-weight: 700; color: var(--teal);
+  display: block; width: 100%; text-align: center;
+}
+.screen.signin .sdemo:hover { background: var(--teal); color: #fff; }
+.screen.signin .sdemonote {
+  margin: calc(10 * var(--k)) 0 0; font-size: max(11px, calc(24 * var(--k)));
+  line-height: 1.45; color: var(--muted); text-align: center;
+}
+html[data-theme="dark"] .screen.signin .sdemo { background: #0E1418; border-color: #3E8FA6; color: #7FD0E6; }
+html[data-theme="dark"] .screen.signin .sdemo:hover { background: #1F4E5F; color: #fff; }
+
+/* The trial's own bar, on every screen it opens: what the reader is looking at,
+   and the way out. It sits over the page, so the page keeps room for it. */
+.demobar {
+  position: fixed; inset: auto 0 0 0; z-index: 90;
+  display: flex; align-items: center; justify-content: space-between; gap: calc(12 * var(--k));
+  padding: calc(12 * var(--k)) calc(20 * var(--k));
+  background: #12303B; color: #EAF2F5;
+  font: inherit; font-size: max(11px, calc(24 * var(--k)));
+  box-shadow: 0 calc(-2 * var(--k)) calc(14 * var(--k)) rgba(0, 0, 0, .18);
+}
+.demobar-text { display: flex; flex-wrap: wrap; align-items: baseline; gap: calc(4 * var(--k)) calc(10 * var(--k)); min-width: 0; }
+.demobar-text b { color: #FFD166; font-weight: 700; white-space: nowrap; }
+.demobar-text span { color: #C9D8DF; }
+.demobar-exit {
+  flex: 0 0 auto; padding: calc(10 * var(--k)) calc(18 * var(--k));
+  border: 1px solid rgba(255, 255, 255, .35); border-radius: calc(999 * var(--k));
+  background: transparent; color: #fff; cursor: pointer;
+  font: inherit; font-size: max(11px, calc(24 * var(--k))); font-weight: 600;
+}
+.demobar-exit:hover { background: rgba(255, 255, 255, .14); }
+body.has-demo { padding-bottom: calc(76 * var(--k)); }
+
 /* the doctor card at the top of Settings */
 .screen.settings .doccard .dacts { display: flex; flex-direction: column; gap: calc(16 * var(--k)); margin-top: calc(26 * var(--k)); }
 .screen.settings .doccard .cbtn { width: 100%; font-size: max(12px, calc(33 * var(--k))); }

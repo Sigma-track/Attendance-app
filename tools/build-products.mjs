@@ -133,7 +133,7 @@ function manifestFor(p) {
 
 /* Bumped when a product's own files change, so a phone holding the old
    cache is told to fetch the new screen. */
-const CACHE_VERSION = { sigmaspot: 3 };
+const CACHE_VERSION = { sigmacard: 2, sigmaspot: 4 };
 
 function swFor(p) {
   const shell = ['./index.html', './app.css', './product.css', './app.js', './brand.config.js',
@@ -199,6 +199,12 @@ function studentFor(dir, ver) {
   const from = path.join(ROOT, 'tools', 'student-spot');
   const to = path.join(dir, 'student');
   copyDir(from, to);
+  /* The source page is `page.html`, not `index.html`: a source folder with an
+     index page is a page of its own on the published site, and it was serving a
+     broken copy of this screen to anyone who found the address. The build gives
+     it the name the product needs. */
+  const src = path.join(to, 'page.html');
+  if (fs.existsSync(src)) fs.renameSync(src, path.join(to, 'index.html'));
   ['index.html', 'student.js', 'student.css', 'manifest.json'].forEach(function (f) {
     const p = path.join(to, f);
     if (!fs.existsSync(p)) return;

@@ -37,7 +37,12 @@
      value under the new name is left exactly as it is, so a device that has
      records under both names keeps both and simply sees the new one. */
   function moveLegacyProfile() {
-    var FROM = 'bue', TO = 'nursing';
+    /* Which key a build's older copy used is the institution's business, not
+       this file's: it is named in the config, and a build that names nothing
+       moves nothing. */
+    var FROM = String(BRAND.legacyProfile || '').trim();
+    var TO = DEFAULT_PROFILE;
+    if (!FROM) return;
     var DONE = 'att.moved.v1.' + FROM;
     if (!PROFILES[TO]) return;
     try { if (localStorage.getItem(DONE)) return; } catch (e) { return; }
@@ -74,7 +79,47 @@
     });
     return best;
   }
-  var PROFILE_ID = savedProfileId();
+
+  /* ---------------- the trial walk-through ----------------
+     A visitor who has no key and no sheet can still see the app working. The
+     trial is a profile of its own: its records live under their own keys, so a
+     doctor's real lectures are never mixed with sample ones, and nothing in the
+     trial ever reaches the network. It is entered from the sign-in screen and
+     left by the bar it puts on the screen. */
+  var DEMO_ID = 'demo';
+  var DEMO_FLAG = 'att.demo.v1';
+  var DEMO_BACK = 'att.demo.back.v1';
+  function demoOn() {
+    try { return localStorage.getItem(DEMO_FLAG) === '1'; } catch (e) { return false; }
+  }
+  function demoProfile() {
+    /* The trial is the product the visitor opened, with the institution taken
+       out of it: the capture, the product's own name and the screens stay
+       exactly as they are, and only the name, the marks and the sheet address
+       go. The address goes most of all: a trial that kept it could reach a real
+       sheet, and nothing in a trial may leave the device. */
+    var base = (BRAND.active && PROFILES[BRAND.active]) ? PROFILES[BRAND.active] : {};
+    var out = {};
+    for (var k in base) if (Object.prototype.hasOwnProperty.call(base, k)) out[k] = base[k];
+    out.name = 'Institution';
+    out.short = '';
+    out.facultyAr = '\u0645\u0624\u0633\u0633\u0629 \u062a\u0639\u0644\u064a\u0645\u064a\u0629';
+    out.facultyEn = 'Institution';
+    out.universityAr = '';
+    out.universityEn = '';
+    out.badgeLogo = '';
+    out.uniLogo = '';
+    out.uniLogoDark = '';
+    out.logo = '';
+    out.logoDark = '';
+    out.shortName = 'Institution';
+    out.cloud = { exec: '' };
+    out.demo = true;
+    return out;
+  }
+  if (demoOn()) PROFILES[DEMO_ID] = demoProfile();
+
+  var PROFILE_ID = demoOn() ? DEMO_ID : savedProfileId();
   if (!PROFILES[PROFILE_ID]) {
     var profileHoldingData = profileWithData();
     PROFILE_ID = (profileHoldingData && PROFILES[profileHoldingData]) ? profileHoldingData : DEFAULT_PROFILE;
@@ -341,16 +386,14 @@
   function instMarkup() {
     var faculty = facultyName();
     var uni = universityName();
-    /* The badge carries the faculty, not the university: its initial now, its
-       square logo when a build has one. */
-    var letter = String(PROFILE.short || faculty || '?').trim().slice(0, 2).toUpperCase();
+    /* The mark is the institution's own badge when the build has one. Without
+       one there is no stand-in: a single letter told a reader nothing about who
+       runs the app, so the name below it is the identity. */
     var badge = PROFILE.badgeLogo || PROFILE.mark;
     var art = PROFILE.badgeLogo
       ? badgeImg(PROFILE, 'imk')
       : '<img src="' + esc(badge) + '" alt="">';
-    var mark = badge
-      ? '<span class="imark onimg">' + art + '</span>'
-      : '<span class="imark">' + esc(letter) + '</span>';
+    var mark = badge ? '<span class="imark onimg">' + art + '</span>' : '';
     return '<header class="instbar">' + mark +
       '<span class="iname" data-noi18n>' +
         '<span class="iname1">' + esc(faculty) + '</span>' +
@@ -1030,7 +1073,47 @@
     return j;
   }
 
+
+  /* The trial answers the app's own questions itself. The hall is open on the
+     demo lecture, and every count comes from the check-ins this device holds:
+     no request is made, and no address is called. */
+  function demoAnswer(action, extra) {
+    var live = liveSessions()[0] || null;
+    var rows = live ? attendanceFor(live.Id) : [];
+    var here = {};
+    rows.forEach(function (a) { here[String(a.field_1 || '').trim()] = 1; });
+    var ids = live ? expectedIds(live) : [];
+    var win = live ? {
+      key: String(live.Id), course: String(live.field_1 || ''), open: true,
+      opensAt: live.field_2 + 'T' + (live.field_3 || '00:00') + ':00',
+      closesAt: live.field_2 + 'T23:59:00',
+      date: live.field_2, hall: true, lat: 30.0, lng: 31.0, radius: 100
+    } : null;
+    if (action === 'student_open') return Promise.resolve({ ok: true, windows: win ? [win] : [] });
+    if (action === 'regstate') return Promise.resolve({ ok: true, window: win });
+    if (action === 'lecturestate') {
+      var students = ids.map(function (id) {
+        var st = null;
+        for (var i = 0; i < (db.students || []).length; i++) {
+          if (String(db.students[i].field_1) === String(id)) { st = db.students[i]; break; }
+        }
+        return { id: id, name: (st && st.Title) || id, state: here[id] ? 'confirmed' : 'not-confirmed' };
+      });
+      return Promise.resolve({
+        ok: true,
+        counts: {
+          registered: rows.length, confirmed: rows.length, notConfirmed: 0, refused: 0,
+          review: 0, present: rows.length, absent: Math.max(ids.length - rows.length, 0),
+          total: ids.length
+        },
+        students: students
+      });
+    }
+    return Promise.resolve({ ok: true });
+  }
+
   function cloudGet(action, extra) {
+    if (demoOn()) return demoAnswer(action, extra);
     var u = cloudUrl();
     if (!u) return Promise.reject(new Error('No link saved'));
     var join = u.indexOf('?') < 0 ? '?' : '&';
@@ -1870,7 +1953,7 @@
   function stageCountsHtml() {
     /* The card product has no server counters: its numbers are the ones this
        device recorded, which is the same record it sends to the sheet. */
-    if (!IS_SPOT) {
+    if (!IS_SPOT || demoOn()) {
       var live = liveSession();
       var exp = live ? expectedIds(live) : [];
       var rows = live ? attendanceFor(live.Id) : [];
@@ -2100,8 +2183,11 @@
   function selfRegUrl() { return String((PROFILE.cloud && PROFILE.cloud.exec) || '').trim(); }
   /* Only a profile that carries the institution's own server shows the light:
      the product profile and the faculty's own build have nothing to ask. */
-  function selfRegOn() { return !!(PROFILE.selfReg && selfRegUrl()); }
+  /* The trial has no address to ask, but it does have a hall to show: its own
+     answer stands in for the server's. */
+  function selfRegOn() { return !!(PROFILE.selfReg && (selfRegUrl() || demoOn())); }
   function selfRegRequest() {
+    if (demoOn()) return demoAnswer('student_open');
     var u = selfRegUrl(), join = u.indexOf('?') < 0 ? '?' : '&';
     var ctl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
     var timer = setTimeout(function () { if (ctl) { try { ctl.abort(); } catch (e) { } } }, SELFREG_TIMEOUT);
@@ -7056,6 +7142,107 @@
      keeps the pair. A wrong ID says so; no sheet, an empty Doctors tab or an
      older Web App falls through to a typed name that is marked as not
      verified, so the app is never locked out. */
+
+  /* ---------------- trial data ----------------
+     Twelve invented students, one lecture running now and one that ended
+     yesterday, with a handful of check-ins. Nothing here is a real name, a real
+     ID, or a real record, and nothing is ever sent anywhere: the trial profile
+     has no sheet address and no key, so every call the app would make is simply
+     not made. */
+  function demoSeed() {
+    var pad = function (n) { return (n < 10 ? '0' : '') + n; };
+    var now = new Date();
+    var today = now.getFullYear() + '-' + pad(now.getMonth() + 1) + '-' + pad(now.getDate());
+    var was = new Date(now.getTime() - 86400000);
+    var yesterday = was.getFullYear() + '-' + pad(was.getMonth() + 1) + '-' + pad(was.getDate());
+    var clock = pad(now.getHours()) + ':' + pad(now.getMinutes());
+    var NAMES = ['\u0637\u0627\u0644\u0628 \u062a\u062c\u0631\u064a\u0628\u064a 1', '\u0637\u0627\u0644\u0628 \u062a\u062c\u0631\u064a\u0628\u064a 2',
+      '\u0637\u0627\u0644\u0628 \u062a\u062c\u0631\u064a\u0628\u064a 3', '\u0637\u0627\u0644\u0628 \u062a\u062c\u0631\u064a\u0628\u064a 4',
+      '\u0637\u0627\u0644\u0628 \u062a\u062c\u0631\u064a\u0628\u064a 5', '\u0637\u0627\u0644\u0628 \u062a\u062c\u0631\u064a\u0628\u064a 6',
+      '\u0637\u0627\u0644\u0628 \u062a\u062c\u0631\u064a\u0628\u064a 7', '\u0637\u0627\u0644\u0628 \u062a\u062c\u0631\u064a\u0628\u064a 8',
+      '\u0637\u0627\u0644\u0628 \u062a\u062c\u0631\u064a\u0628\u064a 9', '\u0637\u0627\u0644\u0628 \u062a\u062c\u0631\u064a\u0628\u064a 10',
+      '\u0637\u0627\u0644\u0628 \u062a\u062c\u0631\u064a\u0628\u064a 11', '\u0637\u0627\u0644\u0628 \u062a\u062c\u0631\u064a\u0628\u064a 12'];
+    var students = NAMES.map(function (n, i) {
+      return { Title: n, field_1: 'D' + pad(i + 1), level: i < 6 ? '1' : '2',
+        dept: '', course: '', active: true };
+    });
+    var ids = students.map(function (st) { return st.field_1; });
+    var sessions = [
+      { Id: 'DEMO-1', field_1: ui('Demo lecture', '\u0645\u062d\u0627\u0636\u0631\u0629 \u062a\u062c\u0631\u064a\u0628\u064a\u0629'),
+        field_2: today, field_3: clock, field_4: '', type: 'lecture', day: 1,
+        DoctorName: ui('Demo doctor', '\u062f. \u062a\u062c\u0631\u064a\u0628\u0629'), DoctorId: 'DEMO', expected: ids },
+      { Id: 'DEMO-0', field_1: ui('Demo lecture (yesterday)', '\u0645\u062d\u0627\u0636\u0631\u0629 \u062a\u062c\u0631\u064a\u0628\u064a\u0629 (\u0623\u0645\u0633)'),
+        field_2: yesterday, field_3: '10:00', field_4: '11:30', type: 'lecture', day: 1,
+        DoctorName: ui('Demo doctor', '\u062f. \u062a\u062c\u0631\u064a\u0628\u0629'), DoctorId: 'DEMO', expected: ids }
+    ];
+    var mk = function (sid, date, from, to, at) {
+      var out = [];
+      for (var i = from; i < to; i++) {
+        out.push({ SessionStudentKey: sid + '_' + ids[i], field_1: ids[i], field_2: NAMES[i],
+          field_3: at, Date: date });
+      }
+      return out;
+    };
+    var attendance = mk('DEMO-1', today, 0, 7, clock).concat(mk('DEMO-0', yesterday, 0, 10, '10:05'));
+    return { sessions: sessions, students: students, attendance: attendance, rosters: [] };
+  }
+
+  function startDemo() {
+    try {
+      var data = demoSeed();
+      localStorage.setItem(DEMO_FLAG, '1');
+      localStorage.setItem(DEMO_BACK, String(localStorage.getItem('att.profile') || ''));
+      localStorage.setItem('att.db.v1.' + DEMO_ID, JSON.stringify(data));
+      localStorage.setItem('att.me.v1.' + DEMO_ID, JSON.stringify({
+        id: 'DEMO', name: ui('Demo doctor', '\u062f. \u062a\u062c\u0631\u064a\u0628\u0629'),
+        verified: true, role: 'Admin', admin: true, anyAdmin: true,
+        status: 'Active', at: Date.now(), demo: true
+      }));
+      localStorage.setItem('att.cloud.v1.' + DEMO_ID, JSON.stringify({
+        url: '', key: '', connected: false, lastSync: 0, lastError: '', keyError: false, students: 0
+      }));
+      localStorage.setItem('att.profile', DEMO_ID);
+    } catch (e) {
+      toast(ui('The browser refused to store the trial', '\u0627\u0644\u0645\u062a\u0635\u0641\u062d \u0631\u0641\u0636 \u064a\u062d\u0641\u0637 \u0627\u0644\u062a\u062c\u0631\u0628\u0629'), 'err');
+      return;
+    }
+    location.reload();
+  }
+
+  function exitDemo() {
+    try {
+      ['att.db.v1.', 'att.me.v1.', 'att.cloud.v1.', 'att.settings.v1.', 'att.queue.v1.',
+        'att.audit.v1.', 'att.imports.v1.', 'att.rosters.v1.', 'att.messages.v1.',
+        'att.groups.v1.', 'att.cancelled.v1.', 'att.lastroster.v1.', 'att.doctor.'].forEach(function (pre) {
+        localStorage.removeItem(pre + DEMO_ID);
+      });
+      var back = String(localStorage.getItem(DEMO_BACK) || '');
+      if (back && back !== DEMO_ID) localStorage.setItem('att.profile', back);
+      else localStorage.removeItem('att.profile');
+      localStorage.removeItem(DEMO_FLAG);
+      localStorage.removeItem(DEMO_BACK);
+    } catch (e) { }
+    location.reload();
+  }
+
+  /* The trial says so on every screen it is in, and carries the way out. */
+  function mountDemoBar() {
+    var bar = document.createElement('div');
+    bar.className = 'demobar';
+    bar.id = 'demoBar';
+    bar.setAttribute('role', 'status');
+    bar.innerHTML = '<span class="demobar-text">' +
+      '<b>' + esc(ui('Trial mode', '\u0648\u0636\u0639 \u062a\u062c\u0631\u0628\u0629')) + '</b>' +
+      '<span>' + esc(ui('Sample data on this device only.',
+        '\u0628\u064a\u0627\u0646\u0627\u062a \u0648\u0647\u0645\u064a\u0629 \u0639\u0644\u0649 \u0627\u0644\u0645\u0648\u0628\u0627\u064a\u0644 \u062f\u0647 \u0628\u0633.')) + '</span></span>' +
+      '<button class="demobar-exit" id="demoExit" type="button">' +
+      esc(ui('Leave the trial', '\u062e\u0631\u0648\u062c \u0645\u0646 \u0627\u0644\u062a\u062c\u0631\u0628\u0629')) + '</button>';
+    document.body.appendChild(bar);
+    document.body.classList.add('has-demo');
+    var b = document.getElementById('demoExit');
+    if (b) b.addEventListener('click', exitDemo);
+  }
+
   function renderSignIn() {
     if (requireId() && signin.view !== 'name') signin.view = 'id';
     var idView = signin.view === 'id';
@@ -7092,10 +7279,18 @@
           (note ? '<p class="snote">' + esc(note) + '</p>' : '') +
           '<button class="sconnect" id="dConnect" type="button">' +
             (cloudOn() ? 'Connection' : 'Connect Google Sheets') + '</button>' +
+          (PROFILE.demo || demoOn() ? '' :
+            '<button class="sdemo" id="dDemo" type="button">' +
+            esc(ui('Try it with sample data', '\u062c\u0631\u0651\u0628 \u0627\u0644\u062a\u0637\u0628\u064a\u0642 \u0628\u0628\u064a\u0627\u0646\u0627\u062a \u0648\u0647\u0645\u064a\u0629')) +
+            '</button>' +
+            '<p class="sdemonote">' + esc(ui('No sheet and no key: twelve invented students and a demo lecture on this device only.',
+              '\u0645\u0641\u064a\u0634 \u0634\u064a\u062a \u0648\u0645\u0641\u064a\u0634 \u0645\u0641\u062a\u0627\u062d: 12 \u0637\u0627\u0644\u0628 \u0648\u0645\u062d\u0627\u0636\u0631\u0629 \u062a\u062c\u0631\u064a\u0628\u064a\u0629 \u0639\u0644\u0649 \u0627\u0644\u0645\u0648\u0628\u0627\u064a\u0644 \u062f\u0647 \u0628\u0633.')) + '</p>') +
           keyErrorCard() +
         '</div>' +
       '</main>';
 
+    var demoBtn = document.getElementById('dDemo');
+    if (demoBtn) demoBtn.addEventListener('click', startDemo);
     var connectBtn = document.getElementById('dConnect');
     if (connectBtn) connectBtn.addEventListener('click', function () {
       conn.error = '';
@@ -7524,6 +7719,7 @@
     dnav.id = 'dnav';
     dnav.setAttribute('aria-label', ui('Sections', 'الأقسام'));
     document.body.insertBefore(dnav, app);
+    if (demoOn()) mountDemoBar();
 
     fitWidth();
     window.addEventListener('resize', fitWidth);
