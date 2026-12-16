@@ -31,11 +31,19 @@
     });
   }
 
-  /* ---------------- lists from config ---------------- */
+  /* ---------------- lists from config ----------------
+     The systems come from ../systems.config.js, the same list the hub reads.
+     This page is the SigmaTrack entry itself, so it lists the systems under it
+     and not itself. */
+  function systems() {
+    var all = (window.ST_SYSTEMS && window.ST_SYSTEMS.items) || [];
+    return all.filter(function (s) { return !s.hub; });
+  }
+
   function renderSystems() {
     var heroList = $('heroSystems');
     if (heroList) {
-      heroList.innerHTML = C.systems.map(function (s) {
+      heroList.innerHTML = systems().map(function (s) {
         var d = pick(s);
         return '<li><a class="panel-row" href="#systems">' +
           '<span class="panel-name">' + d.name + '</span>' +
@@ -47,7 +55,7 @@
 
     var box = $('systemsList');
     if (box) {
-      box.innerHTML = C.systems.map(function (s, i) {
+      box.innerHTML = systems().map(function (s, i) {
         var d = pick(s);
         var pts = d.points.map(function (p) { return '<li><span class="tick" aria-hidden="true">✓</span>' + p + '</li>'; }).join('');
         return '<article class="card sys" style="--d:' + (i * 70) + 'ms">' +
@@ -69,6 +77,43 @@
       var d = pick(g);
       return '<li class="goal"><span class="goal-num" aria-hidden="true">' + (i + 1) + '</span>' +
         '<div><h4>' + d.t + '</h4><p>' + d.b + '</p></div></li>';
+    }).join('');
+  }
+
+  /* ---------------- the documents ----------------
+     One card per file: its title, a line about it, its page count, the
+     language, and a download that opens in a new tab. A group with no files
+     says so in one line instead of showing an empty box. */
+  function renderDocs() {
+    var box = $('docGroups');
+    if (!box) return;
+    /* Nothing published yet: one honest line instead of empty groups. */
+    if (!C.documents || !C.documents.length) {
+      box.innerHTML = '<p class="doc-empty">' + T('docs.updating') + '</p>';
+      return;
+    }
+    box.innerHTML = C.documents.map(function (g) {
+      var d = pick(g);
+      var head = '<div class="doc-group-head"><h3>' + d.name + '</h3><p>' + d.note + '</p></div>';
+      if (!g.items || !g.items.length) {
+        return '<section class="doc-group">' + head +
+          '<p class="doc-empty">' + T('docs.empty') + '</p></section>';
+      }
+      var cards = g.items.map(function (it) {
+        var t = pick(it);
+        var lang = it.lang === 'en' ? T('docs.langEn') : T('docs.langAr');
+        return '<article class="doc">' +
+          '<div class="doc-body">' +
+            '<h4>' + t.title + '</h4>' +
+            '<p>' + t.desc + '</p>' +
+            '<p class="doc-meta"><span>' + it.pages + ' ' + T('docs.pages') + '</span><span class="doc-dot" aria-hidden="true">·</span><span>' + lang + '</span></p>' +
+          '</div>' +
+          '<a class="doc-get" href="../docs/' + it.file + '" target="_blank" rel="noopener" download>' +
+            '<span>' + T('docs.download') + '</span>' +
+            '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v10M8 11l4 4 4-4M5 19h14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>' +
+          '</a></article>';
+      }).join('');
+      return '<section class="doc-group">' + head + '<div class="doc-list">' + cards + '</div></section>';
     }).join('');
   }
 
@@ -109,6 +154,7 @@
     applyTexts();
     renderSystems();
     renderGoals();
+    renderDocs();
     renderFaq();
     if (remember) { try { localStorage.setItem('st-company-lang', l); } catch (e) {} }
   }
@@ -137,10 +183,8 @@
     }
   }
 
-  /* ---------------- founding year ---------------- */
-  var y = String(C.foundingYear || '');
-  var fy = $('foundedYear'); if (fy) fy.textContent = y;
-  var py = $('footYear'); if (py) py.textContent = y;
+  /* ---------------- copyright year ---------------- */
+  var py = $('footYear'); if (py) py.textContent = String(new Date().getFullYear());
 
   /* ---------------- contact form ---------------- */
   var ENDPOINT = 'https://script.google.com/macros/s/AKfycbzj8wT2EGpxBielkTrEX8VYF552_kPD5Ch_CejvAS7OPewfgfo93TMuuYWWsFhah_SI/exec';

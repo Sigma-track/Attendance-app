@@ -3,15 +3,15 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>سيجما تراك — برمجيات تعليمية مصرية</title>
-<meta name="description" content="سيجما تراك: برمجيات تعليمية مصرية تنتج أنظمة لتسجيل حضور المحاضرات وإدارتها، ويُحفظ السجل في حساب المؤسسة نفسها.">
+<title>سيجما تراك — سيستم إدارة حضور المحاضرات</title>
+<meta name="description" content="سيجما تراك سيستم لإدارة حضور المحاضرات. أنظمته سيجما كارد وسيجما سبوت، والسجل في حساب المؤسسة نفسها.">
 <meta name="theme-color" content="#0F2E39" media="(prefers-color-scheme: dark)">
 <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
-<meta property="og:title" content="سيجما تراك — برمجيات تعليمية مصرية">
-<meta property="og:description" content="أنظمة حضور وإدارة محاضرات للمؤسسات التعليمية. البيانات في حساب المؤسسة.">
+<meta property="og:title" content="سيجما تراك — سيستم إدارة حضور المحاضرات">
+<meta property="og:description" content="سيجما تراك سيستم لإدارة حضور المحاضرات: سيجما كارد وسيجما سبوت. البيانات في حساب المؤسسة.">
 <meta property="og:type" content="website">
-<link rel="icon" href="../landing/assets/badge-192.png" type="image/png">
-<link rel="apple-touch-icon" href="../landing/assets/badge-192.png">
+<link rel="icon" href="../brand/badge-192.png" type="image/png">
+<link rel="apple-touch-icon" href="../brand/badge-192.png">
 <script>
 /* Theme and language land before the first paint, so nothing flashes. */
 (function () {
@@ -24,7 +24,8 @@
   if (l === 'en') { document.documentElement.setAttribute('lang', 'en'); document.documentElement.setAttribute('dir', 'ltr'); }
 })();
 </script>
-<link rel="stylesheet" href="../landing/assets/fonts.css">
+<link rel="stylesheet" href="../brand/fonts/el-messiri.css">
+<link rel="stylesheet" href="../brand/inter.css">
 <link rel="stylesheet" href="company.css">
 </head>
 <body>
@@ -33,14 +34,15 @@
 <header class="nav" id="nav">
   <div class="wrap nav-inner">
     <a class="brand" href="#top" aria-label="سيجما تراك">
-      <img class="brand-lockup brand-lockup--light" src="assets/lockup-light.png" alt="سيجما تراك" width="440" height="137" decoding="async">
-      <img class="brand-lockup brand-lockup--dark" src="assets/lockup-dark.png" alt="" aria-hidden="true" width="880" height="274" decoding="async">
+      <img class="brand-lockup brand-lockup--light" src="assets/lockup-light.png" alt="سيجما تراك" width="1339" height="417" decoding="async">
+      <img class="brand-lockup brand-lockup--dark" src="assets/lockup-dark.png" alt="" aria-hidden="true" width="1339" height="417" decoding="async">
     </a>
 
     <nav class="nav-links" id="navLinks" aria-label="أقسام الصفحة">
       <a href="#about" data-i18n="nav.about">تعريف</a>
       <a href="#systems" data-i18n="nav.systems">الأنظمة</a>
       <a href="#contact" data-i18n="nav.contact">تواصل</a>
+      <a href="#docs" data-i18n="nav.docs">المستندات</a>
       <a href="#faq" data-i18n="nav.faq">أسئلة شائعة</a>
     </nav>
 
@@ -65,24 +67,19 @@
     <div class="hero-bg" aria-hidden="true"><span class="orb orb-1"></span><span class="orb orb-2"></span><span class="grid-lines"></span></div>
     <div class="wrap hero-grid">
       <div class="hero-copy">
-        <p class="eyebrow"><span class="dot" aria-hidden="true"></span><span data-i18n="hero.eyebrow">برمجيات تعليمية مصرية</span></p>
+        <p class="eyebrow"><span class="dot" aria-hidden="true"></span><span data-i18n="hero.eyebrow">سيستم إدارة حضور المحاضرات</span></p>
         <h1>
           <span data-i18n="hero.h1a">أنظمة حضور وإدارة محاضرات</span>
           <span class="hl" data-i18n="hero.h1b">للمؤسسات التعليمية</span>
           <span data-i18n="hero.h1c">في مصر والمنطقة.</span>
         </h1>
-        <p class="hero-lead" data-i18n="hero.lead">سيجما تراك برمجيات تعليمية مصرية. ننتج أنظمة لتسجيل حضور المحاضرات وإدارتها: يُسجَّل الحضور إلكترونيًا، ويُحفظ السجل في حساب المؤسسة نفسها، دون ورق ودون حاجة إلى حسابات للطلاب.</p>
-
-        <div class="hero-meta">
-          <p class="founded"><span class="founded-k" data-i18n="hero.foundedK">تأسست عام</span> <b id="foundedYear">2026</b></p>
-          <p class="hero-note" data-i18n="hero.note">نظامان على محرك واحد وسجل واحد.</p>
-        </div>
+        <p class="hero-lead" data-i18n="hero.lead">سيجما تراك سيستم لإدارة حضور المحاضرات. أنظمته سيجما كارد (حضور بمسح الكارت) وسيجما سبوت (تسجيل من موبايل الطالب جوه القاعة). كل نظام بيتسلّم لوحده: شيته وتسجيله، والسجل بيتحفظ في حساب المؤسسة اللي بيتركّب عندها.</p>
 
         <div class="hero-cta">
-          <a class="btn btn-primary" href="#systems"><span data-i18n="hero.cta1">شوف الأنظمة</span>
+          <a class="btn btn-primary" href="#systems"><span data-i18n="hero.cta1">الأنظمة</span>
             <svg class="arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>
           </a>
-          <a class="btn btn-outline" href="#contact" data-i18n="hero.cta2">تواصل معنا</a>
+          <a class="btn btn-outline" href="#contact" data-i18n="hero.cta2">التواصل</a>
         </div>
       </div>
 
@@ -98,9 +95,9 @@
   <section class="section" id="about">
     <div class="wrap">
       <header class="sec-head">
-        <p class="eyebrow"><span class="dot" aria-hidden="true"></span><span data-i18n="about.eyebrow">تعريف بالمؤسسة</span></p>
-        <h2 data-i18n="about.h2">الفكرة، والهدف، والرؤية، والرسالة، والاستراتيجية.</h2>
-        <p class="lead" data-i18n="about.lead">نعمل على مسألة واحدة: أن تعرف المؤسسة التعليمية من حضر المحاضرة، بسرعة ودون ورق.</p>
+        <p class="eyebrow"><span class="dot" aria-hidden="true"></span><span data-i18n="about.eyebrow">تعريف بالسيستم</span></p>
+        <h2 data-i18n="about.h2">الفكرة، والهدف، والرؤية، والرسالة.</h2>
+        <p class="lead" data-i18n="about.lead">السيستم بيجاوب سؤال واحد: مين حضر المحاضرة، بسرعة ومن غير ورق.</p>
       </header>
 
       <div class="duo">
@@ -123,8 +120,8 @@
       </div>
 
       <div class="strategy">
-        <h3 class="strategy-head" data-i18n="about.goals.k">الأهداف الاستراتيجية</h3>
-        <p class="strategy-lead" data-i18n="about.goals.lead">أربعة أهداف تحكم قرارات التطوير والتسعير.</p>
+        <h3 class="strategy-head" data-i18n="about.goals.k">قواعد التركيب والتشغيل</h3>
+        <p class="strategy-lead" data-i18n="about.goals.lead">أربع قواعد بتحكم طريقة التركيب والتشغيل.</p>
         <ul class="goals" id="goals"></ul>
       </div>
     </div>
@@ -136,7 +133,7 @@
       <header class="sec-head">
         <p class="eyebrow"><span class="dot" aria-hidden="true"></span><span data-i18n="systems.eyebrow">الأنظمة</span></p>
         <h2 data-i18n="systems.h2">نظامان يغطيان طريقتَي تسجيل الحضور.</h2>
-        <p class="lead" data-i18n="systems.lead">سيجما كارد وسيجما سبوت بيحلوا نفس المسألة بطريقتين تناسب المؤسسة: كارت بيعدّي قدام الكاميرا، أو تسجيل من موبايل الطالب وهو جوه القاعة. المحرك واحد، والسجل واحد.</p>
+        <p class="lead" data-i18n="systems.lead">سيجما كارد وسيجما سبوت بيحلوا نفس المسألة بطريقتين تناسب المؤسسة: كارت بيعدّي قدام الكاميرا، أو تسجيل من موبايل الطالب وهو جوه القاعة. كل نظام منتج مستقل: ليه شيته وتسجيله والمؤسسة اللي بيتركّب عندها.</p>
       </header>
       <div class="systems" id="systemsList"></div>
     </div>
@@ -193,6 +190,18 @@
     </div>
   </section>
 
+  <!-- ============ DOCUMENTS ============ -->
+  <section class="section" id="docs">
+    <div class="wrap">
+      <header class="sec-head">
+        <p class="eyebrow"><span class="dot" aria-hidden="true"></span><span data-i18n="docs.eyebrow">المستندات</span></p>
+        <h2 data-i18n="docs.h2">كل مستندات النظام هنا.</h2>
+        <p class="lead" data-i18n="docs.lead">الأدلة والعقود والتقارير، بأسماء واضحة، وتنزيل في تاب جديد.</p>
+      </header>
+      <div class="docs" id="docGroups"><p class="doc-empty" data-i18n="docs.updating">المستندات بتتحدّث، هتتوفر قريب.</p></div>
+    </div>
+  </section>
+
   <!-- ============ FAQ ============ -->
   <section class="section section--tint" id="faq">
     <div class="wrap">
@@ -212,20 +221,21 @@
   <div class="wrap footer-grid">
     <div class="footer-brand">
       <span class="brand brand--foot">
-        <img class="brand-lockup brand-lockup--light" src="assets/lockup-light.png" alt="سيجما تراك" width="440" height="137" loading="lazy" decoding="async">
-        <img class="brand-lockup brand-lockup--dark" src="assets/lockup-dark.png" alt="" aria-hidden="true" width="880" height="274" loading="lazy" decoding="async">
+        <img class="brand-lockup brand-lockup--light" src="assets/lockup-light.png" alt="سيجما تراك" width="1339" height="417" loading="lazy" decoding="async">
+        <img class="brand-lockup brand-lockup--dark" src="assets/lockup-dark.png" alt="" aria-hidden="true" width="1339" height="417" loading="lazy" decoding="async">
       </span>
-      <p data-i18n="footer.tag">برمجيات تعليمية مصرية — أنظمة لتسجيل حضور المحاضرات وإدارتها، والسجل في حساب المؤسسة.</p>
+      <p data-i18n="footer.tag">سيجما تراك سيستم لإدارة حضور المحاضرات — سيجما كارد وسيجما سبوت، والسجل في حساب المؤسسة.</p>
     </div>
     <nav class="footer-links" aria-label="روابط">
       <a href="#about" data-i18n="nav.about">تعريف</a>
       <a href="#systems" data-i18n="nav.systems">الأنظمة</a>
       <a href="#contact" data-i18n="nav.contact">تواصل</a>
+      <a href="#docs" data-i18n="nav.docs">المستندات</a>
       <a href="#faq" data-i18n="nav.faq">أسئلة شائعة</a>
     </nav>
     <div class="footer-contact">
       <a class="footer-mail" href="mailto:sigmatrack.app@gmail.com" dir="ltr">sigmatrack.app@gmail.com</a>
-      <p class="footer-fine" data-i18n="footer.fine">الصفحة دي تعريفية. الأسعار وتفاصيل التجربة بتتفق في العرض.</p>
+      <p class="footer-fine" data-i18n="footer.fine">الصفحة دي تعريف بالسيستم. الأسعار والتعاقد بيتفقوا مع كل مؤسسة على حدة.</p>
     </div>
   </div>
   <div class="wrap footer-bottom">
@@ -234,6 +244,7 @@
   </div>
 </footer>
 
+<script src="../systems.config.js"></script>
 <script src="company.config.js"></script>
 <script src="company.js"></script>
 </body>

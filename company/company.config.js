@@ -1,62 +1,25 @@
-/* SigmaTrack company page — the only file to edit for content.
-   Everything the page shows comes from here: the founding year, the systems
-   list, the strategic objectives and the FAQ. Adding a system is one object in
-   `systems`; it then appears in the hero panel and in the systems section.
+/* The SigmaTrack page — the only file to edit for its content.
+   Everything the page shows comes from here: the objectives and the FAQ. The
+   systems themselves live in ../systems.config.js, the one list the hub and
+   this page both read, so adding a system is one entry there.
 
    Sources, so nothing here is invented:
    - company copy: the institutional copy approved in commit 16539bb
-   - systems copy: landing/products.js (hero lead and chips of each build)
+   - systems copy: the products' own brand.config.js and pages, now kept in
+     ../systems.config.js
    - FAQ answers: the app's own help screens, app.js HELP_ISSUES / HELP_BEFORE /
      HELP_AFTER. Same wording, one question instead of one card. */
 window.ST_COMPANY = {
-  /* Provisional until Ali confirms the date. Used in the hero and the footer. */
-  foundingYear: 2026,
-
   contact: {
     email: 'sigmatrack.app@gmail.com',
     phone: '+201008031881',
     phoneText: '+20 100 803 1881'
   },
 
-  systems: [
-    {
-      id: 'card',
-      href: '../products/sigmacard/',
-      ar: {
-        name: 'سيجما كارد',
-        tag: 'الحضور بمسح الكارت',
-        body: 'نفس محرك سيجما تراك. الدكتور بيفتح المحاضرة، والطالب بيمرّر كارت الورق المطبوع قدام الكاميرا. مفيش موبايل في إيد الطالب، ومفيش حساب، ومفيش تطبيق يتركّب. التسجيل بالاسم والرقم والوقت في شيت المؤسسة.',
-        points: ['مفيش موبايل ولا حساب للطالب', 'كارت ورق مطبوع لكل طالب', 'نفس الشيت ونفس الكشوف زي سيجما سبوت']
-      },
-      en: {
-        name: 'SigmaCard',
-        tag: 'Attendance by card',
-        body: 'The same SigmaTrack engine. The doctor opens the lecture and the student passes the printed paper card in front of the camera. No phone in the student’s hand, no account, no app to install. The record lands in the institution’s own sheet with the name, the ID and the time.',
-        points: ['No phone and no account for the student', 'One printed paper card per student', 'Same sheet and rosters as SigmaSpot']
-      }
-    },
-    {
-      id: 'spot',
-      href: '../products/sigmaspot/',
-      ar: {
-        name: 'سيجما سبوت',
-        tag: 'الحضور من موبايل الطالب داخل القاعة',
-        body: 'الدكتور بيفتح المحاضرة، والطالب بيسجل من موبايله وهو جوه نطاق القاعة. بيشتغل مع الشبكة ومن غيرها، والتسجيلات بتتزامن أول ما النت يرجع. ودي النسخة اللي فيها صفحة الطالب.',
-        points: ['صفحة طالب واحدة بزرار واحد', 'بيشتغل بدون إنترنت', 'نفس الشيت ونفس الكشوف']
-      },
-      en: {
-        name: 'SigmaSpot',
-        tag: 'Check-in from the student’s phone in the hall',
-        body: 'The doctor opens the lecture, and the student registers from his own phone inside the radius. It runs with or without a connection, and the check-ins sync as soon as the network is back. This is the build that also carries the student page.',
-        points: ['One student page with one button', 'Runs with no connection', 'Same sheet and same rosters']
-      }
-    }
-  ],
-
   goals: [
     {
-      ar: { t: 'منتجان يغطيان طريقتَي الحضور', b: 'سيجما كارد للطالب الذي يمرّر بطاقته، وسيجما سبوت للتسجيل من هاتف الطالب، على محرك واحد وسجل واحد.' },
-      en: { t: 'Two products covering both ways of taking attendance', b: 'SigmaCard for the student who passes his card, and SigmaSpot for a check-in from the student’s phone, on one engine and one record.' }
+      ar: { t: 'منتجان يغطيان طريقتَي الحضور', b: 'سيجما كارد للطالب الذي يمرّر بطاقته، وسيجما سبوت للتسجيل من هاتف الطالب. كل واحد منتج مستقل بشيته وتسجيله.' },
+      en: { t: 'Two products covering both ways of taking attendance', b: 'SigmaCard for the student who passes his card, and SigmaSpot for a check-in from the student’s phone. Each one is a product of its own, with its own sheet and records.' }
     },
     {
       ar: { t: 'تكلفة على المؤسسة لا على الطالب', b: 'تُحدَّد التكلفة للمؤسسة بحسب نطاق الاستخدام لا بعدد الطلاب، لتبقى معروفة مقدمًا وقابلة للتوسع.' },
@@ -155,6 +118,13 @@ window.ST_COMPANY = {
     }
   ],
 
+  /* ---------------- the documents ----------------
+     Empty on purpose. The nineteen files that were prepared are being revised
+     (several of them describe the app as it used to be), and the internal ones
+     must never sit on a public page. When the revised set is ready it comes
+     back here as one object per document; the page needs no other change. */
+  documents: [],
+
   ui: {
     ar: {
       'skip': 'تخطّى للمحتوى',
@@ -164,33 +134,32 @@ window.ST_COMPANY = {
       'nav.faq': 'أسئلة شائعة',
       'nav.cta': 'تواصل معنا',
       'nav.lang': 'EN',
-      'hero.eyebrow': 'برمجيات تعليمية مصرية',
-      'hero.h1a': 'أنظمة حضور وإدارة محاضرات',
-      'hero.h1b': 'للمؤسسات التعليمية',
-      'hero.h1c': 'في مصر والمنطقة.',
-      'hero.lead': 'سيجما تراك برمجيات تعليمية مصرية. ننتج أنظمة لتسجيل حضور المحاضرات وإدارتها: يُسجَّل الحضور إلكترونيًا، ويُحفظ السجل في حساب المؤسسة نفسها، دون ورق ودون حاجة إلى حسابات للطلاب.',
-      'hero.foundedK': 'تأسست عام',
-      'hero.note': 'نظامان على محرك واحد وسجل واحد.',
-      'hero.cta1': 'شوف الأنظمة',
-      'hero.cta2': 'تواصل معنا',
+      'hero.eyebrow': 'سيستم إدارة حضور المحاضرات',
+      'hero.h1a': 'سيجما تراك سيستم',
+      'hero.h1b': 'لإدارة حضور المحاضرات',
+      'hero.h1c': 'في المؤسسات التعليمية.',
+      'hero.lead': 'سيجما تراك سيستم لإدارة حضور المحاضرات. أنظمته سيجما كارد (حضور بمسح الكارت) وسيجما سبوت (تسجيل من موبايل الطالب جوه القاعة). كل نظام بيتسلّم لوحده: شيته وتسجيله، والسجل بيتحفظ في حساب المؤسسة اللي بيتركّب عندها.',
+      'hero.note': 'كل نظام بيتسلّم لوحده: شيته وتسجيله والمؤسسة اللي بيتركّب عندها.',
+      'hero.cta1': 'الأنظمة',
+      'hero.cta2': 'التواصل',
       'hero.panelHead': 'الأنظمة',
       'hero.panelFoot': 'البيانات في حساب المؤسسة، وتقدر تصدّرها أو تنقلها في أي وقت.',
-      'about.eyebrow': 'تعريف بالمؤسسة',
-      'about.h2': 'الفكرة، والهدف، والرؤية، والرسالة، والاستراتيجية.',
-      'about.lead': 'نعمل على مسألة واحدة: أن تعرف المؤسسة التعليمية من حضر المحاضرة، بسرعة ودون ورق.',
+      'about.eyebrow': 'تعريف بالسيستم',
+      'about.h2': 'الفكرة، والهدف، والرؤية، والرسالة.',
+      'about.lead': 'السيستم بيجاوب سؤال واحد: مين حضر المحاضرة، بسرعة ومن غير ورق.',
       'about.idea.k': 'الفكرة',
-      'about.idea.b': 'تسجيل حضور المحاضرات في المؤسسات التعليمية لا يزال يعتمد في الغالب على الورق أو على أدوات غير مترابطة. تنتج سيجما تراك أنظمة تسجّل الحضور في لحظته وتحفظه في سجل واحد داخل حساب المؤسسة.',
+      'about.idea.b': 'تسجيل حضور المحاضرات في المؤسسات التعليمية لسه بيعتمد في الغالب على الورق أو على أدوات مش مترابطة. سيجما تراك سيستم واحد بيضم أنظمة بتسجّل الحضور في لحظته وتحفظه في سجل واحد جوه حساب المؤسسة.',
       'about.purpose.k': 'الهدف',
       'about.purpose.b': 'أن يصبح تسجيل الحضور عملية قصيرة ودقيقة، وأن يبقى سجل الحضور متاحًا للمؤسسة في أي وقت، بصيغة قابلة للطباعة والمراجعة.',
       'about.vision.k': 'الرؤية',
-      'about.vision.b': 'أن تستخدم كل مؤسسة تعليمية في مصر والمنطقة نظامًا واحدًا لتسجيل الحضور، دون ورق ودون تعقيد.',
+      'about.vision.b': 'إن حضور أي محاضرة يتسجل من غير ورق، والسجل يفضل في إيد المؤسسة.',
       'about.mission.k': 'الرسالة',
-      'about.mission.b': 'نبني منتجات حضور بسيطة تغطي طرق التسجيل المختلفة، وتحفظ البيانات في حساب المؤسسة، وتعمل بالعربية والإنجليزية، وتُنشر بما يناسب حجم كل مؤسسة واحتياجها.',
-      'about.goals.k': 'الأهداف الاستراتيجية',
-      'about.goals.lead': 'أربعة أهداف تحكم قرارات التطوير والتسعير.',
+      'about.mission.b': 'السيستم بيغطي طرق التسجيل المختلفة (كارت أو موبايل)، وبيحفظ البيانات في حساب المؤسسة، وبيشتغل بالعربي والإنجليزي، وبيتركّب بحسب حجم كل مؤسسة.',
+      'about.goals.k': 'قواعد التركيب والتشغيل',
+      'about.goals.lead': 'أربع قواعد بتحكم طريقة التركيب والتشغيل.',
       'systems.eyebrow': 'الأنظمة',
       'systems.h2': 'نظامان يغطيان طريقتَي تسجيل الحضور.',
-      'systems.lead': 'سيجما كارد وسيجما سبوت بيحلوا نفس المسألة بطريقتين تناسب المؤسسة: كارت بيعدّي قدام الكاميرا، أو تسجيل من موبايل الطالب وهو جوه القاعة. المحرك واحد، والسجل واحد.',
+      'systems.lead': 'سيجما كارد وسيجما سبوت بيحلوا نفس المسألة بطريقتين تناسب المؤسسة: كارت بيعدّي قدام الكاميرا، أو تسجيل من موبايل الطالب وهو جوه القاعة. كل نظام منتج مستقل: ليه شيته وتسجيله والمؤسسة اللي بيتركّب عندها.',
       'systems.open': 'افتح الصفحة',
       'contact.eyebrow': 'طرق التواصل',
       'contact.h2': 'اتكلم معانا عن مؤسستك.',
@@ -210,12 +179,22 @@ window.ST_COMPANY = {
       'err.name': 'اكتب اسمك (حرفين على الأقل).',
       'err.contact': 'اكتب إيميل صح أو رقم موبايل.',
       'err.message': 'اكتب رسالتك (١٠ حروف على الأقل).',
+      'nav.docs': 'المستندات',
+      'docs.eyebrow': 'المستندات',
+      'docs.h2': 'كل مستندات النظام هنا.',
+      'docs.lead': 'الأدلة والعقود والتقارير، بأسماء واضحة، وتنزيل في تاب جديد.',
+      'docs.download': 'تحميل',
+      'docs.pages': 'صفحة',
+      'docs.langAr': 'عربي',
+      'docs.langEn': 'إنجليزي',
+      'docs.empty': 'لسه مفيش مستندات لسبوت.',
+      'docs.updating': 'المستندات بتتحدّث، هتتوفر قريب.',
       'faq.eyebrow': 'أسئلة ومشاكل شائعة',
       'faq.h2': 'الأسئلة اللي بتتكرر، وجوابها من دليل التطبيق نفسه.',
       'faq.lead': 'الجواب هنا هو نفسه اللي الدكتور بيقراه جوه التطبيق على تليفونه، من غير إنترنت.',
       'faq.tail': 'أي حاجة تانية: الدليل المطبوع، أو اسأل الأدمن بتاع مؤسستك.',
-      'footer.tag': 'برمجيات تعليمية مصرية — أنظمة لتسجيل حضور المحاضرات وإدارتها، والسجل في حساب المؤسسة.',
-      'footer.fine': 'الصفحة دي تعريفية. الأسعار وتفاصيل التجربة بتتفق في العرض.',
+      'footer.tag': 'سيجما تراك سيستم لإدارة حضور المحاضرات — سيجما كارد وسيجما سبوت، والسجل في حساب المؤسسة.',
+      'footer.fine': 'الصفحة دي تعريف بالسيستم. الأسعار والتعاقد بيتفقوا مع كل مؤسسة على حدة.',
       'footer.rights': '©',
       'footer.rightsName': 'سيجما تراك. كل الحقوق محفوظة.',
       'footer.top': 'لأعلى الصفحة',
@@ -223,8 +202,8 @@ window.ST_COMPANY = {
       'theme.light': 'الوضع النهاري',
       'lang.aria': 'Switch to English',
       'menu.aria': 'القائمة',
-      'title': 'سيجما تراك — برمجيات تعليمية مصرية',
-      'desc': 'سيجما تراك: برمجيات تعليمية مصرية تنتج أنظمة لتسجيل حضور المحاضرات وإدارتها، ويُحفظ السجل في حساب المؤسسة نفسها.'
+      'title': 'سيجما تراك — سيستم إدارة حضور المحاضرات',
+      'desc': 'سيجما تراك سيستم لإدارة حضور المحاضرات. أنظمته سيجما كارد وسيجما سبوت، والسجل في حساب المؤسسة نفسها.'
     },
     en: {
       'skip': 'Skip to content',
@@ -234,33 +213,32 @@ window.ST_COMPANY = {
       'nav.faq': 'FAQ',
       'nav.cta': 'Contact us',
       'nav.lang': 'ع',
-      'hero.eyebrow': 'Egyptian education software',
-      'hero.h1a': 'Attendance and lecture management systems',
-      'hero.h1b': 'for teaching institutions',
-      'hero.h1c': 'in Egypt and the region.',
-      'hero.lead': 'SigmaTrack is Egyptian education software. We build systems that record and manage lecture attendance for teaching institutions. Attendance is recorded electronically and the record is kept in the institution’s own account, without paper and without student accounts.',
-      'hero.foundedK': 'Founded',
-      'hero.note': 'Two systems on one engine and one record.',
-      'hero.cta1': 'See the systems',
-      'hero.cta2': 'Contact us',
+      'hero.eyebrow': 'Lecture attendance system',
+      'hero.h1a': 'SigmaTrack is a system',
+      'hero.h1b': 'for lecture attendance',
+      'hero.h1c': 'in teaching institutions.',
+      'hero.lead': 'SigmaTrack is a lecture attendance system. Its systems are SigmaCard (attendance by card) and SigmaSpot (a check-in from the student’s phone in the hall). Each one is delivered on its own, with its own sheet and records, and the record is kept in the account of the institution it is set up for.',
+      'hero.note': 'Each system is delivered on its own: its sheet, its records, and its institution.',
+      'hero.cta1': 'The systems',
+      'hero.cta2': 'Contact',
       'hero.panelHead': 'The systems',
       'hero.panelFoot': 'The record is in the institution’s account, and it can export or move it at any time.',
-      'about.eyebrow': 'About the company',
-      'about.h2': 'The idea, the purpose, the vision, the mission and the strategy.',
-      'about.lead': 'One question: how a teaching institution knows who attended a lecture, quickly and without paper.',
+      'about.eyebrow': 'About the system',
+      'about.h2': 'The idea, the purpose, the vision and the mission.',
+      'about.lead': 'The system answers one question: who attended the lecture, quickly and without paper.',
       'about.idea.k': 'The idea',
-      'about.idea.b': 'Lecture attendance in teaching institutions is still largely recorded on paper or in disconnected tools. SigmaTrack builds systems that record attendance as it happens and keep it in a single record inside the institution’s own account.',
+      'about.idea.b': 'Lecture attendance in teaching institutions is still largely recorded on paper or in disconnected tools. SigmaTrack is one system that carries systems recording attendance as it happens and keeping it in a single record inside the institution’s own account.',
       'about.purpose.k': 'The purpose',
       'about.purpose.b': 'To make attendance recording short and accurate, and to keep the attendance record available to the institution at any time, in a form it can print and review.',
       'about.vision.k': 'Vision',
-      'about.vision.b': 'That every teaching institution in Egypt and the region runs its attendance on one system, without paper and without added complexity.',
+      'about.vision.b': 'That attendance in any lecture is recorded without paper, and the record stays with the institution.',
       'about.mission.k': 'Mission',
-      'about.mission.b': 'We build simple attendance products that cover the different ways institutions record attendance, keep the data in the institution’s account, work in Arabic and English, and are deployed to fit the size and needs of each institution.',
-      'about.goals.k': 'Strategic objectives',
-      'about.goals.lead': 'Four objectives guide development and pricing.',
+      'about.mission.b': 'The system covers the different ways attendance is recorded (a card or a phone), keeps the data in the institution’s account, works in Arabic and English, and is deployed to fit the size of each institution.',
+      'about.goals.k': 'How it is deployed and run',
+      'about.goals.lead': 'Four rules that govern how it is deployed and run.',
       'systems.eyebrow': 'The systems',
       'systems.h2': 'Two systems covering the ways attendance is recorded.',
-      'systems.lead': 'SigmaCard and SigmaSpot solve the same problem in two ways, to fit the institution: a card passing in front of the camera, or a check-in from the student’s phone inside the hall. One engine, one record.',
+      'systems.lead': 'SigmaCard and SigmaSpot solve the same problem in two ways, to fit the institution: a card passing in front of the camera, or a check-in from the student’s phone inside the hall. Each one is a product of its own, with its own sheet and records.',
       'systems.open': 'Open the page',
       'contact.eyebrow': 'How to reach us',
       'contact.h2': 'Tell us about your institution.',
@@ -280,12 +258,22 @@ window.ST_COMPANY = {
       'err.name': 'Please write your name (at least two letters).',
       'err.contact': 'Please write a valid email or phone number.',
       'err.message': 'Please write your message (at least 10 characters).',
+      'nav.docs': 'Documents',
+      'docs.eyebrow': 'Documents',
+      'docs.h2': 'Every document of the system, here.',
+      'docs.lead': 'The guides, the agreements and the reports, with clear names, each opening in a new tab.',
+      'docs.download': 'Download',
+      'docs.pages': 'pages',
+      'docs.langAr': 'Arabic',
+      'docs.langEn': 'English',
+      'docs.empty': 'There are no documents for SigmaSpot yet.',
+      'docs.updating': 'The documents are being updated and will be available soon.',
       'faq.eyebrow': 'Questions and common issues',
       'faq.h2': 'The questions that repeat, answered from the app’s own help.',
       'faq.lead': 'These answers are the same ones a doctor reads inside the app on the phone, with no connection.',
       'faq.tail': 'Anything else: the printed guide, or ask your admin.',
-      'footer.tag': 'Egyptian education software — systems that record and manage lecture attendance, with the record in the institution’s account.',
-      'footer.fine': 'This page is an introduction. Pricing and trial details are agreed in the presentation.',
+      'footer.tag': 'SigmaTrack is a lecture attendance system: SigmaCard and SigmaSpot, with the record in the institution’s account.',
+      'footer.fine': 'This page introduces the system. Pricing and contracting are agreed with each institution.',
       'footer.rights': '©',
       'footer.rightsName': 'SigmaTrack. All rights reserved.',
       'footer.top': 'Back to top',
@@ -293,8 +281,8 @@ window.ST_COMPANY = {
       'theme.light': 'Light mode',
       'lang.aria': 'التبديل إلى العربية',
       'menu.aria': 'Menu',
-      'title': 'SigmaTrack — Egyptian education software',
-      'desc': 'SigmaTrack is Egyptian education software: systems that record and manage lecture attendance for teaching institutions, with the record kept in the institution’s own account.'
+      'title': 'SigmaTrack — lecture attendance system',
+      'desc': 'SigmaTrack is a lecture attendance system. Its systems are SigmaCard and SigmaSpot, with the record in the institution’s own account.'
     }
   }
 };

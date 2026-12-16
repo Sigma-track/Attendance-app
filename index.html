@@ -3,68 +3,61 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>سيجما تراك</title>
-<meta name="description" content="سيجما تراك — برمجيات تعليمية مصرية. الصفحة دي بقت صفحة الشركة.">
+<title>سيجما تراك — الأنظمة</title>
+<meta name="description" content="سيجما تراك سيستم لإدارة حضور المحاضرات. أنظمته سيجما كارد وسيجما سبوت.">
 <meta name="robots" content="noindex">
-<link rel="canonical" href="company/">
-<meta http-equiv="refresh" content="0; url=company/">
-<meta name="theme-color" content="#ffffff">
-<link rel="icon" href="landing/assets/badge-192.png" type="image/png">
-<link rel="stylesheet" href="landing/assets/fonts.css">
-<style>
-  /* The address doctors used to open now opens the company page. This is the
-     whole page: one line, and the link in case neither the meta refresh nor
-     the script runs. */
-  :root{ --ink:#1B1B1B; --muted:#6B7480; --teal:#1F4E5F; --track:#E9ECF1; }
-  html,body{height:100%}
-  body{
-    margin:0;display:grid;place-items:center;background:#fff;color:var(--ink);
-    font-family:'El Messiri',system-ui,'Segoe UI',Tahoma,sans-serif;line-height:1.8;
-  }
-  main{text-align:center;padding:24px;max-width:36rem}
-  p{margin:0;color:var(--muted)}
-  a{color:var(--teal);font-weight:700;text-decoration:none;border-bottom:1px solid var(--track)}
-  a:hover{border-bottom-color:var(--teal)}
-  @media (prefers-color-scheme: dark){
-    body{background:#12181C;color:#E7EDF0}
-    p{color:#ABB7C0}
-    a{color:#8AD6E9;border-bottom-color:#26323C}
-  }
-</style>
-</head>
-<body>
-<main>
-  <p id="note">الصفحة دي بقت صفحة شركة سيجما تراك. لو التحويل ما حصلش، افتح الرابط ده:</p>
-  <p><a href="company/" id="go">صفحة سيجما تراك</a></p>
-</main>
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#12181C" media="(prefers-color-scheme: dark)">
+<link rel="icon" href="brand/badge-192.png" type="image/png">
+<link rel="apple-touch-icon" href="brand/badge-192.png">
 <script>
-/* The old app left a service worker and its cached shell on every device that
-   opened it. This page clears both before it hands over, so a returning doctor
-   is not served the archived build from the cache, and the archive can never
-   answer for a live page. Then it moves on to the company page. */
+/* Theme and language land before the first paint, so nothing flashes. */
 (function () {
-  var go = function () { location.replace('company/'); };
-  try {
-    var jobs = [];
-    if ('serviceWorker' in navigator && navigator.serviceWorker.getRegistrations) {
-      jobs.push(navigator.serviceWorker.getRegistrations().then(function (rs) {
-        return Promise.all(rs.map(function (r) { return r.unregister(); }));
-      }).catch(function () {}));
-    }
-    if (window.caches && caches.keys) {
-      jobs.push(caches.keys().then(function (ks) {
-        return Promise.all(ks.filter(function (k) { return k.indexOf('attendance-shell') === 0; })
-          .map(function (k) { return caches.delete(k); }));
-      }).catch(function () {}));
-    }
-    if (jobs.length) {
-      Promise.all(jobs).then(go, go);
-      setTimeout(go, 800);           /* never let the clean-up hold the visitor */
-      return;
-    }
-  } catch (e) {}
-  go();
+  var t = null, l = null;
+  try { t = localStorage.getItem('st-hub-theme'); l = localStorage.getItem('st-hub-lang'); } catch (e) {}
+  if (t !== 'dark' && t !== 'light') {
+    t = (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) ? 'dark' : 'light';
+  }
+  document.documentElement.setAttribute('data-theme', t);
+  if (l === 'en') { document.documentElement.setAttribute('lang', 'en'); document.documentElement.setAttribute('dir', 'ltr'); }
 })();
 </script>
+<link rel="stylesheet" href="brand/fonts/el-messiri.css">
+<link rel="stylesheet" href="brand/inter.css">
+<link rel="stylesheet" href="hub.css">
+</head>
+<body>
+
+<header class="top">
+  <div class="wrap top-inner">
+    <a class="brand" href="./" aria-label="سيجما تراك">
+      <img class="lock--light" src="brand/lockup-light.png" alt="سيجما تراك" width="1339" height="417" decoding="async">
+      <img class="lock--dark" src="brand/lockup-dark.png" alt="" aria-hidden="true" width="1339" height="417" decoding="async">
+    </a>
+    <div class="top-actions">
+      <button class="icon-btn" id="themeBtn" type="button" aria-label="الوضع الليلي" aria-pressed="false">
+        <svg class="ico-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <svg class="ico-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4.2" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.2 5.2l1.6 1.6M17.2 17.2l1.6 1.6M18.8 5.2l-1.6 1.6M6.8 17.2l-1.6 1.6" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
+      </button>
+      <button class="lang" id="langBtn" type="button" aria-label="Switch to English">EN</button>
+    </div>
+  </div>
+</header>
+
+<main>
+  <div class="wrap">
+    <p class="eyebrow" data-i18n="eyebrow">سيجما تراك</p>
+    <h1 data-i18n="h1">الأنظمة</h1>
+    <p class="lead" data-i18n="lead">سيجما تراك سيستم لإدارة حضور المحاضرات، وأنظمته سيجما كارد وسيجما سبوت. اختار اللي عايز تفتحه.</p>
+    <div class="cards" id="cards"></div>
+  </div>
+</main>
+
+<footer class="foot">
+  <div class="wrap"><p data-i18n="foot">السجل في حساب المؤسسة. الصفحة دي بتفتح على كل الأنظمة، ولما تتسلّم مؤسسة نظامها بتاخد رابط نظامها بس.</p></div>
+</footer>
+
+<script src="systems.config.js"></script>
+<script src="hub.js"></script>
 </body>
 </html>

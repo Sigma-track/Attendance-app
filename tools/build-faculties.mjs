@@ -36,7 +36,7 @@ const SKIP = new Set(['.git', 'faculties', 'tools', 'nursing-student', 'node_mod
   /* the site around the app, not the app: the company page, the archived page
      it reads, the landing page and the two product pages. A faculty build is
      the app alone, so none of these belong in it. */
-  'company', 'draft', 'landing', 'products', 'product.css']);
+  'company', 'draft', 'landing', 'products', 'product.css', 'brand', 'docs']);
 /* Written per faculty, never copied from the root. */
 const GENERATED = new Set(['brand.config.js', 'sw.js', 'manifest.json', 'index.html']);
 /* Root files this app does not load: other brands' artwork, the maskable icon
@@ -45,7 +45,9 @@ const GENERATED = new Set(['brand.config.js', 'sw.js', 'manifest.json', 'index.h
    institution's artwork. */
 const UNUSED = ['bue-logo.png', 'sigmatrack-logo-v2.png', 'sigmatrack-logo-v2-clean.png',
   'sigmatrack-lockup-dark.png', 'sigmatrack-lockup-navy.png', 'sigmatrack-mark.png',
-  'icon-maskable-512.png', 'Code.gs', 'README.md'];
+  'icon-maskable-512.png', 'Code.gs', 'README.md',
+  /* the hub's own files: the list of systems, and its styles and script */
+  'systems.config.js', 'hub.css', 'hub.js'];
 
 function facultyIds() {
   if (!fs.existsSync(FAC)) return [];

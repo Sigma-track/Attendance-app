@@ -1,0 +1,212 @@
+/* ============================================================
+   The hub at the site root: the console that opens the systems.
+
+   Dressed from the products, like the SigmaTrack page: the same palette values
+   as products/<id>/app.css, the same El Messiri and Inter files, the same logo
+   artwork, and the same scale rule (a 1080 mockup frame drawn across the
+   column), so this screen and the pages it opens are one family.
+   ============================================================ */
+
+:root {
+  --col: min(100vw, 720px);
+  --k: calc(var(--col) / 1080);
+
+  --ink: #1B1B1B;
+  --muted: #6B7480;
+  --label: #9AA3AE;
+  --eyebrow: #8A929C;
+  --teal: #1F4E5F;
+  --green: #2E7D32;
+  --green-soft: #EAF2EA;
+  --sky: #04A6D5;
+  --track: #E9ECF1;
+
+  --bg: #FFFFFF;
+  --card: #FFFFFF;
+  --line: var(--track);
+  --shadow: 0 calc(2 * var(--k)) calc(10 * var(--k)) rgba(31, 78, 95, .05);
+}
+
+html[data-theme="dark"] {
+  --ink: #E7EDF0;
+  --muted: #ABB7C0;
+  --teal: #8AD6E9;
+  --bg: #12181C;
+  --card: #0E1418;
+  --line: #26323C;
+  --track: #26323C;
+  --shadow: none;
+}
+
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body { margin: 0; padding: 0; }
+
+body {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', Arial, sans-serif;
+  font-size: max(12px, calc(30 * var(--k)));
+  line-height: 1.6;
+  -webkit-font-smoothing: antialiased;
+}
+
+html[dir="rtl"] body,
+html[dir="rtl"] button,
+html[dir="rtl"] h1,
+html[dir="rtl"] h2,
+html[dir="rtl"] p,
+html[dir="rtl"] span,
+html[dir="rtl"] a { font-family: 'El Messiri', 'Inter', sans-serif; }
+
+a { color: inherit; text-decoration: none; }
+img { display: block; max-width: 100%; }
+
+.wrap { width: var(--col); margin: 0 auto; padding: 0 calc(40 * var(--k)); }
+
+/* ---------------------------------------------------------------- the top */
+.top { padding-top: calc(24 * var(--k)); }
+.top-inner { display: flex; align-items: center; justify-content: space-between; gap: calc(16 * var(--k)); }
+
+.brand { display: inline-flex; align-items: center; }
+.brand img { height: calc(96 * var(--k)); width: auto; }
+.brand img.lock--dark { display: none; }
+html[data-theme="dark"] .brand img.lock--light { display: none; }
+html[data-theme="dark"] .brand img.lock--dark { display: block; }
+
+.top-actions { display: flex; align-items: center; gap: calc(14 * var(--k)); }
+
+.icon-btn, .lang {
+  appearance: none;
+  display: inline-grid;
+  place-items: center;
+  min-width: calc(84 * var(--k));
+  height: calc(84 * var(--k));
+  padding: 0 calc(20 * var(--k));
+  border: 1px solid var(--line);
+  border-radius: calc(26 * var(--k));
+  background: var(--card);
+  color: var(--teal);
+  font: inherit;
+  font-size: max(12px, calc(28 * var(--k)));
+  font-weight: 700;
+  cursor: pointer;
+}
+.icon-btn svg { width: calc(42 * var(--k)); height: calc(42 * var(--k)); }
+.icon-btn .ico-sun { display: none; }
+html[data-theme="dark"] .icon-btn .ico-sun { display: block; }
+html[data-theme="dark"] .icon-btn .ico-moon { display: none; }
+.icon-btn:hover, .lang:hover { border-color: var(--teal); }
+
+:where(a, button):focus-visible { outline: calc(4 * var(--k)) solid var(--sky); outline-offset: calc(4 * var(--k)); }
+
+/* ---------------------------------------------------------------- the head */
+main { flex: 1 0 auto; padding: calc(46 * var(--k)) 0 calc(40 * var(--k)); }
+
+.eyebrow {
+  margin: 0 0 calc(10 * var(--k));
+  font-size: max(11px, calc(26 * var(--k)));
+  font-weight: 600;
+  letter-spacing: .02em;
+  color: var(--eyebrow);
+}
+
+h1 {
+  margin: 0;
+  font-size: max(24px, min(calc(76 * var(--k)), 40px));
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: -.01em;
+}
+
+.lead {
+  margin: calc(16 * var(--k)) 0 0;
+  max-width: 56ch;
+  font-size: max(12px, calc(32 * var(--k)));
+  line-height: 1.7;
+  color: var(--muted);
+}
+
+/* ---------------------------------------------------------------- the cards */
+.cards { margin: calc(30 * var(--k)) 0 0; display: flex; flex-direction: column; gap: calc(18 * var(--k)); }
+
+.card {
+  display: block;
+  border: 1px solid var(--line);
+  border-radius: calc(28 * var(--k));
+  background: var(--card);
+  box-shadow: var(--shadow);
+  padding: calc(26 * var(--k)) calc(30 * var(--k));
+}
+.card:hover { border-color: var(--teal); }
+
+/* SigmaTrack: first, bigger, and the one card that carries the brand */
+.card--hub {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: calc(18 * var(--k));
+  padding: calc(34 * var(--k)) calc(32 * var(--k));
+  border-color: var(--teal);
+}
+.card--hub .hub-lock img { height: calc(120 * var(--k)); width: auto; }
+.card--hub .hub-lock img.lock--dark { display: none; }
+html[data-theme="dark"] .card--hub .hub-lock img.lock--light { display: none; }
+html[data-theme="dark"] .card--hub .hub-lock img.lock--dark { display: block; }
+.card--hub h2 {
+  margin: calc(6 * var(--k)) 0 0;
+  font-size: max(17px, min(calc(52 * var(--k)), 30px));
+  font-weight: 700;
+  line-height: 1.2;
+  letter-spacing: -.01em;
+  color: var(--teal);
+}
+.card--hub .card-body {
+  display: block;
+  margin: calc(10 * var(--k)) 0 0;
+  font-size: max(12px, calc(29 * var(--k)));
+  line-height: 1.7;
+  color: var(--muted);
+}
+
+.card--sys { display: flex; align-items: center; gap: calc(16 * var(--k)); }
+.card--sys h2 {
+  margin: calc(4 * var(--k)) 0 0;
+  font-size: max(14px, min(calc(42 * var(--k)), 24px));
+  font-weight: 700;
+  line-height: 1.2;
+  letter-spacing: -.01em;
+  color: var(--teal);
+}
+.card--sys .card-main { min-width: 0; flex: 1 1 auto; }
+
+.card-tag {
+  display: block;
+  font-size: max(11px, calc(26 * var(--k)));
+  font-weight: 700;
+  color: var(--sky);
+}
+
+.card-cta {
+  display: inline-flex;
+  align-items: center;
+  gap: calc(10 * var(--k));
+  margin-top: calc(16 * var(--k));
+  font-size: max(12px, calc(28 * var(--k)));
+  font-weight: 700;
+  color: var(--teal);
+}
+.card-cta svg, .card--sys .card-arrow { width: calc(30 * var(--k)); height: calc(30 * var(--k)); flex: 0 0 auto; color: var(--teal); }
+
+/* ---------------------------------------------------------------- the foot */
+.foot { padding-bottom: calc(30 * var(--k)); }
+.foot p { margin: 0; font-size: max(11px, calc(24 * var(--k))); color: var(--label); }
+
+@media (min-width: 760px) {
+  .card--hub { grid-template-columns: 1fr; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .card { transition: none; }
+}
