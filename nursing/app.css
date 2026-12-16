@@ -934,6 +934,15 @@ html[data-theme="dark"] .lecopt.done { color: #7C8890; }
 .live .topbar .head-text h1, .live .topbar .head-text p,
 .sheets .topbar .head-text h1, .sheets .topbar .head-text p,
 .sheet .topbar .head-text h1, .sheet .topbar .head-text p { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* A lecture is named by its course and its number now, which is longer than a
+   number alone: the title wraps onto a second line instead of ending in «…».
+   The date line under it keeps its one line. */
+.live .topbar .head-text h1 {
+  white-space: normal; overflow: visible; text-overflow: clip;
+  overflow-wrap: anywhere; line-height: 1.24;
+}
+.live .topbar { align-items: flex-start; }
+.live .topbar .head-text { min-width: 0; }
 .live .att-head { width: auto; }
 
 /* The app screens put these blocks back in the flow. Their mockup rules were
@@ -2850,7 +2859,11 @@ html[data-theme="dark"] .screen.home .lc-open { background: #1F4E5F; }
 html[data-theme="dark"] .nmrow { border-color: #26323C; }
 /* the status pill belongs in the card's own line, not floating over the title */
 .screen.home .livecard .pill { position: static; flex: 0 0 auto; }
-.screen.home .livecard .lc-head h2 { flex: 1 1 auto; min-width: 0; }
+.screen.home .livecard .lc-head h2 {
+  flex: 1 1 auto; min-width: 0;
+  /* the whole name, on as many lines as it needs: never «…» */
+  white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere;
+}
 /* the names sheet: one row per student, name first, id under it */
 .nmsheet .sheetwrap, .nmsheet .sheetbox { width: 100%; }
 .nmsheet .sheetbox { background: #fff; border-radius: calc(30 * var(--k)) calc(30 * var(--k)) 0 0; padding: calc(24 * var(--k)) calc(26 * var(--k)) calc(30 * var(--k)); }
