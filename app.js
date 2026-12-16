@@ -95,6 +95,92 @@
     return { ar: String(d.ar || d.en || ''), en: String(d.en || d.ar || '') };
   }).filter(function (d) { return d.ar || d.en; });
   function deptLabel(d) { return d ? (I18N.lang() === 'ar' ? (d.ar || d.en) : (d.en || d.ar)) : ''; }
+
+  /* The institution's course list, read from its sheet's Courses tab: the code a
+     doctor picks, the name it stands for, the academic year it belongs to and
+     the term stored beside it. A sheet with no Courses tab answers ready:false
+     and the start dialog never shows the two questions. */
+  var COURSES = { ready: false, list: [], duplicates: [], at: 0, busy: false, err: '' };
+  var YEAR_LABELS = {
+    '1': { ar: 'الفرقة الأولى', en: 'First year' },
+    '2': { ar: 'الفرقة التانية', en: 'Second year' },
+    '3': { ar: 'الفرقة التالتة', en: 'Third year' },
+    '4': { ar: 'الفرقة الرابعة', en: 'Fourth year' }
+  };
+  function yearLabel(y) {
+    var l = YEAR_LABELS[String(y || '')];
+    return l ? (I18N.lang() === 'ar' ? l.ar : l.en) : '';
+  }
+  function courseLabel(c) {
+    if (!c) return '';
+    if (!c.code) return c.name || '';
+    if (!c.name) return c.code;
+    return c.code + ' \u00b7 ' + c.name;
+  }
+  function courseByCode(code) {
+    var want = String(code || '').trim().toLowerCase();
+    if (!want) return null;
+    for (var i = 0; i < COURSES.list.length; i++) {
+      if (String(COURSES.list[i].code || '').toLowerCase() === want) return COURSES.list[i];
+    }
+    return null;
+  }
+  /* Read once per session of the dialog, and again when the sheet has never
+     answered: a list that arrives later fills the selects without the doctor
+     doing anything. */
+  function loadCourses(force) {
+    if (!cloudOn() || COURSES.busy) return Promise.resolve(COURSES);
+    if (!force && COURSES.at && (Date.now() - COURSES.at) < 5 * 60 * 1000) return Promise.resolve(COURSES);
+    COURSES.busy = true;
+    return cloudGet('courses').then(function (j) {
+      COURSES.busy = false;
+      COURSES.ready = !!j.ready;
+      COURSES.list = Array.isArray(j.courses) ? j.courses : [];
+      COURSES.duplicates = Array.isArray(j.duplicates) ? j.duplicates : [];
+      COURSES.err = '';
+      COURSES.at = Date.now();
+      return COURSES;
+    }, function (e) {
+      COURSES.busy = false;
+      COURSES.err = (e && e.message) || 'The course list did not answer';
+      return COURSES;
+    });
+  }
+  function coursesForYear(year) {
+    var y = String(year || '');
+    return COURSES.list.filter(function (c) { return !y || String(c.year || '') === y; });
+  }
+  function fillCourseSelects() {
+    var ysel = document.getElementById('fYear'), csel = document.getElementById('fCourse');
+    if (!ysel || !csel) return;
+    var has = COURSES.list.length > 0;
+    var ylab = document.getElementById('yearLabel'), clab = document.getElementById('courseLabel');
+    if (ylab) ylab.hidden = !has;
+    if (clab) clab.hidden = !has;
+    ysel.hidden = !has;
+    csel.hidden = !has;
+    if (!has) { ysel.innerHTML = ''; csel.innerHTML = ''; return; }
+    if (ylab) ylab.textContent = ui('YEAR', 'السنة الدراسية');
+    if (clab) clab.textContent = ui('COURSE', 'المادة');
+    var keepYear = ysel.value, keepCode = csel.value;
+    var years = [];
+    COURSES.list.forEach(function (c) {
+      var y = String(c.year || '');
+      if (y && years.indexOf(y) < 0) years.push(y);
+    });
+    years.sort();
+    ysel.innerHTML = '<option value="">' + esc(ui('ALL YEARS', 'كل السنوات')) + '</option>' +
+      years.map(function (y) {
+        return '<option value="' + esc(y) + '">' + esc(yearLabel(y) || y) + '</option>';
+      }).join('');
+    if (keepYear && years.indexOf(keepYear) > -1) ysel.value = keepYear;
+    var list = coursesForYear(ysel.value);
+    csel.innerHTML = '<option value="">' + esc(ui('NO COURSE', 'بدون مادة')) + '</option>' +
+      list.map(function (c) {
+        return '<option value="' + esc(c.code || c.name) + '">' + esc(courseLabel(c)) + '</option>';
+      }).join('');
+    if (keepCode && list.some(function (c) { return (c.code || c.name) === keepCode; })) csel.value = keepCode;
+  }
   function deptByEn(en) {
     for (var i = 0; i < DEPARTMENTS.length; i++) if (DEPARTMENTS[i].en === en) return DEPARTMENTS[i];
     return null;
@@ -4394,6 +4480,11 @@
         else if (lastDept && deptByEn(lastDept)) dsel.value = lastDept;
       }
     }
+    /* The year and the course questions, only where the sheet has a list: the
+       cached one fills them at once, and a fresh answer fills them if the cache
+       was empty, without the doctor doing anything. */
+    fillCourseSelects();
+    loadCourses(false).then(function () { fillCourseSelects(); });
     var rsel = document.getElementById('fRoster');
     if (rsel) {
       var mine = rostersMine();
@@ -4462,6 +4553,31 @@
       if (b) b.focus();
     });
   })();
+  /* Picking a year narrows the codes; picking a code names the lecture. The
+     code travels with the record, so a report can group by it later. */
+  function applyCourseToLecture() {
+    var csel = document.getElementById('fCourse');
+    if (!csel || csel.hidden) return;
+    var c = courseByCode(csel.value);
+    if (!c) return;
+    var name = c.name || c.code || '';
+    if (!name) return;
+    /* The course's own name, exactly: the type-and-number scheme is for a
+       lecture with no course behind it, and it would put «Lecture» in front of
+       a name that already says what the lecture is. */
+    var el = document.getElementById('fLecture');
+    if (el) el.value = name;
+  }
+  (function () {
+    var ysel = document.getElementById('fYear');
+    if (ysel) ysel.addEventListener('change', function () {
+      fillCourseSelects();
+      var csel = document.getElementById('fCourse');
+      if (csel) csel.value = '';
+    });
+    var csel = document.getElementById('fCourse');
+    if (csel) csel.addEventListener('change', applyCourseToLecture);
+  })();
   document.getElementById('cancelStart').addEventListener('click', closeStart);
   modal.addEventListener('click', function (e) { if (e.target === modal) closeStart(); });
   document.getElementById('startForm').addEventListener('submit', function (e) {
@@ -4476,6 +4592,8 @@
       var m = /^S(\d+)$/.exec(String(s.Title || ''));
       if (m) num = Math.max(num, parseInt(m[1], 10) + 1);
     });
+    var cselPicked = document.getElementById('fCourse');
+    var course = (cselPicked && !cselPicked.hidden) ? courseByCode(cselPicked.value) : null;
     var dsel = document.getElementById('fDept');
     var deptEn = (DEPARTMENTS.length && dsel && !dsel.hidden) ? dsel.value : '';
     var deptObj = deptByEn(deptEn);
@@ -4495,7 +4613,13 @@
       /* the department travels with the record, so a reload and a report both
          still know which one the lecture belongs to */
       'dept': deptObj ? deptObj.en : '',
-      'deptAr': deptObj ? deptObj.ar : ''
+      'deptAr': deptObj ? deptObj.ar : '',
+      /* The course the lecture belongs to, taken from the institution's own
+         Courses tab. Empty when the sheet has no list or none was picked. */
+      'courseCode': course ? (course.code || '') : '',
+      'courseName': course ? (course.name || '') : '',
+      'courseYear': course ? (course.year || '') : '',
+      'courseSemester': course ? (course.semester || '') : ''
     };
     if (ro) {
       body.rosterId = ro.id;
@@ -4516,6 +4640,10 @@
         /* the department the lecture belongs to, when the build has them */
         dept: deptObj ? deptObj.en : '',
         deptAr: deptObj ? deptObj.ar : '',
+        courseCode: course ? (course.code || '') : '',
+        courseName: course ? (course.name || '') : '',
+        courseYear: course ? (course.year || '') : '',
+        courseSemester: course ? (course.semester || '') : '',
         expected: body.expected || [] };
       if (deptObj) { try { localStorage.setItem('att.dept.v1', deptObj.en); } catch (e3) { } }
       if (ro) { try { localStorage.setItem(LS_LASTROSTER, ro.id); } catch (e2) { } }
