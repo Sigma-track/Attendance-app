@@ -756,31 +756,68 @@
     ]
   };
 
-  function helpSections() {
+  /* The three sections as tiles, the way the doctor's home carries its own
+     quick actions: the same shape, the same radius, the same type. Each one
+     opens a sheet holding its section, because the copy is long and a tile is
+     a doorway, not a page. The row is one line of the page where three cards
+     were, so the card above it stays the first thing a student sees. */
+  var HELP_ICON = [
+    '<svg viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.6"/><path d="M9.6 9.4a2.5 2.5 0 1 1 3.6 2.3c-.7.4-1.2 1-1.2 1.8v.3"/><path d="M12 17.2h.01"/></g></svg>',
+    '<svg viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4.6" y="3.6" width="14.8" height="16.8" rx="2.8"/><path d="M8.4 8.6h7.2M8.4 12h7.2M8.4 15.4h4.6"/></g></svg>',
+    '<svg viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4.2 21.2 19.8H2.8z"/><path d="M12 10.2v3.8"/><path d="M12 17.1h.01"/></g></svg>'
+  ];
+  function helpTiles() {
     var ar = lang() === 'ar';
     var set = HELP[ar ? 'ar' : 'en'] || HELP.ar;
-    var out = '<section class="st-help">';
-    set.forEach(function (sec) {
-      var body = '';
-      if (sec.kind === 'steps') {
-        body = '<ol class="st-steps">' + sec.items.map(function (x) {
-          return '<li>' + esc(x) + '</li>';
-        }).join('') + '</ol>';
-      } else if (sec.kind === 'warn') {
-        body = '<ul class="st-warn">' + sec.items.map(function (x) {
-          return '<li><b>' + esc(x[0]) + '</b>' + esc(x[1]) + '</li>';
-        }).join('') + '</ul>';
-      } else {
-        body = '<dl class="st-faq">' + sec.items.map(function (x) {
-          return '<dt>' + esc(x[0]) + '</dt><dd>' + esc(x[1]) + '</dd>';
-        }).join('') + '</dl>';
-      }
-      out += '<details class="st-acc"' + (sec.open ? ' open' : '') + '>' +
-        '<summary><span class="st-acc-t">' + esc(sec.title) + '</span>' +
-        '<svg class="st-acc-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></summary>' +
-        '<div class="st-acc-b">' + body + '</div></details>';
-    });
-    return out + '</section>';
+    return '<section class="st-helprow">' + set.map(function (sec, i) {
+      return '<button class="st-htile" type="button" data-help="' + i + '">' +
+        HELP_ICON[i] + '<span>' + esc(sec.title) + '</span></button>';
+    }).join('') + '</section>';
+  }
+
+  /* The sheet a tile opens. It is built once and kept on the body, outside the
+     page's own container, so a refresh of the page never closes it under the
+     student's finger. */
+  function sheetBody(sec) {
+    if (sec.kind === 'steps') {
+      return '<ol class="st-steps">' + sec.items.map(function (x, i) {
+        return '<li><b class="st-num">' + (i + 1) + '</b><span>' + esc(x) + '</span></li>';
+      }).join('') + '</ol>';
+    }
+    if (sec.kind === 'warn') {
+      return '<ul class="st-warn">' + sec.items.map(function (x) {
+        return '<li><b>' + esc(x[0]) + '</b>' + esc(x[1]) + '</li>';
+      }).join('') + '</ul>';
+    }
+    return '<dl class="st-faq">' + sec.items.map(function (x) {
+      return '<dt>' + esc(x[0]) + '</dt><dd>' + esc(x[1]) + '</dd>';
+    }).join('') + '</dl>';
+  }
+  function closeSheet(d) {
+    if (d && typeof d.close === 'function' && d.open) { try { d.close(); return; } catch (e) { } }
+    if (d) d.removeAttribute('open');
+  }
+  function openHelp(i) {
+    var ar = lang() === 'ar';
+    var set = HELP[ar ? 'ar' : 'en'] || HELP.ar;
+    var sec = set[i];
+    if (!sec) return;
+    var d = el('stSheet');
+    if (!d) {
+      d = document.createElement('dialog');
+      d.id = 'stSheet';
+      d.className = 'st-sheet';
+      document.body.appendChild(d);
+      d.addEventListener('click', function (ev) { if (ev.target === d) closeSheet(d); });
+    }
+    d.innerHTML = '<div class="st-sheet-card">' +
+      '<div class="st-sheet-head"><b>' + esc(sec.title) + '</b>' +
+        '<button class="st-sheet-x" type="button" aria-label="' + (ar ? 'إغلاق' : 'Close') + '">' +
+        '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>' +
+        '</button></div>' + sheetBody(sec) + '</div>';
+    d.querySelector('.st-sheet-x').addEventListener('click', function () { closeSheet(d); });
+    if (typeof d.showModal === 'function') { try { d.showModal(); } catch (e) { d.setAttribute('open', ''); } }
+    else d.setAttribute('open', '');
   }
 
   /* The platform's own lockup, the same artwork the doctor's page ends on: the
@@ -804,11 +841,11 @@
     if (B.capture) document.documentElement.setAttribute('data-product', B.capture);
     var app = el('app');
     if (!state.me) {
-      app.innerHTML = head() + identity() + helpSections() + footLine();
+      app.innerHTML = head() + identity() + helpTiles() + footLine();
       bindForm();
       return;
     }
-    app.innerHTML = head() + queueStrip() + mainCard() + pendingCard() + resultCard() + footCard() + helpSections() + footLine();
+    app.innerHTML = head() + queueStrip() + mainCard() + pendingCard() + resultCard() + footCard() + helpTiles() + footLine();
     bindMain();
   }
 
@@ -919,6 +956,15 @@
       render();
     });
   }
+
+  /* A tile is a doorway to its section, and the handler sits on the document
+     so it survives every re-render of the page under it. */
+  document.addEventListener('click', function (e) {
+    var b = e.target && e.target.closest ? e.target.closest('[data-help]') : null;
+    if (!b) return;
+    e.preventDefault();
+    openHelp(Number(b.getAttribute('data-help')));
+  });
 
   applyTheme();
   render();

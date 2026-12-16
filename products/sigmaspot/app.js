@@ -1727,6 +1727,103 @@
     "Open Attendance sheets, choose the lecture and tap Export sheet (xlsx). Keep this copy even if Google Sheets is connected."
   ];
 
+  /* The three sections the student page shows, word for word: the common
+     problems, how the page is used, and the warnings about fraud. The same copy
+     is in tools/student-spot/student.js (HELP), because the doctor's own tile
+     and the student's own tiles are the same instructions. Change one, change
+     the other. */
+  var GUIDE = [
+    { kind: "faq", t: ["Common problems, and what to do", "مشاكل شائعة وحلولها"], items: [
+        { en: "My number is not on the list", ar: "رقمي غير موجود في القائمة",
+          enb: "Check the number you typed first. If it is right, speak to the doctor before the lecture ends so he can add you to the roster.",
+          arb: "راجع الرقم الذي أدخلته أولًا. إذا كان صحيحًا، فراجع الدكتور قبل نهاية المحاضرة لتسجيلك في كشف المحاضرة." },
+        { en: "I tapped and no confirmation appeared", ar: "ضغطت ولم يظهر تأكيد",
+          enb: "Wait for the check to finish. If \"your attendance is recorded\" does not appear, reload the page and try again.",
+          arb: "انتظر حتى تنتهي رسالة التحقق. إذا لم تظهر رسالة «تم تسجيل حضورك»، فحدّث الصفحة وأعد المحاولة." },
+        { en: "It says \"no lecture is open now\"", ar: "ظهرت رسالة «لا توجد محاضرة مفتوحة الآن»",
+          enb: "The doctor has not opened registration yet. Wait a little and reload. If you are in the hall and it is still closed, that is the doctor's side.",
+          arb: "لم يفتح الدكتور التسجيل بعد. انتظر قليلًا ثم حدّث الصفحة. إن كنت داخل القاعة ولم يُفتح التسجيل، فذلك شأن الدكتور." },
+        { en: "It says registration is closed or the time is over", ar: "ظهرت رسالة أن التسجيل مغلق أو أن الوقت انتهى",
+          enb: "The window has ended. A tap after it closes is refused, or recorded as late with the time it was taken, and the doctor sees that.",
+          arb: "انتهت مدة التسجيل. يُرفض التسجيل بعد الإغلاق، أو يُسجَّل متأخرًا بوقت الضغط ويظهر ذلك للدكتور." },
+        { en: "Location does not work", ar: "خدمة الموقع لا تعمل",
+          enb: "Turn location on in the phone, allow the browser to use it, then tap the button again.",
+          arb: "فعّل خدمة الموقع في الهاتف، واسمح للمتصفح باستخدامها، ثم أعد الضغط على زر التسجيل." },
+        { en: "It says I am outside the hall", ar: "ظهرت رسالة أنك خارج نطاق القاعة",
+          enb: "Move closer to where the lecture is and tap again. A tap from outside the radius does not count as attendance.",
+          arb: "اقترب من مكان المحاضرة ثم أعد الضغط. التسجيل من خارج النطاق لا يُحتسب حضورًا." },
+        { en: "I tapped twice", ar: "ضغطت مرتين",
+          enb: "The second tap confirms the first; it is not a second registration. A repeat is refused with a clear message.",
+          arb: "الضغطة الثانية تأكيد للحضور وليست تسجيلًا مكررًا. والتسجيل المكرر يرفضه التطبيق برسالة واضحة." },
+        { en: "There is no internet", ar: "لا يوجد اتصال بالإنترنت",
+          enb: "The tap is kept on your phone and sent by itself when the network comes back. It counts from the time you tapped, not the time it was sent.",
+          arb: "يُحفظ التسجيل على هاتفك ويُرسل تلقائيًا عند عودة الشبكة. ويُحتسب بوقت الضغط، لا بوقت الإرسال." }
+    ] },
+    { kind: "steps", t: ["How to use the page", "تعليمات الاستخدام"], items: [
+        { en: "Open the lecture link on your phone while you are in the hall.", ar: "افتح رابط المحاضرة من هاتفك، وأنت داخل القاعة." },
+        { en: "Type your student number in the field. The name comes from the list.", ar: "اكتب رقم الطالب في الحقل المخصص. يظهر الاسم من القائمة." },
+        { en: "Tap \"I am here\" while registration is open.", ar: "اضغط زر «أنا هنا» أثناء فتح التسجيل." },
+        { en: "Tap \"I confirmed\" to confirm you are in the hall.", ar: "اضغط «أكدت حضوري» لتأكيد وجودك في القاعة." },
+        { en: "Make sure \"your attendance is recorded\" appears. If it says the tap is waiting for the network, it is saved and will be sent by itself.", ar: "تأكد من ظهور رسالة «تم تسجيل حضورك». وإذا ظهر أن التسجيل بانتظار الشبكة، فهو محفوظ وسيُرسل تلقائيًا." },
+        { en: "Check the time and the distance on the screen. If the distance is outside the radius, register again from inside the hall.", ar: "راجع الوقت والمسافة المعروضين على الشاشة. وإذا ظهرت مسافة خارج النطاق، فأعد التسجيل من داخل القاعة." }
+    ] },
+    { kind: "warn", t: ["Warnings about attendance fraud", "تحذيرات من الغش في الحضور"], items: [
+        { en: "Registering for a classmate.", ar: "التسجيل بالنيابة عن زميل.",
+          enb: "The app refuses more than one student from the same phone in the same lecture. Anyone who does it exposes himself to disciplinary action under the approved rules.",
+          arb: "يرفض التطبيق تسجيل أكثر من طالب من هاتف واحد في المحاضرة نفسها. ومن يفعل ذلك يُعرض نفسه للمساءلة التأديبية وفق اللوائح المعتمدة." },
+        { en: "Sharing the lecture link with someone outside the hall.", ar: "مشاركة رابط المحاضرة مع من ليس داخل القاعة.",
+          enb: "The registration is reviewed and cancelled, and the person who shared the link faces disciplinary action.",
+          arb: "يُعرض التسجيل للمراجعة ويُلغى، ويُعرض صاحب الرابط للمساءلة التأديبية." },
+        { en: "Faking the location, or using an app that changes it.", ar: "تزييف الموقع أو استخدام تطبيقات تغيير الموقع.",
+          enb: "The registration is refused and the student is referred to the discipline committee.",
+          arb: "يُرفض التسجيل، ويُحال الطالب إلى لجنة الانضباط." },
+        { en: "Registering from outside the hall.", ar: "التسجيل من خارج القاعة.",
+          enb: "It does not count as attendance, even when the app says the tap was saved.",
+          arb: "لا يُحتسب حضورًا، حتى لو ظهرت رسالة أن التسجيل حُفظ." },
+        { en: "Using a classmate's phone.", ar: "استخدام هاتف زميل.",
+          enb: "The app refuses the registration, and both students face disciplinary action.",
+          arb: "يرفض التطبيق التسجيل، ويُعرض الطالبان للمساءلة التأديبية." },
+        { en: "Changing the phone clock, or trying to register after the window closed.", ar: "التلاعب بوقت الهاتف أو محاولة التسجيل بعد إغلاق النافذة.",
+          enb: "The real time of the tap is recorded, the registration is reviewed, and the student faces disciplinary action.",
+          arb: "يُسجَّل وقت الضغط الفعلي، ويُعرض التسجيل للمراجعة، ويُعرض الطالب للمساءلة التأديبية." }
+    ] }
+  ];
+
+  /* The doctor's copy of that page: three cards, the same words the student
+     reads, so a doctor can answer "what does my page say" without leaving the
+     app. Reached from the fourth tile on Home. */
+  function renderGuide() {
+    var ar = I18N.lang() === 'ar';
+    var cards = GUIDE.map(function (sec) {
+      var body;
+      if (sec.kind === 'steps') {
+        body = '<ol class="gsteps">' + sec.items.map(function (x, i) {
+          return '<li><b class="gnum">' + (i + 1) + '</b><span>' + esc(ar ? x.ar : x.en) + '</span></li>';
+        }).join('') + '</ol>';
+      } else if (sec.kind === 'warn') {
+        body = '<ul class="glist">' + sec.items.map(function (x) {
+          return '<li><b>' + esc(ar ? x.ar : x.en) + '</b>' +
+            '<span>' + esc(ar ? x.arb : x.enb) + '</span></li>';
+        }).join('') + '</ul>';
+      } else {
+        body = '<dl class="glist">' + sec.items.map(function (x) {
+          return '<dt>' + esc(ar ? x.ar : x.en) + '</dt>' +
+            '<dd>' + esc(ar ? x.arb : x.enb) + '</dd>';
+        }).join('') + '</dl>';
+      }
+      return '<section class="hcard"><p class="hstep">' + esc(ar ? sec.t[1] : sec.t[0]) + '</p>' + body + '</section>';
+    }).join('');
+    app.innerHTML =
+      '<main class="screen sheets help guide">' +
+        '<div class="topbar">' +
+          '<a class="back" data-nav="home" href="#" aria-label="Back">' + ICON_BACK + '</a>' +
+          '<div class="head-text"><h1>' + esc(ui('Instructions', 'التعليمات')) + '</h1>' +
+            '<p>' + esc(ui('What the student page says, word for word', 'نفس الكلام اللي صفحة الطالب بتقوله، بالحرف')) + '</p></div>' +
+        '</div>' +
+        '<div class="helplist">' + cards + '</div>' +
+      '</main>';
+  }
+
   function renderHelp(which) {
     var isBefore = which !== 'issues';
     var cards = (isBefore ? HELP_BEFORE : HELP_ISSUES).map(function (g, i) {
@@ -2117,13 +2214,16 @@
         printBar('homePrint') +
         cloudStaleNote() +
         cloudNote() +
-        '<div class="helprow three">' +
+        '<div class="helprow ' + (IS_SPOT ? 'four' : 'three') + '">' +
           '<a class="helptile" data-nav="help:before" href="#">' +
             '<svg viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4h6v2.2a1 1 0 0 1-1 1h-4a1 1 0 0 1-1-1V4Z"/><path d="M9 5.2H6.6A1.6 1.6 0 0 0 5 6.8v12.6A1.6 1.6 0 0 0 6.6 21h10.8a1.6 1.6 0 0 0 1.6-1.6V6.8a1.6 1.6 0 0 0-1.6-1.6H15"/><path d="m8.6 13.6 2 2 4-4.4"/></g></svg>' +
             '<span>Before the lecture</span></a>' +
           '<a class="helptile" data-nav="help:issues" href="#">' +
             '<svg viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.6"/><path d="M9.6 9.4a2.5 2.5 0 1 1 3.6 2.3c-.7.4-1.2 1-1.2 1.8v.3"/><path d="M12 17.2h.01"/></g></svg>' +
             '<span>Common issues</span></a>' +
+          (IS_SPOT ? '<a class="helptile" data-nav="help:guide" href="#">' +
+            '<svg viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4.6" y="3.6" width="14.8" height="16.8" rx="2.8"/><path d="M8.4 8.6h7.2M8.4 12h7.2M8.4 15.4h4.6"/></g></svg>' +
+            '<span>' + esc(ui('Instructions', '\u0627\u0644\u062a\u0639\u0644\u064a\u0645\u0627\u062a')) + '</span></a>' : '') +
           '<a class="helptile" data-nav="settings" href="#">' +
             '<svg viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3.1"/><path d="M12 3.4v2.2M12 18.4v2.2M4.9 7.9l1.9 1.1M17.2 15l1.9 1.1M4.9 16.1l1.9-1.1M17.2 9l1.9-1.1"/></g></svg>' +
             '<span>Settings</span></a>' +
@@ -7568,7 +7668,11 @@
       return renderSettings();
     }
     if (r.name === 'signin') return renderSignIn();
-    if (r.name === 'help') return renderHelp(r.id);
+    if (r.name === 'help') {
+      /* The doctor's copy of the student page's three sections. */
+      if (r.id === 'guide') return renderGuide();
+      return renderHelp(r.id);
+    }
     if (r.name === 'groups') return renderGroups();
     if (r.name === 'start') { renderHome(); return openStart(); }
     renderHome();
