@@ -1,9 +1,10 @@
 /* SigmaSpot - the place product.
 
-   Same engine, same sheet, same students as SigmaCard. The capture is the only
-   thing that differs: the doctor opens the hall, and the student registers
-   from his own phone inside the radius, with or without a connection. This is
-   the build that also carries the student page.
+   A product of its own: its own sheet, its own records and its own
+   institution. The doctor opens the hall, and the student registers from his
+   own phone inside the radius, with or without a connection. This is the build
+   that also carries the student page. It shares nothing with SigmaCard: not a
+   sheet, not a roster, not a record.
 
    `capture: 'spot'` is what tells the engine which lecture screen to draw. */
 window.BRAND = {

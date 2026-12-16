@@ -96,10 +96,12 @@
   var PROFILE_SHORT = PROFILE.short || PROFILE_NAME;
 
   /* --------------------------------------------------------------- product
-     Two products ride this one engine, and the profile says which one it is.
-     SigmaCard takes attendance by scanning the printed QR card; SigmaSpot
-     takes it by the student's own phone inside the hall. The capture is the
-     only thing that differs: the lectures, the students, the sheet, the three
+     Two products are built from this code, and the profile says which one it
+     is. SigmaCard takes attendance by scanning the printed QR card; SigmaSpot
+     takes it by the student's own phone inside the hall. Each product is
+     delivered on its own, with its own sheet, its own students and its own
+     records: nothing is shared between them. What the profile picks is the
+     capture screen and the name, not a shared sheet. The three
      stages, the counters, the archive, the languages and the dark theme are
      one set of code under both, so a doctor's records look the same in each. */
   var PRODUCT_SPEC = PROFILE.product || null;

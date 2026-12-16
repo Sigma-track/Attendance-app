@@ -34,7 +34,9 @@ const OUT = path.join(ROOT, 'products');
 const SHARED = ['app.js', 'app.css', 'product.css', 'i18n.js', 'jsQR.js',
   'xlsx.mini.min.js', 'inter-var.woff2', 'mark.svg', 'sigmatrack-logo.png',
   'sigmatrack-logo-v2.png', 'sigmatrack-logo-v2-clean.png', 'sigmatrack-lockup-dark.png',
-  'sigmatrack-lockup-navy.png', 'sigmatrack-mark.png', 'bue-logo.png',
+  'sigmatrack-lockup-navy.png', 'sigmatrack-mark.png',
+  /* Another institution's crest. A product is SigmaTrack's own identity, so it
+     never ships it; the institution puts its name in its own build. */
   'icon-192.png', 'icon-512.png', 'icon-maskable-512.png', 'apple-touch-icon.png'];
 const DIRS = ['fonts', 'assets'];
 

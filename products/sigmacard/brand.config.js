@@ -1,9 +1,10 @@
 /* SigmaCard - the card product.
 
-   Same engine, same sheet, same students as SigmaSpot. The capture is the
-   only thing that differs: the doctor opens the lecture and scans the printed
-   QR card, and the student does nothing on his phone. There is no student
-   page in this build, and no self-registration switch.
+   A product of its own: its own sheet, its own records and its own
+   institution. The doctor opens the lecture and scans the printed QR card, and
+   the student does nothing on his phone. There is no student page in this
+   build, and no self-registration switch. It shares nothing with SigmaSpot:
+   not a sheet, not a roster, not a record.
 
    `capture: 'card'` is what tells the engine which lecture screen to draw. */
 window.BRAND = {
