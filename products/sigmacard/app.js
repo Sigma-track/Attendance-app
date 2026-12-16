@@ -1302,6 +1302,14 @@
      reads them and changes nothing. Merging other doctors' sheets stays with
      the Admin and the Supervisor because it writes. */
   function canReport() { var r = roleOf(); return meVerified() && (r === 'Admin' || r === 'Supervisor' || r === 'DeptHead'); }
+  /* Sending a message writes a row in the sheet, and the script allows an Admin
+     and a Supervisor only (Code.gs sendMessage_). The button follows the same
+     rule, so a head of department is never offered a button that answers
+     FORBIDDEN. */
+  function canMessage() { var r = roleOf(); return meVerified() && (r === 'Admin' || r === 'Supervisor'); }
+  /* Connecting, disconnecting, syncing and sending the queue all change what
+     this phone does with the sheet: the Admin's, not a reader's. */
+  function canConnect() { return isAdmin(); }
   /* A head of department reads only: every write is hidden or refused. */
   function readOnlyRole() { return roleOf() === 'DeptHead'; }
   /* The role as the doctor reads it, in the language of the app. */
@@ -6463,7 +6471,7 @@
 
   function renderMessages() {
     if (!db.me) { go({ name: 'signin' }); return; }
-    var sentView = canReport() && msgTab === 'sent';
+    var sentView = canMessage() && msgTab === 'sent';
     if (sentView && !msgSent.rows && !msgSent.loading) loadSent();
     var sentRows = (msgSent.rows || []).map(function (m) {
       return '<li class="msgrow">' +
@@ -6492,13 +6500,13 @@
         '</div>' +
         (cloudOn() ? '' : '<div class="offbanner"><p class="offtitle">Not connected to Google Sheets</p>' +
           '<p class="offtext">Messages come from the sheet, so they need the connection.</p></div>') +
-        (canReport()
+        (canMessage()
           ? '<div class="msgtabs">' +
               '<button class="msgtab' + (msgTab === 'inbox' ? ' on' : '') + '" data-msgtab="inbox" type="button">Inbox</button>' +
               '<button class="msgtab' + (msgTab === 'sent' ? ' on' : '') + '" data-msgtab="sent" type="button">Sent</button>' +
             '</div>'
           : '') +
-        (canReport() ? '<button class="msgnew" data-nav="compose" type="button">New message</button>' : '') +
+        (canMessage() ? '<button class="msgnew" data-nav="compose" type="button">New message</button>' : '') +
         '<ul class="msglist">' + (sentView ? sentRows : rows) + '</ul>' +
       '</main>';
 
@@ -6520,7 +6528,7 @@
 
   function renderCompose() {
     if (!db.me) { go({ name: 'signin' }); return; }
-    if (!canReport()) { toast('Only an Admin or a Supervisor can send a message', 'err'); return renderMessages(); }
+    if (!canMessage()) { toast('Only an Admin or a Supervisor can send a message', 'err'); return renderMessages(); }
     var docs = (team.list || []).filter(function (d) { return d && d.id !== (db.me && db.me.id) && d.status !== 'Frozen'; });
     /* Never offer "All doctors" while the list is still unknown: an empty
        picker must not turn into a message to everyone by accident. */
@@ -6645,15 +6653,20 @@
         (isAdmin() ? teamCard() : '') +
         '<section class="cloudcard"><p class="cstat ' + cls + '">' + esc(status) + '</p>' + lines +
           (on ? '<p class="cline">' + esc(hostOf(cloudUrl())) + '</p><p class="cline">Disconnecting keeps lectures on this device. To reconnect to a protected sheet, use its App Key.</p>' : '') +
-          '<div class="cactions">' +
-            '<button class="cbtn primary" id="cloudGo" type="button">' + (on ? 'Connection settings' : 'Connect Google Sheets') + '</button>' +
-            (on ? '<button class="cbtn ghost" id="cloudSync" type="button">Sync students now</button>' : '') +
-            (q ? '<button class="cbtn ghost" id="cloudSend" type="button">Send ' + q + ' waiting check-in' + (q === 1 ? '' : 's') + '</button>' : '') +
-            (on ? (offAsk
-              ? '<button class="cbtn danger" id="cloudOffYes" type="button">Yes, disconnect</button>' +
-                '<button class="cbtn ghost" id="cloudOffNo" type="button">Cancel</button>'
-              : '<button class="cbtn ghost" id="cloudOff" type="button">Disconnect</button>') : '') +
-          '</div>' +
+          /* The buttons change what this phone does with the sheet, so they are
+             the Admin's. Everyone else reads the state and nothing more. */
+          (canConnect()
+            ? '<div class="cactions">' +
+              '<button class="cbtn primary" id="cloudGo" type="button">' + (on ? 'Connection settings' : 'Connect Google Sheets') + '</button>' +
+              (on ? '<button class="cbtn ghost" id="cloudSync" type="button">Sync students now</button>' : '') +
+              (q ? '<button class="cbtn ghost" id="cloudSend" type="button">Send ' + q + ' waiting check-in' + (q === 1 ? '' : 's') + '</button>' : '') +
+              (on ? (offAsk
+                ? '<button class="cbtn danger" id="cloudOffYes" type="button">Yes, disconnect</button>' +
+                  '<button class="cbtn ghost" id="cloudOffNo" type="button">Cancel</button>'
+                : '<button class="cbtn ghost" id="cloudOff" type="button">Disconnect</button>') : '') +
+              '</div>'
+            : '<p class="cline">' + esc(ui('Only an Admin can change the connection or send what is waiting.',
+                'تغيير الاتصال وإرسال اللي مستني، للأدمن بس.')) + '</p>') +
           (offAsk ? '<p class="cwarn">Disconnecting stops this phone from sending attendance to the sheet. ' +
             'If the sheet requires a key, reconnect with the App Key from your admin. Your lectures and students stay on the phone.</p>' : '') +
         '</section>' +
@@ -7173,7 +7186,15 @@
       return renderAdmin();
     }
     if (r.name === 'identity') return CAN_SWITCH ? renderIdentity() : renderSettings();
-    if (r.name === 'connect') return renderConnect();
+    if (r.name === 'connect') {
+      /* Before sign-in anyone may connect: that is how a phone reaches the
+         sheet at all. Once signed in, the connection is the Admin's. */
+      if (db.me && !canConnect()) {
+        toast(ui('Only an Admin can change the connection', 'تغيير الاتصال للأدمن بس'), 'err');
+        return renderSettings();
+      }
+      return renderConnect();
+    }
     if (r.name === 'students') {
       if (!isAdmin()) {
         toast('Students are managed by the admin doctor', 'err');
