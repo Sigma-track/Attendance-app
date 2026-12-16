@@ -193,7 +193,14 @@ function build(targetRoot) {
     const dir = path.join(targetRoot, p.id);
     fs.mkdirSync(dir, { recursive: true });
     for (const f of SHARED) {
-      if (fs.existsSync(path.join(ROOT, f))) copyFile(path.join(ROOT, f), path.join(dir, f));
+      /* SigmaSpot's engine has its own source: the hall screen carries the
+         arrival line, the close guard and its own counters, which the shared
+         engine does not. Copying the shared one over it is what erased that
+         work before. */
+      const from = (p.id === 'sigmaspot' && f === 'app.js')
+        ? path.join(ROOT, 'tools', 'sigmaspot-app', 'app.js')
+        : path.join(ROOT, f);
+      if (fs.existsSync(from)) copyFile(from, path.join(dir, f));
     }
     /* The tab and the installed name carry the product, not the platform, so
        a doctor with both apps open can tell which one is which before the

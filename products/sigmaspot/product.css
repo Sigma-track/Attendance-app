@@ -140,7 +140,8 @@ html[data-theme="dark"] .screen.signin .sprod { background: #0E1418; border-colo
 .screen.live.spot .sphead { display: flex; flex-direction: column; gap: calc(8 * var(--k)); }
 .screen.live.spot .sptime { margin: 0; font-size: max(12px, calc(27 * var(--k))); color: var(--muted); }
 
-.screen.live.spot .spcounts { display: grid; grid-template-columns: repeat(3, 1fr); gap: calc(12 * var(--k)); }
+/* Four counters, two rows: each box is the same box as before. */
+.screen.live.spot .spcounts { display: grid; grid-template-columns: repeat(2, 1fr); gap: calc(12 * var(--k)); }
 .screen.live.spot .spn {
   border: calc(2 * var(--k)) solid var(--track); border-radius: calc(22 * var(--k));
   padding: calc(14 * var(--k)) calc(8 * var(--k)); text-align: center; background: #fff;
