@@ -1,8 +1,9 @@
 /* Build the two products.
 
    Source of truth:
-     app.js app.css product.css i18n.js index.html jsQR.js xlsx.mini.min.js
+     app.js app.css product.css i18n.js jsQR.js xlsx.mini.min.js
      fonts/ assets/ icons fonts   (shared, at the root)
+     draft/attendance-app-2026-12/index.html   (the app's page)
      products/<id>/brand.config.js   (that product's identity and palette)
 
    Output:
@@ -15,6 +16,13 @@
      node tools/build-products.mjs            write both product folders
      node tools/build-products.mjs --check    fail if the committed folders
                                               differ from a fresh build
+
+   Expected drift: --check reports 11 files across the two products (app.js,
+   i18n.js, product.css and sw.js in each, plus SigmaSpot's student page). Both
+   folders were last built before later work on the shared engine, so the code
+   at the root is newer than the copy. The difference is real and expected, not
+   a broken build: rebuilding would change the app a doctor is using, so it is
+   a decision to take on purpose, not a side effect of running this script.
 */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -23,12 +31,43 @@ import os from 'node:os';
 const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
 const OUT = path.join(ROOT, 'products');
 
-const SHARED = ['app.js', 'app.css', 'product.css', 'i18n.js', 'index.html', 'jsQR.js',
+const SHARED = ['app.js', 'app.css', 'product.css', 'i18n.js', 'jsQR.js',
   'xlsx.mini.min.js', 'inter-var.woff2', 'mark.svg', 'sigmatrack-logo.png',
   'sigmatrack-logo-v2.png', 'sigmatrack-logo-v2-clean.png', 'sigmatrack-lockup-dark.png',
   'sigmatrack-lockup-navy.png', 'sigmatrack-mark.png', 'bue-logo.png',
   'icon-192.png', 'icon-512.png', 'icon-maskable-512.png', 'apple-touch-icon.png'];
 const DIRS = ['fonts', 'assets'];
+
+/* The app's page lives in the archive now: the root opens the hub. The archived
+   copy carries a <base> so it reads this folder's engine from the root, and it
+   registers no service worker so it can never answer for a live page. A product
+   folder is a real installed app, so it ships the page without the <base>, with
+   the manifest link and the service worker registration back in place. */
+const PAGE = path.join(ROOT, 'draft', 'attendance-app-2026-12', 'index.html');
+const ARCHIVE_BASE = '<base href="../../">\n';
+const ARCHIVE_MANIFEST = '<!-- archived: the manifest points at the live root, so this page does not install -->';
+const BUILD_MANIFEST = '<link rel="manifest" href="manifest.json">';
+const ARCHIVE_SW = `/* Archived copy: it reads the live engine at the root through <base>, and
+   registers no service worker, so it can never answer for a live page. */`;
+const BUILD_SW = `if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
+  window.addEventListener('load', function () {
+    navigator.serviceWorker.register('./sw.js').catch(function () {});
+  });
+}`;
+
+function appPage() {
+  let html = fs.readFileSync(PAGE, 'utf8');
+  /* Fail loudly if the archived page stops looking like this: a build that
+     quietly shipped a page with no manifest or no service worker would be a
+     broken app that still passes every other check. */
+  for (const [marker, what] of [[ARCHIVE_BASE, '<base>'], [ARCHIVE_MANIFEST, 'manifest placeholder'], [ARCHIVE_SW, 'service worker placeholder']]) {
+    if (html.indexOf(marker) < 0) throw new Error('the archived page has no ' + what + ': ' + PAGE);
+  }
+  return html
+    .replace(ARCHIVE_BASE, '')
+    .replace(ARCHIVE_MANIFEST, BUILD_MANIFEST)
+    .replace(ARCHIVE_SW, BUILD_SW);
+}
 
 const PRODUCTS = [
   { id: 'sigmacard', name: 'SigmaCard', desc: 'Attendance by card' },
@@ -151,14 +190,15 @@ function build(targetRoot) {
     /* The tab and the installed name carry the product, not the platform, so
        a doctor with both apps open can tell which one is which before the
        app has even booted. */
-    const idx = path.join(dir, 'index.html');
-    if (fs.existsSync(idx)) {
-      const html = fs.readFileSync(idx, 'utf8')
-        .replace('<title>SigmaTrack</title>', '<title>' + p.name + '</title>')
-        .replace('name="apple-mobile-web-app-title" content="SigmaTrack"',
-          'name="apple-mobile-web-app-title" content="' + p.name + '"');
-      fs.writeFileSync(idx, html);
+    let html = appPage();
+    for (const [from, to, what] of [
+      ['<title>SigmaTrack</title>', '<title>' + p.name + '</title>', 'title'],
+      ['name="apple-mobile-web-app-title" content="SigmaTrack"',
+        'name="apple-mobile-web-app-title" content="' + p.name + '"', 'install name']]) {
+      if (html.indexOf(from) < 0) throw new Error('the app page has no ' + what + ' to rename for ' + p.id);
+      html = html.replace(from, to);
     }
+    fs.writeFileSync(path.join(dir, 'index.html'), html);
     /* The product's own config is source, not output: it is carried as it
        stands, so the built folder is complete on its own. */
     copyFile(path.join(OUT, p.id, 'brand.config.js'), path.join(dir, 'brand.config.js'));
