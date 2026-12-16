@@ -817,22 +817,37 @@
     var cn = String((s && s.courseName) || '').trim();
     return cn ? (cn + ' \u00b7 ' + base) : base;
   }
-  /* One fraction for a set of activity kinds. Lectures and sections are summed
-     together: every held session the student was expected in is one place in
-     the denominator, and every one they missed is one place in the numerator. */
+  /* One fraction for a set of activity kinds. The denominator is the plan: how
+     many lectures the course is meant to hold, from the institution's own
+     Courses list, so a student is measured against the term and not against
+     however many lectures happened to be recorded. A course whose Lectures cell
+     is empty keeps the older rule and divides by what was recorded, and a
+     lecture that was never recorded is not an absence either way. The numerator
+     stays the sessions the student was expected in and missed. */
   function absenceOfKinds(studentId, kinds, course) {
     var id = String(studentId || '').trim();
-    var held = 0, missed = 0;
+    var held = 0, missed = 0, heldByKind = {};
     (db.sessions || []).forEach(function (s) {
       if (!sessionHeld(s)) return;
-      if (kinds.indexOf(activityKind(s)) < 0) return;
+      var kind = activityKind(s);
+      if (kinds.indexOf(kind) < 0) return;
       if (course && (sessionCourse(s) || ui('No course', 'بدون كورس')) !== course) return;
       if (expectedIds(s).indexOf(id) < 0) return;
       held++;
+      heldByKind[kind] = (heldByKind[kind] || 0) + 1;
       var there = attendanceFor(s.Id).some(function (a) { return String(a.field_1 || '').trim() === id; });
       if (!there) missed++;
     });
-    return { held: held, missed: missed, rate: held ? missed / held : 0 };
+    /* The plan covers lectures. Sections, labs and practicals keep the plan the
+       app has always used for them until the sheet counts them too. */
+    var denom = 0, fromPlan = false;
+    kinds.forEach(function (k) {
+      var p = (k === 'lecture') ? courseLectures(course) : null;
+      if (p != null) { denom += p; fromPlan = true; }
+      else denom += (heldByKind[k] || 0);
+    });
+    return { held: held, missed: missed, planned: denom, fromPlan: fromPlan,
+      rate: denom ? missed / denom : 0 };
   }
   /* Lectures and sections are one scale; lab and practical each their own. */
   function absenceKinds() { return { lecture: ['lecture', 'section'], lab: ['lab'], practical: ['practical'] }; }
@@ -1310,6 +1325,21 @@
   /* Connecting, disconnecting, syncing and sending the queue all change what
      this phone does with the sheet: the Admin's, not a reader's. */
   function canConnect() { return isAdmin(); }
+  /* A lecture belongs to the doctor who started it: its Doctor ID, or its name
+     on a lecture recorded before IDs were asked for. */
+  function myLecture(s) {
+    if (!s || !db.me) return false;
+    var myId = String(db.me.id || '').trim().toLowerCase();
+    var owner = String(s.DoctorId || '').trim().toLowerCase();
+    if (owner) return !!(myId && owner === myId);
+    var mine = String(db.me.name || '').trim().toLowerCase();
+    var his = String(s.DoctorName || '').trim().toLowerCase();
+    return !!(mine && his && mine === his);
+  }
+  /* An Admin or a Supervisor reads every doctor's lectures on the device; a
+     doctor reads his own. On a shared phone that is the difference between a
+     report of the day and a report of the department. */
+  function seesEveryDoctor() { var r = roleOf(); return meVerified() && (r === 'Admin' || r === 'Supervisor'); }
   /* A head of department reads only: every write is hidden or refused. */
   function readOnlyRole() { return roleOf() === 'DeptHead'; }
   /* The role as the doctor reads it, in the language of the app. */
@@ -2863,6 +2893,9 @@
     /* a roster with no lecture yet still belongs in the report */
     rostersMine().forEach(function (r) { group(String(r.id), r); });
     (db.sessions || []).forEach(function (s) {
+      /* A doctor's report is his own lectures; an Admin or a Supervisor reads
+         the whole device. */
+      if (!seesEveryDoctor() && !myLecture(s)) return;
       var rid = String(s.rosterId || '');
       var roster = rid ? rosterById(rid) : null;
       if (rid && !roster) {
@@ -3526,7 +3559,7 @@
       return String(x.type).localeCompare(String(y.type));
     });
     var rows = order.map(function (k) {
-      var r = map[k], planned = typeTotal(r.type), left = planned - r.held;
+      var r = map[k], planned = plannedFor(r.course, r.type), left = planned - r.held;
       return '<tr><td>' + esc(r.course) + '</td><td>' + esc(typeLabel(r.type)) + '</td>' +
         '<td class="num">' + planned + '</td><td class="num">' + r.held + '</td>' +
         '<td class="num">' + (left > 0 ? left : 0) + '</td>' +
@@ -3548,11 +3581,11 @@
       var id = String(st.field_1 || '').trim();
       ['lecture', 'lab', 'practical'].forEach(function (kind) {
         var a = absenceOfKinds(id, kinds[kind], course);
-        if (!a.held) return;
-        var allow = Math.floor(a.held * ABS_DENY[kind] / 100 + 1e-9);
+        if (!a.planned) return;
+        var allow = Math.floor(a.planned * ABS_DENY[kind] / 100 + 1e-9);
         var st2 = warningAt(a.rate, kind);
         out.push({
-          name: st.Title || id, id: id, kind: kind, held: a.held, missed: a.missed,
+          name: st.Title || id, id: id, kind: kind, held: a.planned, missed: a.missed,
           allow: allow, left: allow - a.missed, warn: st2
         });
       });
@@ -3571,10 +3604,10 @@
     });
     return docSection(ui('Closest to the limit first', 'الأقرب للحد الأول'),
       accTable([ui('Student', 'الطالب'), ui('ID', 'الرقم'), ui('Type', 'النوع'),
-        ui('Sessions held', 'محاضرات اتقدّمت'), ui('Absences used', 'غياب مستخدم'),
+        ui('Planned', 'المقرر'), ui('Absences used', 'غياب مستخدم'),
         ui('Absences allowed', 'غياب مسموح'), ui('Left', 'الباقي'), ui('Level', 'الإنذار')],
         rows.length ? rows : ['<tr><td colspan="8" class="acc-empty">' +
-          esc(ui('No held session yet.', 'مفيش محاضرات اتقدّمت لسه.')) + '</td></tr>']));
+          esc(ui('No planned lectures yet.', 'مفيش مقرر لسه.')) + '</td></tr>']));
   }
 
   function sectionsSectionHtml(course) {
@@ -3678,6 +3711,12 @@
   }
 
   function renderAccredit() {
+    /* The plan a course is measured against comes from its own Lectures cell,
+       so the list is read here too: without it every course falls back to the
+       app's default plan and the report would quietly be the old one. */
+    if (!COURSES.list.length && !COURSES.busy && cloudOn()) {
+      loadCourses(false).then(function () { if (route && route.name === 'accredit') renderAccredit(); });
+    }
     var d = accCompute();
     var months = accMonths(), courses = accCourses(), levels = levelList();
     if (accFilter.month && months.indexOf(accFilter.month) < 0) accFilter.month = '';
@@ -3868,8 +3907,11 @@
               tot.recorded + (tot.recorded === 1 ? ' lecture counted' : ' lectures counted') + ' \u00b7 ' +
               tot.missing + ' not recorded' +
               (tot.cancelled ? ' \u00b7 ' + tot.cancelled + ' cancelled' : ''))) + '</p>' +
-          '<p class="cline">' + esc(ui('This view uses every lecture on this device, including the ones started from the device list with no roster. It has no term or year filter.',
-            'العرض ده بيستخدم كل محاضرة على الجهاز، بما فيها اللي بدأت من قائمة الجهاز من غير كشف. مفيش فلتر ترم أو سنة.')) + '</p>' +
+          '<p class="cline">' + esc(seesEveryDoctor()
+            ? ui('This view uses every lecture on this device, including the ones started from the device list with no roster. It has no term or year filter.',
+                'العرض ده بيستخدم كل محاضرة على الجهاز، بما فيها اللي بدأت من قائمة الجهاز من غير كشف. مفيش فلتر ترم أو سنة.')
+            : ui('This view uses your own lectures only, the ones this Doctor ID started on this device.',
+                'العرض ده بيستخدم محاضراتك انت بس، اللي بدأها رقم الدكتور ده على الجهاز.')) + '</p>' +
           '<div class="cactions">' +
             '<button class="cbtn ghost" id="repExport" type="button">Download .xlsx</button>' +
             '<button class="cbtn primary" id="repPrint" data-print type="button">' +
@@ -4436,6 +4478,47 @@
   /* Practical is exactly 20 days; every other type keeps the term's 30. */
   var TYPE_TOTAL = { lecture: 30, section: 30, lab: 30, practical: 20 };
   function typeTotal(t) { return TYPE_TOTAL[t] || LECTURE_COUNT; }
+  /* The number in a course's own Lectures cell, or null when it is empty or the
+     sheet has no such course. Null is not zero: it means «nobody has counted»,
+     and the caller falls back to what was recorded. */
+  function courseLectures(course) {
+    var want = String(course || '').trim().toLowerCase();
+    if (!want) return null;
+    for (var i = 0; i < COURSES.list.length; i++) {
+      var c = COURSES.list[i];
+      var name = String(c.name || '').trim().toLowerCase();
+      var code = String(c.code || '').trim().toLowerCase();
+      if (name === want || code === want) {
+        var n = Number(c.lectures);
+        if (c.lectures != null && isFinite(n) && n > 0) return n;
+        return null;
+      }
+    }
+    return null;
+  }
+
+  /* How many of a course's lectures are planned. The institution's own list
+     answers first (Courses → Lectures), and only a course with no count, or a
+     sheet with no list at all, falls back to the app's own plan. A count is a
+     number of lectures, so the other activity types keep their own plan. */
+  function plannedFor(course, type) {
+    if (type === 'lecture') {
+      var want = String(course || '').trim().toLowerCase();
+      if (want) {
+        for (var i = 0; i < COURSES.list.length; i++) {
+          var c = COURSES.list[i];
+          var name = String(c.name || '').trim().toLowerCase();
+          var code = String(c.code || '').trim().toLowerCase();
+          if (name === want || code === want) {
+            var n = Number(c.lectures);
+            if (c.lectures != null && isFinite(n) && n > 0) return n;
+            break;
+          }
+        }
+      }
+    }
+    return typeTotal(type);
+  }
   var ORD_F = ['الأولى', 'الثانية', 'الثالثة', 'الرابعة', 'الخامسة', 'السادسة', 'السابعة', 'الثامنة', 'التاسعة', 'العاشرة',
     'الحادية عشرة', 'الثانية عشرة', 'الثالثة عشرة', 'الرابعة عشرة', 'الخامسة عشرة', 'السادسة عشرة', 'السابعة عشرة', 'الثامنة عشرة', 'التاسعة عشرة', 'العشرون',
     'الحادية والعشرون', 'الثانية والعشرون', 'الثالثة والعشرون', 'الرابعة والعشرون', 'الخامسة والعشرون', 'السادسة والعشرون', 'السابعة والعشرون', 'الثامنة والعشرون', 'التاسعة والعشرون', 'الثلاثون'];
