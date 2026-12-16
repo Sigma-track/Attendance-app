@@ -63,6 +63,12 @@ window.ST_SYSTEMS = {
     {
       id: 'spot',
       path: 'products/sigmaspot/',
+      /* Two pages, two names: the doctor opens the lecture, the student taps in.
+         The card carries both, so neither has to be found inside the other. */
+      entries: [
+        { path: 'products/sigmaspot/', ar: 'سيجما سبوت — دكتور', en: 'SigmaSpot — doctor' },
+        { path: 'products/sigmaspot/student/', ar: 'سيجما سبوت — طالب', en: 'SigmaSpot — student' }
+      ],
       ar: {
         name: 'سيجما سبوت',
         tag: 'الحضور من موبايل الطالب داخل القاعة',

@@ -181,6 +181,20 @@ html[data-theme="dark"] .card--hub .hub-lock img.lock--dark { display: block; }
 }
 .card--sys .card-main { min-width: 0; flex: 1 1 auto; }
 
+/* A system with two pages: the same card, and one named way in for each page,
+   under the title so the card keeps its shape on a phone. */
+.card--split { flex-wrap: wrap; align-items: flex-start; }
+.card--split .card-entries { display: flex; flex-wrap: wrap; gap: calc(10 * var(--k)); width: 100%; margin-top: calc(14 * var(--k)); }
+.card-entry {
+  display: inline-flex; align-items: center; gap: calc(8 * var(--k));
+  padding: calc(10 * var(--k)) calc(18 * var(--k));
+  border: 1px solid var(--line); border-radius: calc(999 * var(--k));
+  font-size: max(12px, calc(26 * var(--k))); font-weight: 700;
+  color: var(--teal); text-decoration: none;
+}
+.card-entry:hover { border-color: var(--teal); }
+.card-entry svg { width: calc(24 * var(--k)); height: calc(24 * var(--k)); flex: 0 0 auto; }
+
 .card-tag {
   display: block;
   font-size: max(11px, calc(26 * var(--k)));

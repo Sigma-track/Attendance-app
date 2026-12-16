@@ -59,6 +59,21 @@
             '<span class="card-cta">' + T('ctaHub') + arrow + '</span>' +
           '</span></a>';
       }
+      if (s.entries && s.entries.length) {
+        /* A system with two pages cannot be one link: the card keeps its shape
+           and carries one named way in for each page. */
+        return '<div class="card card--sys card--split">' +
+          '<span class="card-main">' +
+            '<span class="card-tag">' + d.tag + '</span>' +
+            '<h2>' + d.name + '</h2>' +
+          '</span>' +
+          '<span class="card-entries">' +
+            s.entries.map(function (e) {
+              return '<a class="card-entry" href="' + e.path + '">' +
+                '<span>' + (e[lang()] || e.ar) + '</span>' + arrow + '</a>';
+            }).join('') +
+          '</span></div>';
+      }
       return '<a class="card card--sys" href="' + s.path + '">' +
         '<span class="card-main">' +
           '<span class="card-tag">' + d.tag + '</span>' +

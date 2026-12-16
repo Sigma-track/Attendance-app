@@ -260,3 +260,21 @@ html[data-theme="dark"] .screen.live.spot .spmark { background: #17301D; color: 
 html[data-theme="dark"] .screen.live.spot .spmark.warn { background: #33171A; color: #FF9090; }
 html[data-theme="dark"] .screen.live.spot .spmark.wait { background: #0E1418; color: #8AD6E9; }
 html[data-theme="dark"] .screen.live.spot .spmark.off { background: #26323C; color: #E7EDF0; }
+
+/* The two pages of SigmaSpot, named on the sign-in screen: the doctor's page is
+   this one, and the student's page is one tap away instead of being a link the
+   doctor has to find inside a live lecture. Same shape as the screen's other
+   quiet lines, so it adds nothing new to look at. It lives here, in SigmaSpot's
+   own stylesheet, because it is SigmaSpot's screen and nothing else's. */
+.screen.signin .sroles {
+  display: flex; flex-wrap: wrap; gap: calc(10 * var(--k)); margin: 0 0 calc(22 * var(--k));
+}
+.screen.signin .srole {
+  display: inline-flex; align-items: center; padding: calc(10 * var(--k)) calc(18 * var(--k));
+  border: calc(2 * var(--k)) solid var(--track); border-radius: calc(999 * var(--k));
+  font-size: max(11px, calc(26 * var(--k))); font-weight: 700; color: var(--muted);
+  text-decoration: none;
+}
+.screen.signin a.srole { color: var(--teal); border-color: var(--teal); }
+.screen.signin .srole.is-on { color: var(--teal); border-color: var(--teal); background: var(--chip, rgba(31, 78, 95, .06)); }
+html[data-theme="dark"] .screen.signin .srole.is-on { background: rgba(127, 208, 230, .12); }

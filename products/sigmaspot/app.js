@@ -7271,6 +7271,12 @@
         '<div class="sbrand">' + uniMarkup('slogo') + '</div>' +
         signInProduct() +
         '<div class="smain">' +
+          '<div class="sroles">' +
+            '<span class="srole is-on" aria-current="page">' +
+              esc(ui('SigmaSpot \u2014 doctor', '\u0633\u064a\u062c\u0645\u0627 \u0633\u0628\u0648\u062a \u2014 \u062f\u0643\u062a\u0648\u0631')) + '</span>' +
+            '<a class="srole" href="student/">' +
+              esc(ui('SigmaSpot \u2014 student', '\u0633\u064a\u062c\u0645\u0627 \u0633\u0628\u0648\u062a \u2014 \u0637\u0627\u0644\u0628')) + '</a>' +
+          '</div>' +
           '<h1>' + (idView ? 'Doctor sign-in' : 'Your name') + '</h1>' +
           '<p class="ssub">' + (idView
             ? 'Type the Doctor ID from the Doctors tab of your sheet, or scan the code on your card.'
