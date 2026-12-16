@@ -1,7 +1,8 @@
 /* Build one folder per faculty from the shared codebase.
 
    Source of truth:
-     app.js app.css i18n.js index.html sw.js fonts/ assets/ ...   (shared)
+     app.js app.css i18n.js sw.js fonts/ assets/ ...              (shared)
+     draft/attendance-app-2026-12/index.html                      (the app page)
      faculties/<id>/brand.config.js                               (per faculty)
      faculties/<id>/assets/                                       (per faculty)
 
@@ -14,6 +15,12 @@
      node tools/build-faculties.mjs            write every faculty folder
      node tools/build-faculties.mjs --check    build to a temp folder and fail
                                                if the committed folders differ
+
+   Expected drift: --check reports nursing on app.js, index.html and sw.js. That
+   copy was last built before the product identity work, so the shared code at
+   the root is newer than the copy. The difference is real and expected, not a
+   broken build: rebuilding nursing would change the app doctors use, so it is
+   a decision to take on purpose, not a side effect of running this script.
 */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -25,9 +32,13 @@ const FAC = path.join(ROOT, 'faculties');
 /* nursing-student/ is the new institution: the student's page and the doctor's
    registration screen, with their own cache and their own manifest. It is its
    own thing, so no faculty build carries a copy of it. */
-const SKIP = new Set(['.git', 'faculties', 'tools', 'nursing-student', 'node_modules', '.github', '.vscode']);
+const SKIP = new Set(['.git', 'faculties', 'tools', 'nursing-student', 'node_modules', '.github', '.vscode',
+  /* the site around the app, not the app: the company page, the archived page
+     it reads, the landing page and the two product pages. A faculty build is
+     the app alone, so none of these belong in it. */
+  'company', 'draft', 'landing', 'products', 'product.css']);
 /* Written per faculty, never copied from the root. */
-const GENERATED = new Set(['brand.config.js', 'sw.js', 'manifest.json']);
+const GENERATED = new Set(['brand.config.js', 'sw.js', 'manifest.json', 'index.html']);
 /* Root files this app does not load: other brands' artwork, the maskable icon
    (a faculty build draws its own), the sheet script and the repo readme. A
    faculty build ships what it uses, so its offline cache carries no other
@@ -52,6 +63,38 @@ function loadBrand(file) {
   return win.BRAND;
 }
 
+/* The app's page lives in the archive now: the root opens the company page.
+   The archived copy carries a <base> so it reads this folder's engine from the
+   root, and it registers no service worker so it can never answer for a live
+   page. A faculty build sits beside the engine and is a real installed app, so
+   it ships the page without the <base>, with the manifest link and the service
+   worker registration back in place. */
+const PAGE = path.join(ROOT, 'draft', 'attendance-app-2026-12', 'index.html');
+const ARCHIVE_BASE = '<base href="../../">\n';
+const ARCHIVE_MANIFEST = '<!-- archived: the manifest points at the live root, so this page does not install -->';
+const BUILD_MANIFEST = '<link rel="manifest" href="manifest.json">';
+const ARCHIVE_SW = `/* Archived copy: it reads the live engine at the root through <base>, and
+   registers no service worker, so it can never answer for a live page. */`;
+const BUILD_SW = `if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
+  window.addEventListener('load', function () {
+    navigator.serviceWorker.register('./sw.js').catch(function () {});
+  });
+}`;
+
+function appPage() {
+  let html = fs.readFileSync(PAGE, 'utf8');
+  /* Fail loudly if the archived page stops looking like this: a build that
+     quietly shipped a page with no manifest or no service worker would be a
+     broken app that still passes every other check. */
+  for (const [marker, what] of [[ARCHIVE_BASE, '<base>'], [ARCHIVE_MANIFEST, 'manifest placeholder'], [ARCHIVE_SW, 'service worker placeholder']]) {
+    if (html.indexOf(marker) < 0) throw new Error('the archived page has no ' + what + ': ' + PAGE);
+  }
+  return html
+    .replace(ARCHIVE_BASE, '')
+    .replace(ARCHIVE_MANIFEST, BUILD_MANIFEST)
+    .replace(ARCHIVE_SW, BUILD_SW);
+}
+
 function copyDir(from, to) {
   fs.mkdirSync(to, { recursive: true });
   for (const name of fs.readdirSync(from)) {
@@ -67,9 +110,12 @@ function copyDir(from, to) {
    remembering to bump a number, and nothing changes when nothing changed. */
 function cacheName(id) {
   const h = crypto.createHash('sha256');
-  ['app.js', 'app.css', 'i18n.js', 'index.html', 'sw.js'].forEach(function (f) {
+  ['app.js', 'app.css', 'i18n.js', 'sw.js'].forEach(function (f) {
     h.update(fs.readFileSync(path.join(ROOT, f)));
   });
+  /* the page as a faculty build ships it, so the <base> and the archive's own
+     notes never move a cache name */
+  h.update(appPage());
   /* The faculty's own config as well: a new Sheet link, name or badge is a new
      build, and a phone must not keep serving the old one from its cache. */
   h.update(fs.readFileSync(path.join(ROOT, 'faculties', id, 'brand.config.js')));
@@ -144,7 +190,7 @@ function buildOne(id, outRoot) {
   fs.writeFileSync(path.join(out, 'manifest.json'), JSON.stringify(man, null, 2) + '\n');
 
   const p = brand.profiles[brand.active];
-  let html = fs.readFileSync(path.join(out, 'index.html'), 'utf8');
+  let html = appPage();
   html = html.replace(/<title>[^<]*<\/title>/, '<title>' + esc(man.name) + '</title>');
   html = html.replace(/(<meta name="apple-mobile-web-app-title" content=")[^"]*(")/,
     '$1' + esc(man.short_name) + '$2');
