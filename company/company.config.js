@@ -12,7 +12,7 @@
 window.ST_COMPANY = {
   contact: {
     phone: '+201008031881',
-    phoneText: '+20 100 803 1881'
+    phoneText: '0100 803 1881'
   },
 
   goals: [

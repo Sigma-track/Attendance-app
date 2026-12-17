@@ -1,7 +1,7 @@
 {
   "name": "SigmaSpot · SigmaTrack",
   "short_name": "SigmaSpot",
-  "id": "/Attendance-app/nursing-student/student/",
+  "id": "/Attendance-app/products/sigmaspot/student/",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

@@ -77,6 +77,10 @@ const ARCHIVE_MANIFEST = '<!-- archived: the manifest points at the live root, s
 const BUILD_MANIFEST = '<link rel="manifest" href="manifest.json">';
 const ARCHIVE_SW = `/* Archived copy: it reads the live engine at the root through <base>, and
    registers no service worker, so it can never answer for a live page. */`;
+/* product.css dresses the product pages (SigmaCard, SigmaSpot). A faculty
+   build is the app alone and does not ship it, so the link comes out with it
+   rather than staying in the page as a request for a file that is not there. */
+const PRODUCT_CSS = '<link rel="stylesheet" href="product.css">\n';
 const BUILD_SW = `if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
   window.addEventListener('load', function () {
     navigator.serviceWorker.register('./sw.js').catch(function () {});
@@ -88,13 +92,15 @@ function appPage() {
   /* Fail loudly if the archived page stops looking like this: a build that
      quietly shipped a page with no manifest or no service worker would be a
      broken app that still passes every other check. */
-  for (const [marker, what] of [[ARCHIVE_BASE, '<base>'], [ARCHIVE_MANIFEST, 'manifest placeholder'], [ARCHIVE_SW, 'service worker placeholder']]) {
+  for (const [marker, what] of [[ARCHIVE_BASE, '<base>'], [ARCHIVE_MANIFEST, 'manifest placeholder'],
+      [ARCHIVE_SW, 'service worker placeholder'], [PRODUCT_CSS, 'product.css link']]) {
     if (html.indexOf(marker) < 0) throw new Error('the archived page has no ' + what + ': ' + PAGE);
   }
   return html
     .replace(ARCHIVE_BASE, '')
     .replace(ARCHIVE_MANIFEST, BUILD_MANIFEST)
-    .replace(ARCHIVE_SW, BUILD_SW);
+    .replace(ARCHIVE_SW, BUILD_SW)
+    .replace(PRODUCT_CSS, '');
 }
 
 function copyDir(from, to) {
@@ -140,8 +146,10 @@ function manifestFor(id, brand, hasMaskable) {
     orientation: 'portrait',
     background_color: '#FFFFFF',
     theme_color: (brand.colors && brand.colors.ink) || '#1F4E5F',
-    lang: 'en',
-    dir: 'ltr',
+    /* The app opens in Arabic, so the installed window, its splash screen and
+       the install sheet describe an Arabic, right-to-left app. */
+    lang: 'ar',
+    dir: 'rtl',
     categories: ['education', 'productivity'],
     icons: [
       { src: './icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },

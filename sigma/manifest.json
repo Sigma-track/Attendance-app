@@ -13,8 +13,8 @@
   "orientation": "portrait",
   "background_color": "#FFFFFF",
   "theme_color": "#1F4E5F",
-  "lang": "en",
-  "dir": "ltr",
+  "lang": "ar",
+  "dir": "rtl",
   "categories": [
     "education",
     "productivity"

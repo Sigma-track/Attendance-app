@@ -596,14 +596,21 @@ html[data-theme="dark"] .doc-get { border-color: #26323C; color: #8AD6E9; }
    The column stops at 720 and the scale stops with it, so the page keeps the
    products' proportions instead of stretching into a different design. */
 @media (min-width: 760px) {
-  .nav-links { display: flex; }
-  .nav-cta { display: inline-flex; }
-  .burger { display: none; }
   .duo { grid-template-columns: 1fr 1fr; }
   .systems { grid-template-columns: 1fr 1fr; }
   .contact-grid { grid-template-columns: 1fr 1fr; }
   .doc-list { grid-template-columns: 1fr 1fr; }
   .footer-grid { grid-template-columns: 1.4fr 1fr 1fr; }
+}
+
+/* The five links, the two icon buttons and the CTA need about 990px between
+   them. Below that the bar overflowed instead of shrinking (every label is
+   nowrap) and pushed the buttons off the edge, so the burger keeps the bar
+   until there is room for all of it. */
+@media (min-width: 1100px) {
+  .nav-links { display: flex; }
+  .nav-cta { display: inline-flex; }
+  .burger { display: none; }
 }
 
 /* the burger menu, on a narrow screen */
