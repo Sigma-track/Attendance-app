@@ -23,7 +23,12 @@ body { background: #F4F6F8; }
      inside another app) reports no safe-area inset at all, so the header sat
      under the status bar. The floor is the clearance that keeps it below the
      bar there; a device that does report the inset gets the larger of the two. */
-  padding: calc(18px + env(safe-area-inset-top)) calc(16px + env(safe-area-inset-right)) calc(28px + env(safe-area-inset-bottom)) calc(16px + env(safe-area-inset-left));
+  /* The foot is the platform's lockup, pinned to the bottom of the page. On a
+     phone whose navigation bar is drawn over the page the browser reports no
+     bottom inset at all, and the lockup ended up behind that bar, cut in half.
+     The floor is the clearance that keeps it clear of the bar; a device that
+     does report the inset gets the larger of the two. */
+  padding: calc(18px + env(safe-area-inset-top)) calc(16px + env(safe-area-inset-right)) calc(28px + max(env(safe-area-inset-bottom, 0px), 36px)) calc(16px + env(safe-area-inset-left));
   padding-top: max(calc(18px + env(safe-area-inset-top, 0px)), 44px);
   display: flex;
   flex-direction: column;
