@@ -166,9 +166,6 @@
     'cta.eyebrow': 'Request a demo',
     'cta.h2': 'A 15-minute demo on a direct link, with nothing to install at the institution.',
     'cta.lead': 'We walk through a full lecture and a report on sample data. If it fits, a written trial for one faculty and one term, and the decision after that. No financial commitment before the trial.',
-    'cta.mail': 'Email SigmaTrack',
-    'cta.copy': 'Copy the address',
-    'cta.or': 'Or write to us at',
 
     'footer.tag': 'Attendance management and analytics for lectures \u2014 one app on the doctor\u2019s phone, one card per student.',
     'footer.fine': 'Pricing and trial terms are agreed in the proposal. This page is an introduction and commits to nothing.',
@@ -176,16 +173,10 @@
     'footer.top': 'Back to top'
   };
 
-  var COPY_LABEL = { ar: '\u062a\u0645 \u0627\u0644\u0646\u0633\u062e', en: 'Copied' };
   var TITLES = {
     ar: '\u0633\u064a\u062c\u0645\u0627 \u062a\u0631\u0627\u0643 \u2014 \u0646\u0638\u0627\u0645 \u062d\u0636\u0648\u0631 \u0627\u0644\u0645\u062d\u0627\u0636\u0631\u0627\u062a \u0628\u0645\u0633\u062d \u0627\u0644\u0643\u0648\u062f',
     en: 'SigmaTrack \u2014 lecture attendance by QR card'
   };
-  var SUBJECT = {
-    ar: '\u0637\u0644\u0628 \u0639\u0631\u0636 \u2014 \u0633\u064a\u062c\u0645\u0627 \u062a\u0631\u0627\u0643',
-    en: 'Demo request \u2014 SigmaTrack'
-  };
-  var MAIL = 'sigmatrack.app@gmail.com';
 
   var html = document.documentElement;
   var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -201,7 +192,6 @@
 
   var langBtn = document.getElementById('langBtn');
   var langLabel = langBtn ? langBtn.querySelector('[data-t]') : null;
-  var mailBtn = document.getElementById('mailBtn');
   var desc = document.querySelector('meta[name="description"]');
 
   var current = 'ar';
@@ -239,9 +229,6 @@
     }
     if (langBtn) {
       langBtn.setAttribute('aria-label', lang === 'ar' ? 'Switch to English' : 'التبديل إلى العربية');
-    }
-    if (mailBtn) {
-      mailBtn.setAttribute('href', 'mailto:' + MAIL + '?subject=' + encodeURIComponent(SUBJECT[lang]));
     }
     if (remember) {
       try { localStorage.setItem('st-lang', lang); } catch (e) {}
@@ -356,39 +343,6 @@
     });
   }
 
-  /* ---- copy the email address ---- */
-  var copyBtn = document.getElementById('copyBtn');
-  if (copyBtn) {
-    var copyLabel = copyBtn.querySelector('[data-t]');
-    var resetTimer = null;
-    var showCopied = function () {
-      if (!copyLabel) return;
-      copyLabel.textContent = COPY_LABEL[current] || COPY_LABEL.ar;
-      clearTimeout(resetTimer);
-      resetTimer = setTimeout(function () {
-        copyLabel.innerHTML = current === 'en'
-          ? (EN['cta.copy'] || '')
-          : copyLabel.getAttribute('data-ar');
-      }, 1900);
-    };
-    copyBtn.addEventListener('click', function () {
-      var email = copyBtn.getAttribute('data-email') || MAIL;
-      if (navigator.clipboard && navigator.clipboard.writeText) {
-        navigator.clipboard.writeText(email).then(showCopied, showCopied);
-      } else {
-        var ta = document.createElement('textarea');
-        ta.value = email;
-        ta.setAttribute('readonly', '');
-        ta.style.position = 'fixed';
-        ta.style.opacity = '0';
-        document.body.appendChild(ta);
-        ta.select();
-        try { document.execCommand('copy'); } catch (e) {}
-        document.body.removeChild(ta);
-        showCopied();
-      }
-    });
-  }
 })();
 
 /* ==========================================================================
@@ -400,11 +354,6 @@
   var P = window.ST_PRODUCTS;
   if (!P) return;
 
-  /* The contact form posts here when it is set. Empty = the page hands the
-     message to the visitor's own mail app (mailto), which works with no server.
-     Put the form endpoint (a Google Apps Script web app /exec URL) in this one
-     variable and the form switches to a JSON POST. Nothing else changes. */
-  var FORM_ENDPOINT = 'https://script.google.com/macros/s/AKfycbzj8wT2EGpxBielkTrEX8VYF552_kPD5Ch_CejvAS7OPewfgfo93TMuuYWWsFhah_SI/exec';
 
   var NAMES = {
     track: { ar: 'سيجما تراك', en: 'SigmaTrack' },
@@ -554,11 +503,6 @@
       var v = U[el.getAttribute('data-st-ph')];
       if (v != null) el.setAttribute('placeholder', v);
     });
-    var note = document.querySelector('.form-note');
-    if (note) {
-      var nk = FORM_ENDPOINT ? 'form.noteApi' : 'form.note';
-      if (U[nk]) note.textContent = U[nk];
-    }
     var cta2 = document.querySelector('.hero-cta .btn-outline');
     if (cta2) {
       var co = current === 'track';
@@ -664,82 +608,6 @@
   if (langBtn) {
     langBtn.addEventListener('click', function () {
       setTimeout(paint, 0);
-    });
-  }
-
-  /* ---- contact form: validated, then POSTed to FORM_ENDPOINT or mailed ---- */
-  var msgForm = $('msgForm');
-  if (msgForm) {
-    var fName = $('fName'), fContact = $('fContact'), fMsg = $('fMsg');
-    var eName = $('errName'), eContact = $('errContact'), eMsg = $('errMsg');
-    var fStatus = $('formStatus');
-    var sendBtn = msgForm.querySelector('button[type="submit"]');
-    function fieldErr(el, msg) { if (el) el.textContent = msg || ''; }
-    function fieldBad(el, bad) { if (el) el.classList.toggle('is-bad', !!bad); }
-    function uiText(k) { var U = P.ui[lang()] || P.ui.ar; return U[k] || ''; }
-    function say(text, kind) {
-      if (!fStatus) return;
-      fStatus.className = 'form-status' + (kind ? ' is-' + kind : '');
-      fStatus.textContent = text || '';
-    }
-    function busy(on) {
-      if (!sendBtn) return;
-      sendBtn.disabled = !!on;
-      sendBtn.textContent = on ? uiText('form.sending') : uiText('form.send');
-    }
-    msgForm.addEventListener('submit', function (ev) {
-      ev.preventDefault();
-      var name = (fName && fName.value || '').trim();
-      var contact = (fContact && fContact.value || '').trim();
-      var message = (fMsg && fMsg.value || '').trim();
-      var nameBad = name.length < 2;
-      var contactBad = !(/^[^@\s]+@[^@\s]+\.[^@\s]{2,}$/.test(contact) || contact.replace(/[^0-9]/g, '').length >= 8);
-      var msgBad = message.length < 10;
-      fieldErr(eName, nameBad ? uiText('err.name') : ''); fieldBad(fName, nameBad);
-      fieldErr(eContact, contactBad ? uiText('err.contact') : ''); fieldBad(fContact, contactBad);
-      fieldErr(eMsg, msgBad ? uiText('err.message') : ''); fieldBad(fMsg, msgBad);
-      say('', '');
-      if (nameBad || contactBad || msgBad) {
-        var first = nameBad ? fName : (contactBad ? fContact : fMsg);
-        if (first && first.focus) first.focus();
-        return;
-      }
-      if (!FORM_ENDPOINT) {
-        var subject = uiText('mail.subject').replace('{name}', name);
-        var body = uiText('mail.body').replace('{name}', name).replace('{contact}', contact).replace('{message}', message);
-        window.location.href = 'mailto:sigmatrack.app@gmail.com?subject=' + encodeURIComponent(subject) + '&body=' + encodeURIComponent(body);
-        say(uiText('form.sent') + ' ' + uiText('form.sentFallback'), 'ok');
-        return;
-      }
-      var payload = {
-        name: name, contact: contact, message: message,
-        lang: lang(), product: current, page: 'sigmatrack-landing',
-        sentAt: new Date().toISOString()
-      };
-      var done = false;
-      busy(true);
-      var timer = setTimeout(function () {
-        if (done) return;
-        done = true; busy(false); say(uiText('form.fail'), 'err');
-      }, 15000);
-      fetch(FORM_ENDPOINT, {
-        method: 'POST',
-        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-        body: JSON.stringify(payload)
-      }).then(function (r) {
-        if (!r.ok) throw new Error('HTTP ' + r.status);
-        return r.text().then(function (t) { return t; }, function () { return ''; });
-      }).then(function (txt) {
-        if (done) return;
-        done = true; clearTimeout(timer); busy(false);
-        var ok = true;
-        if (txt) { try { var j = JSON.parse(txt); if (j && j.ok === false) ok = false; } catch (e) { } }
-        if (ok) { say(uiText('form.ok'), 'ok'); if (msgForm.reset) msgForm.reset(); }
-        else { say(uiText('form.fail'), 'err'); }
-      }).catch(function () {
-        if (done) return;
-        done = true; clearTimeout(timer); busy(false); say(uiText('form.fail'), 'err');
-      });
     });
   }
 
