@@ -19,7 +19,7 @@
     'hero.h1a': 'Attendance recorded',
     'hero.h1b': 'with one scan',
     'hero.h1c': 'in a second.',
-    'hero.lead': 'One app on the doctor\u2019s phone and one card per student. A student passes the card in front of the camera, attendance is recorded with the name, the ID and the time, the record lands in the institution\u2019s own Google Sheet, and the report is ready to print.',
+    'hero.lead': 'SigmaTrack is Egyptian education software. We build systems that record and manage lecture attendance: SigmaCard scans a card in front of the camera, and SigmaSpot registers the student from his phone inside the hall. The record is kept in a Google Sheet, without paper and without student accounts.',
     'hero.cta1': 'Request a demo',
     'hero.cta2': 'See the app',
     'hero.chip1': 'Works with no internet in the hall',
@@ -224,8 +224,8 @@
     document.title = TITLES[lang];
     if (desc) {
       desc.setAttribute('content', lang === 'en'
-        ? 'SigmaTrack: lecture attendance that runs from the doctor\u2019s phone. A QR card per student, a check-in in a second, the record in the institution\u2019s own Google Sheet, and reports ready to print.'
-        : 'سيجما تراك: نظام حضور للمحاضرات بيشتغل من تليفون الدكتور. كارت QR لكل طالب، التسجيل في ثانية، والسجل في شيت جوجل بتاع المؤسسة، وتقارير جاهزة للطباعة.');
+        ? 'SigmaTrack: two products for taking lecture attendance \u2014 SigmaCard scans a card, and SigmaSpot registers the student from his phone inside the hall. The record lands in a Google Sheet, and reports are ready to print.'
+        : 'سيجما تراك: منتجان لتسجيل حضور المحاضرات — سيجما كارد بمسح الكارت، وسيجما سبوت بتسجيل الطالب من موبايله جوه القاعة. السجل في شيت جوجل، وتقارير جاهزة للطباعة.');
     }
     if (langBtn) {
       langBtn.setAttribute('aria-label', lang === 'ar' ? 'Switch to English' : 'التبديل إلى العربية');

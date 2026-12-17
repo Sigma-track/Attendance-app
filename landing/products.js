@@ -10,7 +10,7 @@ window.ST_PRODUCTS = {
     "من تليفون الدكتور",
     "في ثانية."
    ],
-   "lead": "تطبيق واحد على تليفون الدكتور، وكارت لكل طالب. الطالب بيمرّر كارته قدام الكاميرا، والحضور بيتسجل بالاسم والرقم والوقت، والسجل بينزل في شيت جوجل بتاع المؤسسة، والتقرير جاهز للطباعة.",
+   "lead": "سيجما تراك برمجيات تعليمية مصرية. ننتج أنظمة لتسجيل حضور المحاضرات وإدارتها: سيجما كارد بمسح الكارت قدام الكاميرا، وسيجما سبوت بتسجيل الطالب من موبايله جوه القاعة. السجل بيتحفظ في شيت جوجل، دون ورق ودون حاجة إلى حسابات للطلاب.",
    "chips": [
     "بيشتغل بدون إنترنت في القاعة",
     "مفيش موبايلات ولا حسابات للطلبة",
@@ -89,7 +89,7 @@ window.ST_PRODUCTS = {
     "from the doctor’s phone",
     "in a second."
    ],
-   "lead": "One app on the doctor’s phone and one card per student. A student passes the card in front of the camera, attendance is recorded with the name, the ID and the time, the record lands in the institution’s own Google Sheet, and the report is ready to print.",
+   "lead": "SigmaTrack is Egyptian education software. We build systems that record and manage lecture attendance: SigmaCard scans a card in front of the camera, and SigmaSpot registers the student from his phone inside the hall. The record is kept in a Google Sheet, without paper and without student accounts.",
    "chips": [
     "Works with no internet in the hall",
     "No student phones, no accounts",
@@ -486,7 +486,7 @@ window.ST_PRODUCTS = {
   var T = P.track;
   T.ar.eyebrow = 'سيجما تراك — برمجيات تعليمية مصرية';
   T.ar.h1 = ['أنظمة حضور وإدارة محاضرات', 'للمؤسسات التعليمية', 'في مصر والمنطقة.'];
-  T.ar.lead = 'سيجما تراك برمجيات تعليمية مصرية. ننتج أنظمة لتسجيل حضور المحاضرات وإدارتها: يُسجَّل الحضور إلكترونيًا، ويُحفظ السجل في حساب المؤسسة نفسها، دون ورق ودون حاجة إلى حسابات للطلاب.';
+  T.ar.lead = 'سيجما تراك برمجيات تعليمية مصرية. ننتج أنظمة لتسجيل حضور المحاضرات وإدارتها: سيجما كارد بمسح الكارت قدام الكاميرا، وسيجما سبوت بتسجيل الطالب من موبايله جوه القاعة. السجل بيتحفظ في شيت جوجل، دون ورق ودون حاجة إلى حسابات للطلاب.';
   T.ar.chips = ['ثلاثة منتجات تغطي طرق تسجيل الحضور', 'البيانات في حساب المؤسسة', 'الواجهة والتقارير بالعربية والإنجليزية'];
   T.ar.nav = [
     { href: '#company', label: 'نبذة' },
@@ -525,7 +525,7 @@ window.ST_PRODUCTS = {
 
   T.en.eyebrow = 'SigmaTrack — Egyptian education software';
   T.en.h1 = ['Attendance and lecture management', 'for teaching institutions', 'in Egypt and the region.'];
-  T.en.lead = 'SigmaTrack is Egyptian education software. We build systems that record and manage lecture attendance for teaching institutions. Attendance is recorded electronically and the record is kept in the institution\'s own account, without paper and without student accounts.';
+  T.en.lead = 'SigmaTrack is Egyptian education software. We build systems that record and manage lecture attendance: SigmaCard scans a card in front of the camera, and SigmaSpot registers the student from his phone inside the hall. The record is kept in a Google Sheet, without paper and without student accounts.';
   T.en.chips = ['Three products covering every way of taking attendance', 'The record stays in the institution\'s account', 'Interface and reports in Arabic and English'];
   T.en.nav = [
     { href: '#company', label: 'About' },
