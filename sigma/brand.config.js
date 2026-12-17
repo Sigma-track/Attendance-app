@@ -6,11 +6,15 @@
    means copying this file into faculties/<id>/ with its own values and its own
    badge, then running:  node tools/build-faculties.mjs
    --------------------------------------------------------------------------- */
+/* The product's own name is «سيجما» / Sigma. The profile key below stays
+   `nursing`: that is the key a phone files this build's lectures under, and
+   renaming it would hide the lectures a doctor already has on his device.
+   The key is never shown; the name in this file is. */
 window.BRAND = {
   active: 'nursing',
   profiles: {
     nursing: {
-      name: 'Institution',
+      name: 'Sigma',
       /* No letter stands in for an institution: the header carries the name
          itself, and the institution that runs this copy sets its own badge and
          name here. */
@@ -30,12 +34,12 @@ window.BRAND = {
       /* No institution's name on a public build. The organisation that runs
          this copy fills these four in its own config, and the university line
          disappears while both stay empty. */
-      facultyAr: 'مؤسسة تعليمية',
-      facultyEn: 'Institution',
+      facultyAr: 'سيجما',
+      facultyEn: 'Sigma',
       universityAr: '',
       universityEn: '',
       /* The name under the icon once the app is installed on a phone. */
-      shortName: 'Institution',
+      shortName: 'Sigma',
       /* Numbered lectures, sections, labs and practicals: the start dialog asks
          for the type and the number instead of a typed name, and a number the
          lecturer has already recorded cannot be recorded twice. */

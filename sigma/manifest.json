@@ -1,8 +1,8 @@
 {
   "id": "./",
-  "name": "Institution — Attendance",
-  "short_name": "Institution",
-  "description": "Institution lecture attendance: today’s lectures, live check-in, and attendance sheets.",
+  "name": "Sigma — Attendance",
+  "short_name": "Sigma",
+  "description": "Sigma lecture attendance: today’s lectures, live check-in, and attendance sheets.",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",

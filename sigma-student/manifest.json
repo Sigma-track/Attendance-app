@@ -1,7 +1,7 @@
 {
-  "name": "Institution · Attendance",
-  "short_name": "Institution",
-  "id": "/Attendance-app/nursing-student/",
+  "name": "Sigma · Attendance",
+  "short_name": "Sigma",
+  "id": "/Attendance-app/sigma-student/",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

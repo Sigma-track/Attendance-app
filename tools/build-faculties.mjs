@@ -32,7 +32,7 @@ const FAC = path.join(ROOT, 'faculties');
 /* nursing-student/ is the new institution: the student's page and the doctor's
    registration screen, with their own cache and their own manifest. It is its
    own thing, so no faculty build carries a copy of it. */
-const SKIP = new Set(['.git', 'faculties', 'tools', 'nursing-student', 'node_modules', '.github', '.vscode',
+const SKIP = new Set(['.git', 'faculties', 'tools', 'nursing-student', 'sigma-student', 'nursing', 'node_modules', '.github', '.vscode',
   /* the site around the app, not the app: the company page, the archived page
      it reads, the landing page and the two product pages. A faculty build is
      the app alone, so none of these belong in it. */

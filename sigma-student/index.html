@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="ar">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1F4E5F">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="سيجما">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<title>Sigma · Attendance</title>
+<link rel="stylesheet" href="../fonts/el-messiri.css">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<div class="pick">
+  <!-- Back to the doctor's app. This page is opened from «الجهات» inside that
+     app, and on a phone with the app installed there is no browser chrome to
+     go back with, so the arrow returns to the app itself rather than to
+     whatever the browser last had open. It points at this institution's own
+     build, because the site root is the company page now. -->
+  <a class="backapp" href="../sigma/index.html">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    <span>تطبيق الدكتور</span>
+  </a>
+  <div class="inst">
+    <!-- SigmaTrack's own mark, not an institution's: a public page carries no
+       organisation's identity. A copy run by an institution points this at its
+       own artwork in brand.config.js. -->
+    <img class="instmark" src="../assets/sigmatrack-badge.png" alt="">
+    <div><b>سيجما</b></div>
+  </div>
+  <h1>تسجيل الحضور</h1>
+  <p>صفحة الطالب وشاشة التسجيل بتاعة الدكتور، في مكان واحد.</p>
+  <a class="tile" href="student/">
+    <i><svg viewBox="0 0 34 34" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="16" height="28" rx="4.5"/><path d="M13 24h8"/><path d="M13 12.5l2.6 2.6 5-5.4"/></g></svg></i>
+    <span><b>صفحة الطالب</b><small>«أنا هنا» · مفيش كود</small></span>
+  </a>
+  <a class="tile" href="reg/">
+    <i><svg viewBox="0 0 34 34" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="6" width="26" height="22" rx="4"/><path d="M4 12h26"/><path d="M11 19.5l3 3 6-6.5"/></g></svg></i>
+    <span><b>شاشة التسجيل</b><small>للدكتور: افتح، اتفرّج، اقفل، واسحب 10 طلاب</small></span>
+  </a>
+</div>
+</body>
+</html>

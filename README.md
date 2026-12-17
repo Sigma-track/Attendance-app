@@ -10,7 +10,7 @@ only thing that sends data, and it sends only the student list and check-ins.
 
 `/` is the company page now, not the app. The app's own page moved to the
 archive at `products/sigmadraft/index.html`, and each institution's
-build keeps its own folder (`nursing/`, `nursing-student/`). The root page
+build keeps its own folder (`sigma/`, `sigma-student/`). The root page
 carries no app: it clears the old service worker and the cached app shell from
 a device that used the old address, then hands over to `company/`, so an old
 link lands on the company page instead of a stale copy of the app.
@@ -267,7 +267,7 @@ matches on that. When it holds some other code, the code goes in this column
 and the scan matches on it instead.
 
 ## The student page, with no network
-`nursing-student/` carries the institution's student page and the doctor's
+`sigma-student/` carries the institution's student page and the doctor's
 registration screen. The student page is the one page a student opens on his
 own phone, and it keeps working when the hall has no signal:
 

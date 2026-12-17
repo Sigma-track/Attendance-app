@@ -5,13 +5,15 @@
    file with a short budget and falls back to the cached copy, so a page opens
    in a hall with no signal and an update still lands on the next reload. Only
    this institution's own cache is ever deleted. */
-var CACHE = 'attendance-nursing-student-v14';
+var CACHE = 'attendance-sigma-student-v16';
 var SHELL = [
   './',
   './index.html',
   './app.css',
   './brand.config.js',
   './manifest.json',
+  './assets/sigmatrack-logo.png',
+  './assets/sigmatrack-full-dark.png',
   './apple-touch-icon.png',
   './icon-192.png',
   './icon-512.png',
@@ -31,7 +33,7 @@ var SHELL = [
   '../fonts/el-messiri/arabic-700.woff2'
 ];
 var BUDGET = 3500;
-var FAMILY = 'attendance-nursing-student-';
+var FAMILY = 'attendance-sigma-student-';
 
 self.addEventListener('install', function (e) {
   e.waitUntil(caches.open(CACHE).then(function (c) { return c.addAll(SHELL); })

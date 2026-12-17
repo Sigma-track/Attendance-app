@@ -54,30 +54,30 @@ window.BRAND = {
        screen switches between this institution and SigmaTrack on the same
        phone, and each keeps its own lectures, students and sheet. The key is
        the same one the faculty's own build uses, so a doctor who has used
-       /nursing/ on this phone finds those lectures here too. */
+       /sigma/ on this phone finds those lectures here too. */
     nursing: {
       /* No institution's name, crest or badge in a public build: the
          organisation that runs this copy sets its own identity in its own
          config. A blank name keeps the neutral placeholder below. */
-      name: 'Institution',
+      name: 'Sigma',
       /* Inside the hub every institution the hub carries can switch, so a
          doctor who moves to this one can move back. The faculty's own build
-         uses its own config in faculties/nursing/, which leaves this out, and
+         uses its own config in faculties/sigma/, which leaves this out, and
          that build stays locked to itself. */
       canSwitch: true,
       /* Numbered lectures, sections, labs and practicals: the start dialog asks
          for the type and the number instead of a typed name, and a number the
          lecturer has already recorded cannot be recorded twice. */
       lectureTypes: true,
-      short: 'N',
+      short: 'S',
       mark: '',
       logo: '',
       /* The institution this build is sold to, and the university under it.
          The header shows the institution large and the university small
          underneath. Leave the university pair empty and that line disappears,
          which is what a build on a public repository does: no real name. */
-      facultyAr: 'مؤسسة تعليمية',
-      facultyEn: 'Institution',
+      facultyAr: 'سيجما',
+      facultyEn: 'Sigma',
       universityAr: '',
       universityEn: '',
       /* The list now carries two nursing entries: this one is the doctor's
@@ -111,10 +111,12 @@ window.BRAND = {
      the browser's back returns here. Same card as the rows above them. */
   links: [
     {
-      id: 'nursing-student',
-      href: 'nursing-student/',
-      facultyAr: 'مؤسسة تعليمية',
-      facultyEn: 'Institution',
+      id: 'sigma-student',
+      href: 'sigma-student/',
+      /* The letter in the row's mark: without it the row draws a "?". */
+      short: 'S',
+      facultyAr: 'سيجما',
+      facultyEn: 'Sigma',
       roleAr: 'تسجيل الطلبة',
       roleEn: 'Student registration',
       subAr: 'صفحة الطالب وشاشة التسجيل',

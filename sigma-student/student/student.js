@@ -588,14 +588,17 @@
       '</div>';
   }
 
-  /* The foot: the faculty, the product this page belongs to, and the platform
-     under both. A build with no product name (the faculty's own page) shows the
-     two it always did. */
+  /* The foot: the platform's own lockup, the artwork the doctor's page and the
+     other products end on. The same two files, the same height (104 mockup
+     pixels, exactly what .product-foot draws in the app), the same centring:
+     the navy artwork on a light page, the white one on the dark. It used to be
+     a line of text naming the institution and the platform; the institution is
+     in the header, and the foot is the platform's signature. */
   function footLine() {
-    var ar = lang() === 'ar';
-    var name = esc((ar ? B.nameAr : B.nameEn) || '');
-    var prod = esc((ar ? B.productAr : B.productEn) || '');
-    return '<p class="st-foot">' + name + (prod ? ' · ' + prod : '') + ' · SigmaTrack</p>';
+    return '<p class="st-foot">' +
+      '<img class="st-lock st-lock--light" src="../assets/sigmatrack-logo.png" alt="SigmaTrack">' +
+      '<img class="st-lock st-lock--dark" src="../assets/sigmatrack-full-dark.png" alt="" aria-hidden="true">' +
+      '</p>';
   }
   function render() {
     var ar = lang() === 'ar';

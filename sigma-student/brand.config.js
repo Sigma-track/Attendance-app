@@ -12,12 +12,12 @@
    doctor's own phone.
    --------------------------------------------------------------------------- */
 window.STUDENT_BRAND = {
-  id: 'nursing-student',
+  id: 'sigma-student',
   /* A neutral placeholder, not a real institution: this page is on a public
      repository, so it carries no organisation's name or crest. Whoever runs a
      copy fills these in on their own build. */
-  nameEn: 'Institution',
-  nameAr: 'مؤسسة تعليمية',
+  nameEn: 'Sigma',
+  nameAr: 'سيجما',
   universityEn: '',
   universityAr: '',
   badge: '../../assets/sigmatrack-badge.png',
@@ -31,13 +31,13 @@ window.STUDENT_BRAND = {
 /* The registration screen's own entry. Same institution, same server, and no
    key seed: the doctor types the App Key once on his phone. */
 window.REG_BRAND = {
-  id: 'nursing-student-reg',
-  nameEn: 'Institution',
-  nameAr: 'مؤسسة تعليمية',
+  id: 'sigma-student-reg',
+  nameEn: 'Sigma',
+  nameAr: 'سيجما',
   universityEn: '',
   universityAr: '',
   badge: '../../assets/sigmatrack-badge.png',
   api: window.STUDENT_BRAND.api,
-  cache: 'attendance-nursing-student',
+  cache: 'attendance-sigma-student',
   keySeed: ''
 };
