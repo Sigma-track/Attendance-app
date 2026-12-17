@@ -113,6 +113,10 @@ a { color: var(--teal); text-decoration: none; }
   padding-top: calc(18 * var(--k));
   padding-bottom: calc(18 * var(--k));
 }
+
+/* A nav link jumps a section to the top of the window; the sticky bar must not
+   end up sitting over the section's heading. */
+section[id] { scroll-margin-top: calc(150 * var(--k)); }
 .brand { display: flex; align-items: center; flex: 0 0 auto; }
 .brand-lockup { height: calc(96 * var(--k)); width: auto; }
 .brand-lockup--dark { display: none; }
