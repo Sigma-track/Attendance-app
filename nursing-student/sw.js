@@ -5,7 +5,7 @@
    file with a short budget and falls back to the cached copy, so a page opens
    in a hall with no signal and an update still lands on the next reload. Only
    this institution's own cache is ever deleted. */
-var CACHE = 'attendance-nursing-student-v13';
+var CACHE = 'attendance-nursing-student-v14';
 var SHELL = [
   './',
   './index.html',

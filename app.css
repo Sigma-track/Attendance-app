@@ -1004,10 +1004,14 @@ html[data-theme="dark"] .lecopt.done { color: #7C8890; }
 .scanner-torch.on { background: #FFD166; border-color: #FFD166; color: #3A2A00; }
 .scanner-torch[hidden] { display: none; }
 
-/* product signature under the home content */
+/* product signature under the home content. The lockup sits at the foot of the
+   home screen, and on a phone whose navigation bar is drawn over the page the
+   browser reports no bottom inset at all, so the artwork ended up behind that
+   bar, cut in half. The floor is the clearance that keeps it clear of the bar;
+   a device that does report a larger inset still gets the larger of the two. */
 .product-foot {
   display: flex; flex-direction: column; align-items: center; justify-content: center;
-  gap: calc(24 * var(--k)); margin: calc(56 * var(--k)) calc(60 * var(--k)) calc(18 * var(--k) + var(--sab));
+  gap: calc(24 * var(--k)); margin: calc(56 * var(--k)) calc(60 * var(--k)) calc(18 * var(--k) + max(var(--sab), 48px));
 }
 .product-foot .prod-foot { height: calc(104 * var(--k)); width: auto; display: block; }
 .product-foot .pow { font-size: max(12px, calc(27 * var(--k))); color: var(--label); letter-spacing: .01em; }

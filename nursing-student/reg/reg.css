@@ -2,7 +2,7 @@
    and dark. */
 .rg {
   width: 100%; max-width: 430px; min-height: 100vh;
-  padding: calc(18px + env(safe-area-inset-top)) calc(16px + env(safe-area-inset-right)) calc(40px + env(safe-area-inset-bottom)) calc(16px + env(safe-area-inset-left));
+  padding: calc(18px + env(safe-area-inset-top)) calc(16px + env(safe-area-inset-right)) calc(40px + max(env(safe-area-inset-bottom, 0px), 36px)) calc(16px + env(safe-area-inset-left));
   display: flex; flex-direction: column; gap: 14px;
 }
 
