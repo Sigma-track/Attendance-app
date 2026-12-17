@@ -167,7 +167,7 @@
     'cta.h2': 'A 15-minute demo on a direct link, with nothing to install at the institution.',
     'cta.lead': 'We walk through a full lecture and a report on sample data. If it fits, a written trial for one faculty and one term, and the decision after that. No financial commitment before the trial.',
 
-    'footer.tag': 'Attendance management and analytics for lectures \u2014 one app on the doctor\u2019s phone, one card per student.',
+    'footer.tag': 'Attendance management and analytics for lectures \u2014 SigmaCard scans a card, SigmaSpot registers from the student\u2019s phone.',
     'footer.fine': 'Pricing and trial terms are agreed in the proposal. This page is an introduction and commits to nothing.',
     'footer.copy': '\u00a9 2026 SigmaTrack. All rights reserved.',
     'footer.top': 'Back to top'
