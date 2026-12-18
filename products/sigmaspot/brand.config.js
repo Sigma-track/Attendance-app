@@ -42,7 +42,7 @@ window.BRAND = {
            deployment this build used before, kept as a way back rather than a
            way forward. A refusal (a wrong key, a refused write) is never
            retried there; only a server that cannot be reached is. */
-        fallback: 'https://script.google.com/macros/s/AKfycbxWwTs4qIm3aTNJAuif2cYAjAfFu24j9af83rEAFohhL2IxlX-45Ct4DchayIt4FQQzBw/exec'
+        fallback: 'https://sigmaspot-preview.sigmatrack.workers.dev/exec'
       }
     }
   },
@@ -55,7 +55,7 @@ window.BRAND = {
   },
   cloud: {
     exec: 'https://script.google.com/macros/s/AKfycbxWwTs4qIm3aTNJAuif2cYAjAfFu24j9af83rEAFohhL2IxlX-45Ct4DchayIt4FQQzBw/exec',
-    fallback: 'https://script.google.com/macros/s/AKfycbxWwTs4qIm3aTNJAuif2cYAjAfFu24j9af83rEAFohhL2IxlX-45Ct4DchayIt4FQQzBw/exec',
+    fallback: 'https://sigmaspot-preview.sigmatrack.workers.dev/exec',
     key: ''
   },
   /* the app's palette, unchanged: both products wear the app's own colours,
@@ -93,6 +93,6 @@ window.STUDENT_BRAND = {
   crestDark: '',
   api: 'https://script.google.com/macros/s/AKfycbxWwTs4qIm3aTNJAuif2cYAjAfFu24j9af83rEAFohhL2IxlX-45Ct4DchayIt4FQQzBw/exec',
   /* The same way back for the student's page. */
-  apiFallback: 'https://script.google.com/macros/s/AKfycbxWwTs4qIm3aTNJAuif2cYAjAfFu24j9af83rEAFohhL2IxlX-45Ct4DchayIt4FQQzBw/exec',
+  apiFallback: 'https://sigmaspot-preview.sigmatrack.workers.dev/exec',
   cache: 'attendance-sigmaspot'
 };
