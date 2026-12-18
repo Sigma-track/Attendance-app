@@ -156,7 +156,22 @@
     cachedName: ['الاسم محفوظ على الموبايل من آخر مرة', 'name saved on this phone from last time'],
     nameLater: ['من غير نت: الاسم بيتأكد من القايمة وقت الرفع.', 'No network: the name is checked against the list when it uploads.'],
     already: ['انت متسجل في المحاضرة دي، والتسجيل مستني الرفع.', 'You are registered in this lecture; it is waiting to upload.'],
-    alreadySent: ['انت متسجل بالفعل في المحاضرة دي.', 'You are already registered in this lecture.']
+    alreadySent: ['انت متسجل بالفعل في المحاضرة دي.', 'You are already registered in this lecture.'],
+    /* the student's own instructions: what the page does, and what to do when
+       it refuses. Five lines, no more: a student reads this in the hall. */
+    guideLink: ['إزاي أسجّل حضوري؟', 'How do I register?'],
+    guideHide: ['تمام، فهمت', 'Got it'],
+    guideTitle: ['إزاي أسجّل حضوري', 'How to register'],
+    g1: ['افتح اللينك اللي الأدمن بعته لك، واكتب رقمك. الاسم بييجي من قايمة الطلبة، مش بتكتبه.',
+      'Open the link the admin sent you and type your number. The name comes from the students list; you do not type it.'],
+    g2: ['لازم تكون جوه القاعة. لو إنت بره النطاق، الضغط مش هيتحسب حضور.',
+      'You have to be inside the hall. Outside the radius the tap does not count as attendance.'],
+    g3: ['اضغط «أنا هنا» وأنت جوه القاعة. وقت الضغط ومكانه بيتسجلوا مع بعض.',
+      'Press “I am here” while you are inside the hall. The tap time and place are saved together.'],
+    g4: ['لو النت مقطوع، الضغط بيتحفظ على موبايلك وبيترفع لوحده أول ما النت يرجع.',
+      'With no network the tap is saved on your phone and uploads by itself as soon as the network comes back.'],
+    g5: ['رقمك مش موجود أو الاسم غلط؟ كلّم الأدمن. إنت مش بتقدر تعدّل القايمة من هنا.',
+      'Your number is missing or the name is wrong? Ask the admin. You cannot change the list from here.']
   };
   function t(k) { var p = S[k]; if (!p) return k; return lang() === 'ar' ? p[0] : p[1]; }
 
@@ -600,6 +615,25 @@
       '<img class="st-lock st-lock--dark" src="../assets/sigmatrack-full-dark.png" alt="" aria-hidden="true">' +
       '</p>';
   }
+  /* The guide sits under the card, closed until the student asks for it. */
+  function guideCard() {
+    if (!state.guide) {
+      return '<p class="st-guide"><button type="button" id="stGuide">' + esc(t('guideLink')) + '</button></p>';
+    }
+    var steps = ['g1', 'g2', 'g3', 'g4', 'g5'];
+    return '<div class="st-card st-gcard">' +
+      '<p class="st-gtitle">' + esc(t('guideTitle')) + '</p>' +
+      '<ol class="st-glist">' + steps.map(function (k) { return '<li>' + esc(t(k)) + '</li>'; }).join('') + '</ol>' +
+      '<button type="button" class="st-choice" id="stGuideOff">' + esc(t('guideHide')) + '</button>' +
+      '</div>';
+  }
+  function bindGuide() {
+    var on = document.getElementById('stGuide');
+    if (on) on.addEventListener('click', function () { state.guide = true; render(); });
+    var off = document.getElementById('stGuideOff');
+    if (off) off.addEventListener('click', function () { state.guide = false; render(); });
+  }
+
   function render() {
     var ar = lang() === 'ar';
     document.documentElement.lang = ar ? 'ar' : 'en';
@@ -613,8 +647,9 @@
       bindForm();
       return;
     }
-    app.innerHTML = head() + queueStrip() + mainCard() + pendingCard() + resultCard() + footCard() + footLine();
+    app.innerHTML = head() + queueStrip() + mainCard() + pendingCard() + resultCard() + footCard() + guideCard() + footLine();
     bindMain();
+    bindGuide();
   }
 
   function bindForm() {

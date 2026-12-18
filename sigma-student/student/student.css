@@ -199,3 +199,25 @@ html[data-product="spot"] .st-here.saved { background: #E8F7F2; color: #0F4A47; 
 html[data-theme="dark"][data-product="spot"] body { background: #08110F; }
 html[data-theme="dark"][data-product="spot"] .st-here { background: #1B9C79; box-shadow: none; }
 html[data-theme="dark"][data-product="spot"] .st-here.saved { background: #10241F; color: #47D6AE; }
+
+/* the student's own guide, under the card */
+.st-guide { margin: calc(4px) 0 0; text-align: center; }
+.st-guide button {
+  background: none; border: 0; padding: 6px 4px; cursor: pointer;
+  color: var(--teal); font: inherit; font-size: 13.5px; font-weight: 600;
+  text-decoration: underline; text-underline-offset: 3px;
+}
+.st-gcard .st-gtitle { margin: 0 0 10px; font-size: 15.5px; font-weight: 700; color: inherit; }
+.st-glist { margin: 0 0 14px; padding: 0; list-style: none; counter-reset: g; }
+.st-glist li {
+  counter-increment: g; position: relative;
+  padding: 0 34px 0 0; margin: 0 0 10px; font-size: 13.5px; line-height: 1.5; color: inherit;
+}
+html[dir="ltr"] .st-glist li { padding: 0 0 0 34px; }
+.st-glist li::before {
+  content: counter(g); position: absolute; top: 1px; right: 0;
+  width: 22px; height: 22px; border-radius: 999px; display: grid; place-items: center;
+  background: var(--teal); color: #fff; font-size: 12px; font-weight: 700;
+}
+html[dir="ltr"] .st-glist li::before { right: auto; left: 0; }
+html[data-theme="dark"] .st-guide button { color: #7FC4D6; }

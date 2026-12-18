@@ -1864,6 +1864,202 @@
   /* One help screen: the steps around a lecture, then the messages a doctor
      actually meets. The two screens shared most of their advice, so they are
      one list in one place. */
+  /* ---------------- the instructions, one set per role ----------------
+     Four guides, not one: a student is told how to register, a doctor how to
+     run a lecture, an Admin how to set the institution up, and a Supervisor how
+     to read what the others recorded. The signed-in role decides which one
+     opens, so nobody reads instructions for a screen they cannot reach.
+     A head of department reads and does not change, so he shares the
+     Supervisor's guide with one line at the top. */
+  function guideCards(list, from) {
+    return list.map(function (g, i) {
+      var head = '<p class="hstep"><span class="hnum">' + (from + i) + '</span>' + esc(g.t) + '</p>' +
+        (g.msg ? '<p class="hmsg">' + esc(g.msg) + '</p>' : '');
+      var items = (g.items || []).map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('');
+      return '<section class="hcard">' + head + '<ol class="hlist">' + items + '</ol></section>';
+    }).join('');
+  }
+  function guideGroups(groups) {
+    return groups.map(function (grp) {
+      return '<p class="hgroup">' + esc(grp.name) + '</p>' + guideCards(grp.cards, 1);
+    }).join('');
+  }
+  function guideShell(title, sub, body) {
+    app.innerHTML =
+      '<main class="screen sheets help">' +
+        '<div class="topbar">' +
+          '<a class="back" data-nav="settings" href="#" aria-label="Back">' + ICON_BACK + '</a>' +
+          '<div class="head-text"><h1>' + esc(title) + '</h1><p>' + esc(sub) + '</p></div>' +
+        '</div>' +
+        '<div class="helplist">' + body + '</div>' +
+      '</main>';
+  }
+
+  var GUIDE_ADMIN = [
+    { name: ui('Setting the institution up', 'تركيب المؤسسة'), cards: [
+      { t: ui('The sheet is the institution', 'الشيت هو المؤسسة'),
+        items: [
+          ui('Everything lives in one Google Sheet: the doctors, the students, the courses, the groups and every check-in.',
+            'كل حاجة في شيت جوجل واحد: الدكاترة والطلبة والمقررات والفرق وكل تسجيل.'),
+          ui('The app works on the phone even when the sheet is out of reach; it syncs when the connection comes back.',
+            'التطبيق شغال على الموبايل حتى لو الشيت مش متاح؛ وبيتزامن لما الاتصال يرجع.')
+        ] },
+      { t: ui('The App Key', 'مفتاح التطبيق'),
+        items: [
+          ui('The key is in the sheet\u2019s Settings tab. You read it from there and give it to each doctor once.',
+            'المفتاح في تاب Settings جوه الشيت. بتقراه من هناك وبتديه لكل دكتور مرة واحدة.'),
+          ui('Anyone with the key can read the sheet, so send it to a doctor privately, not in a group.',
+            'أي حد معاه المفتاح يقدر يقرا الشيت، فابعته للدكتور على الخاص مش في جروب.'),
+          ui('Rotating the key stops every phone until each doctor enters the new one.',
+            'تغيير المفتاح بيوقف كل الموبايلات لحد ما كل دكتور يدخل المفتاح الجديد.')
+        ] },
+      { t: ui('Connecting a phone', 'توصيل موبايل'),
+        items: [
+          ui('Settings \u2192 Connect Google Sheets \u2192 paste the Web App link and the App Key.',
+            'الإعدادات \u2192 اربط جوجل شيتس \u2192 الصق لينك تطبيق الويب ومفتاح التطبيق.'),
+          ui('Then pull the data once: the doctors, the students and the courses come down to the phone.',
+            'بعدها نزّل البيانات مرة: الدكاترة والطلبة والمقررات بتنزل على الموبايل.')
+        ] }
+    ] },
+    { name: ui('The team and the roles', 'الفريق والأدوار'), cards: [
+      { t: ui('Who can do what', 'مين يقدر يعمل إيه'),
+        items: [
+          ui('Admin: everything \u2014 the connection, the roles, deleting a lecture, the cancellation requests.',
+            'أدمن: كل حاجة \u2014 الاتصال والأدوار وحذف محاضرة وطلبات الإلغاء.'),
+          ui('Supervisor: reads the reports, merges the sheets, sends messages; changes no setting.',
+            'سوبيرفايزر: بيقرا التقارير ويدمج الكشوف ويبعت رسايل؛ ومش بيغيّر أي إعداد.'),
+          ui('Head of department: reads the reports only.', 'رئيس القسم: بيقرا التقارير وبس.'),
+          ui('Doctor: his own lectures, his own students.', 'دكتور: محاضراته وطلبته هو.'),
+          ui('Student: registers his own attendance and nothing else.', 'طالب: بيسجل حضوره هو وبس.')
+        ] },
+      { t: ui('Adding or freezing a doctor', 'إضافة دكتور أو إيقافه'),
+        items: [
+          ui('A doctor is a row in the Doctors tab: name, ID, role and status.',
+            'الدكتور صف في تاب Doctors: الاسم والرقم والدور والحالة.'),
+          ui('Frozen keeps the app working on his phone but nothing he records reaches the sheet.',
+            'الموقوف التطبيق بيفضل شغال على موبايله بس مفيش حاجة بيسجلها بتوصل الشيت.'),
+          ui('His students and his lectures stay where they are; nothing is deleted.',
+            'طلبته ومحاضراته بتفضل زي ما هي؛ مفيش حاجة بتتمسح.')
+        ] }
+    ] },
+    { name: ui('The students', 'الطلبة'), cards: [
+      { t: ui('Where the names come from', 'الأسماء بتيجي منين'),
+        items: [
+          ui('From the Students tab. The student page reads the name from there, so the student never types it.',
+            'من تاب Students. صفحة الطالب بتقرا الاسم من هناك، فالطالب ما بيكتبش اسمه.'),
+          ui('A student whose row is missing cannot register: fix the row, then send him the link again.',
+            'الطالب اللي صفه مش موجود مايقدرش يسجل: صلّح الصف وابعتهوله اللينك تاني.')
+        ] },
+      { t: ui('The registration link', 'لينك التسجيل'),
+        items: [
+          ui('The link is the student page of the product your institution uses. Send it once at the start of the term.',
+            'اللينك هو صفحة الطالب في المنتج اللي مؤسستك بتستخدمه. ابعته مرة في أول الترم.'),
+          ui('Registration only counts inside the lecture\u2019s range, so the same link is safe to share.',
+            'التسجيل بيتقبل جوه نطاق المحاضرة بس، فاللينك نفسه آمن للمشاركة.')
+        ] }
+    ] },
+    { name: ui('Cancellation requests', 'طلبات الإلغاء'), cards: [
+      { t: ui('A doctor asks, you decide', 'الدكتور بيطلب وإنت بتقرر'),
+        items: [
+          ui('Settings \u2192 Cancellation requests. The number beside it is what is waiting for you.',
+            'الإعدادات \u2192 طلبات الإلغاء. الرقم اللي جانبها هو اللي مستني قرارك.'),
+          ui('Each request shows the lecture, the doctor, when he asked and his reason.',
+            'كل طلب بيوضّح المحاضرة والدكتور وامتى طلب وسببه.'),
+          ui('Approve: the lecture leaves every percentage, exactly as a cancellation does. Reject: it stays as it is.',
+            'موافقة: المحاضرة بتطلع من كل النسب زي الإلغاء بالظبط. رفض: بتفضل زي ما هي.'),
+          ui('The doctor reads your note, and the decision is written in the change log.',
+            'الدكتور بيقرا ملاحظتك، والقرار بيتكتب في سجل التغييرات.')
+        ] },
+      { t: ui('You can still cancel directly', 'إنت لسه تقدر تلغي على طول'),
+        items: [
+          ui('On a lecture\u2019s page the Admin keeps the immediate cancel; the request is the doctor\u2019s way.',
+            'في صفحة المحاضرة الأدمن لسه عنده الإلغاء الفوري؛ والطلب هو طريق الدكتور.')
+        ] }
+    ] },
+    { name: ui('Messages and reports', 'الرسايل والتقارير'), cards: [
+      { t: ui('Messages', 'الرسايل'),
+        items: [
+          ui('Settings \u2192 Messages: to one doctor or to the whole team. It is the app\u2019s own inbox, not SMS.',
+            'الإعدادات \u2192 الرسايل: لدكتور واحد أو للفريق كله. ده صندوق التطبيق مش رسايل موبايل.'),
+          ui('A doctor sees the bell light up on the home screen.', 'الدكتور بيشوف الجرس بينوّر في الرئيسية.')
+        ] },
+      { t: ui('The two reports', 'التقريرين'),
+        items: [
+          ui('The term report is the working paper: who attended, who was absent, per course.',
+            'تقرير الترم هو ورقة الشغل: مين حضر ومين غاب، لكل مقرر.'),
+          ui('The accreditation report is the one you hand to a reviewer: it carries the rule and the denominator.',
+            'تقرير الاعتماد هو اللي بتسلّمه للمراجع: فيه القاعدة والمقام.')
+        ] }
+    ] }
+  ];
+
+  var GUIDE_SUPERVISOR = [
+    { name: ui('What you can do', 'اللي تقدر تعمله'), cards: [
+      { t: ui('Reading and following up', 'القراءة والمتابعة'),
+        items: [
+          ui('The reports, the lecture sheets, the live lectures, and the messages to the team.',
+            'التقارير وكشوف المحاضرات والمحاضرات الشغالة والرسايل للفريق.'),
+          ui('You merge the sheets that came in and check the numbers before they go up.',
+            'إنت بتدمج الكشوف اللي وصلت وبتتأكد من الأرقام قبل ما تطلع.')
+        ] },
+      { t: ui('What stays with the Admin', 'اللي بيفضل مع الأدمن'),
+        items: [
+          ui('The connection and the App Key, the roles, deleting a lecture, and the cancellation decisions.',
+            'الاتصال ومفتاح التطبيق والأدوار وحذف محاضرة وقرارات الإلغاء.'),
+          ui('If one of those is needed, ask the Admin; the app will not offer it to you.',
+            'لو واحدة من دول مطلوبة، كلّم الأدمن؛ التطبيق مش هيعرضها لك.')
+        ] }
+    ] },
+    { name: ui('Reading a report', 'إزاي تقرا التقرير'), cards: [
+      { t: ui('The three numbers', 'التلات أرقام'),
+        items: [
+          ui('Planned: how many lectures the course is supposed to have.', 'المخططة: عدد المحاضرات المفروض تكون.'),
+          ui('Held: how many were actually opened.', 'المنفذة: اللي اتفتحت فعلًا.'),
+          ui('Present: who came. A lecture that was cancelled leaves the count; one nobody opened stays and counts against the course.',
+            'الحاضر: مين جه. المحاضرة الملغاة بتخرج من الحساب؛ واللي محدش فتحها بتفضل وبتتحسب على المقرر.')
+        ] },
+      { t: ui('What to say to a reviewer', 'تقول إيه للمراجع'),
+        items: [
+          ui('The percentage is attendance over the planned lectures, and every cancelled lecture is listed with its reason.',
+            'النسبة هي الحضور على المحاضرات المخططة، وكل محاضرة ملغاة مذكورة بسببها.'),
+          ui('The change log answers who changed what and when.', 'سجل التغييرات بيجاوب مين غيّر إيه وامتى.')
+        ] }
+    ] }
+  ];
+
+  /* The row in Settings names the guide the signed-in role will get. */
+  function guideLabel() {
+    var r = String(roleOf() || '');
+    if (r === 'Admin') return ui('Instructions for the Admin', 'تعليمات الأدمن');
+    if (r === 'Supervisor' || r === 'DeptHead') return ui('Instructions for the Supervisor', 'تعليمات السوبيرفايزر');
+    return ui('Before the lecture and after it', 'قبل المحاضرة وبعدها');
+  }
+  function guideSub() {
+    var r = String(roleOf() || '');
+    if (r === 'Admin') return ui('Setting the institution up, the roles, and every decision.', 'تركيب المؤسسة والأدوار وكل قرار.');
+    if (r === 'Supervisor' || r === 'DeptHead') return ui('Reading the reports, and what stays with the Admin.', 'قراءة التقارير، واللي بيفضل مع الأدمن.');
+    return ui('The steps before, during and after a lecture.', 'الخطوات قبل وأثناء وبعد المحاضرة.');
+  }
+
+  function renderGuide() {
+    var role = String(roleOf() || '');
+    if (role === 'Admin') {
+      return guideShell(ui('Instructions for the Admin', 'تعليمات الأدمن'),
+        ui('How the institution is set up, and what each decision does.', 'إزاي المؤسسة بتتركب، وكل قرار بيعمل إيه.'),
+        guideGroups(GUIDE_ADMIN));
+    }
+    if (role === 'Supervisor' || role === 'DeptHead') {
+      return guideShell(ui('Instructions for the Supervisor', 'تعليمات السوبيرفايزر'),
+        ui('Reading, merging and following up.', 'القراءة والدمج والمتابعة.'),
+        (role === 'DeptHead'
+          ? '<p class="hnote">' + esc(ui('You are reading only: nothing here changes a record.',
+            'إنت بتقرا بس: مفيش حاجة هنا بتغيّر سجل.')) + '</p>'
+          : '') +
+        guideGroups(GUIDE_SUPERVISOR));
+    }
+    return renderHelp();
+  }
+
   function renderHelp() {
     var cards = function (list, from) {
       return list.map(function (g, i) {
@@ -1880,6 +2076,29 @@
     /* The two rules that answer the two questions asked most: why the figure
        is not the whole class, and where a check-in goes before it reaches the
        sheet. Both used to sit on Home and in Settings. */
+    /* Two more things a doctor does outside the hall: asking for a lecture to
+       be cancelled, and reading what the term produced. */
+    var more = '<p class="hgroup">' + esc(ui('Cancelling and the reports', 'الإلغاء والتقارير')) + '</p>' +
+      guideCards([
+        { t: ui('Asking to cancel a lecture', 'طلب إلغاء محاضرة'), items: [
+          ui('On the lecture, press the cancel mark. A doctor no longer cancels directly: you ask, and the Admin decides.',
+            'على المحاضرة اضغط علامة الإلغاء. الدكتور ما بقاش بيلغي على طول: إنت بتطلب والأدمن بيقرر.'),
+          ui('The reason is required, at least ten characters, because it is what the Admin decides on.',
+            'السبب إلزامي، عشرة حروف على الأقل، لأنه اللي الأدمن بيقرر على أساسه.'),
+          ui('Until the Admin answers, the lecture keeps counting in every percentage. That is on purpose.',
+            'لحد ما الأدمن يرد، المحاضرة بتفضل محسوبة في كل النسب. وده مقصود.'),
+          ui('When he approves, the lecture leaves the sums. When he rejects, it stays as it was and you read his note.',
+            'لما يوافق، المحاضرة بتطلع من الحساب. ولما يرفض، بتفضل زي ما هي وبتقرا ملاحظته.')
+        ] },
+        { t: ui('The students and the two reports', 'الطلبة والتقريرين'), items: [
+          ui('The student list comes from the sheet, so a name is never typed twice.',
+            'قايمة الطلبة بتيجي من الشيت، فالاسم ما بيتكتبش مرتين.'),
+          ui('The term report compares what was recorded for each roster, and lists the cancelled and the unrecorded lectures separately.',
+            'تقرير الترم بيقارن اللي اتسجل لكل كشف، وبيذكر المحاضرات الملغاة واللي ما اتسجلتش لوحدها.'),
+          ui('The accreditation report is the paper a reviewer reads: the numbers with the rule they came from.',
+            'تقرير الاعتماد هو الورقة اللي المراجع بيقراها: الأرقام ومعاها القاعدة اللي جت منها.')
+        ] }
+      ], 1);
     var notes = '<section class="hcard">' +
       '<p class="hstep"><span class="hnum">i</span>' + esc(ui('Two rules worth knowing', 'قاعدتين تستاهل تعرفهم')) + '</p>' +
       '<ol class="hlist">' +
@@ -1891,9 +2110,9 @@
       '<main class="screen sheets help">' +
         '<div class="topbar">' +
           '<a class="back" data-nav="home" href="#" aria-label="Back">' + ICON_BACK + '</a>' +
-          '<div class="head-text"><h1>' + esc(ui('Before the lecture and after it', 'قبل المحاضرة وبعدها')) + '</h1>' +
-            '<p>' + esc(ui('Five minutes before the students come in, and what to do if something goes wrong.',
-              'خمس دقايق قبل ما الطلاب يدخلوا، وإيه اللي تعمله لو حصلت مشكلة.')) + '</p></div>' +
+          '<div class="head-text"><h1>' + esc(ui('Instructions for the Doctor', 'تعليمات الدكتور')) + '</h1>' +
+            '<p>' + esc(ui('Before the lecture, during it, and after it.',
+              'قبل المحاضرة وأثناءها وبعدها.')) + '</p></div>' +
         '</div>' +
         '<div class="helplist">' +
           '<p class="hgroup">' + esc(ui('Before and after', 'قبل وبعد')) + '</p>' +
@@ -1901,6 +2120,7 @@
           '<p class="hgroup">' + esc(ui('Common issues', 'مشاكل شائعة')) + '</p>' +
           cards(HELP_ISSUES, 1) +
           '<p class="hnote">' + esc(HELP_ISSUES_TAIL) + '</p>' +
+          more +
           notes +
         '</div>' +
       '</main>';
@@ -7204,6 +7424,8 @@
           '<li><a class="rowcard" data-nav="admin" href="#"><span class="chip">' + ICON_UP + '</span>' +
             '<div class="txt"><h2>Merge sheets</h2><p>Import the files other doctors send you</p></div>' + ICON_CHEV + '</a></li></ul>' : '') +
         '<ul class="setlist">' +
+          '<li><a class="rowcard" data-nav="help" href="#"><span class="chip">' + ICON_DOC + '</span>' +
+            '<div class="txt"><h2>' + esc(guideLabel()) + '</h2><p>' + esc(guideSub()) + '</p></div>' + ICON_CHEV + '</a></li>' +
           '<li><a class="rowcard" data-nav="rosters" href="#"><span class="chip">' + ICON_DOC + '</span>' +
             '<div class="txt"><h2>Rosters</h2><p>A lecture uses its saved roster. With no roster, it uses the student list on this device.</p></div>' + ICON_CHEV + '</a></li>' +
           '<li><a class="rowcard" data-nav="report" href="#"><span class="chip">' + ICON_DOC + '</span>' +
@@ -7877,7 +8099,7 @@
       return renderSettings();
     }
     if (r.name === 'signin') return renderSignIn();
-    if (r.name === 'help') return renderHelp();
+    if (r.name === 'help') return renderGuide();
     if (r.name === 'groups') return renderGroups();
     if (r.name === 'start') { renderHome(); return openStart(); }
     renderHome();
