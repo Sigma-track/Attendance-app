@@ -1885,6 +1885,12 @@ html[dir="rtl"] .home .homerow { --home-action-gap: calc(10 * var(--k)); }
 /* ---------------- RTL ---------------- */
 html[dir="rtl"] .chev, html[dir="rtl"] .back svg { transform: scaleX(-1); }
 html[dir="rtl"] .topbar { direction: rtl; }
+
+/* The bell, the language and the theme sit in the header of every screen that
+   has one, in the same order and the same size as on Home. */
+.topbar .top-actions { display: flex; align-items: center; gap: calc(8 * var(--k)); flex: 0 0 auto; }
+.topbar .top-actions .bell, .topbar .top-actions .langbtn, .topbar .top-actions .themebtn { position: static; }
+html[dir="rtl"] .topbar .top-actions { --home-action-gap: calc(8 * var(--k)); }
 html[dir="rtl"] .startbtn { direction: rtl; }
 html[dir="rtl"] body { font-family: 'Inter', 'Segoe UI', Tahoma, sans-serif; }
 

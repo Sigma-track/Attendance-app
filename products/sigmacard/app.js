@@ -2095,7 +2095,7 @@
     app.innerHTML =
       '<main class="screen home">' +
         frozenNote() +
-        '<div class="homerow">' + instMarkup() + '<div class="home-actions">' + languageBtn() + msgBell() + '</div></div>' +
+        '<div class="homerow">' + instMarkup() + '<div class="home-actions">' + languageBtn() + themeBtn() + msgBell() + '</div></div>' +
         '<section class="hero">' +
           '<div class="hero-body">' +
             '<p class="eyebrow">' + fmtDateLong() + '</p>' +
@@ -2166,11 +2166,17 @@
     [].forEach.call(document.querySelectorAll('.screen.home .lcc'), function (b) {
       b.addEventListener('click', function () { openNames(b.getAttribute('data-count')); });
     });
-    /* The language has a shortcut here and the full control in Settings. The
-       theme has one control, in Settings. */
+    /* The header keeps the three shortcuts — the bell, the language and the
+       theme — and Settings carries the full controls for language and theme. */
     var langToggle = document.getElementById('langToggle');
     if (langToggle) langToggle.addEventListener('click', function () {
       changeLanguage(I18N.lang() === 'ar' ? 'en' : 'ar', renderHome, 'langToggle', langToggle);
+    });
+    var themeToggle = document.getElementById('themeToggle');
+    if (themeToggle) themeToggle.addEventListener('click', function () {
+      var dark = document.documentElement.getAttribute('data-theme') === 'dark';
+      I18N.setTheme(dark ? 'light' : 'dark');
+      renderHome();
     });
     bindCancelButtons(renderHome);
     bindPrint();
@@ -7455,9 +7461,33 @@
     });
   }
 
+
+  /* The three shortcuts — the bell, the language and the theme — on every
+     screen that carries a header. Home builds them into its own row; every
+     other screen gets them here, so the order and the size never drift. */
+  function mountTopActions() {
+    var bar = document.querySelector('.screen > .topbar');
+    if (!bar || bar.querySelector('.top-actions')) return;
+    var box = document.createElement('div');
+    box.className = 'top-actions';
+    box.innerHTML = languageBtn() + themeBtn() + msgBell();
+    bar.appendChild(box);
+    var lg = box.querySelector('#langToggle');
+    if (lg) lg.addEventListener('click', function () {
+      changeLanguage(I18N.lang() === 'ar' ? 'en' : 'ar', function () { go(route); }, 'langToggle', lg);
+    });
+    var th = box.querySelector('#themeToggle');
+    if (th) th.addEventListener('click', function () {
+      var dark = document.documentElement.getAttribute('data-theme') === 'dark';
+      I18N.setTheme(dark ? 'light' : 'dark');
+      go(route);
+    });
+  }
+
   function go(r) {
     var out = routeGo(r);
     syncNav();
+    mountTopActions();
     return out;
   }
   function routeGo(r) {
