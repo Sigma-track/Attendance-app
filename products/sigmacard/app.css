@@ -1970,9 +1970,13 @@ html[data-theme="dark"] .prod-foot.plight { filter: brightness(1.15); }
 /* The moon in the light theme, the sun in the dark one: the mark follows the
    theme attribute, so it is right on the first paint and on every flip. */
 .themebtn .ico-sun { display: none; }
-.themebtn .ico-moon { display: block; }
-html[data-theme="dark"] .themebtn .ico-sun { display: block; }
+.themebtn .ico-moon { display: flex; }
+html[data-theme="dark"] .themebtn .ico-sun { display: flex; }
 html[data-theme="dark"] .themebtn .ico-moon { display: none; }
+/* The mark sits in the middle of the circle, not on its baseline: the box is a
+   centred flex of a centred flex, and the line box adds no descender. */
+.themebtn .ico-moon, .themebtn .ico-sun { align-items: center; justify-content: center; line-height: 0; }
+.themebtn svg { display: block; }
 
 /* RTL spacing: the section head packs a label and a link on one line. */
 html[dir="rtl"] .section-head { display: flex; align-items: center; gap: calc(12 * var(--k)); }
