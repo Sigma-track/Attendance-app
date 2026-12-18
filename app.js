@@ -2482,6 +2482,10 @@
     windows.forEach(function (w) {
       if (String(w.date || '') !== day) return;
       var name = String(w.course || '');
+      /* A window that carries no rows of its own is only worth a card when the
+         day has nothing else: otherwise the same lecture is already in the list
+         under the name this device gave it, and a second empty card appears. */
+      if (!name || out.length) return;
       for (var i = 0; i < out.length; i++) {
         if (String(out[i].name || '').toLowerCase() === name.toLowerCase()) return;
       }
@@ -2568,7 +2572,7 @@
           ? '<p class="dnote">' + esc(ui('No connection to the sheet: this is the record on this phone.',
             'مفيش اتصال بالشيت: ده السجل اللي على الموبايل.')) + '</p>' : '') +
         (list
-          ? '<div class="dstats">' + stat(list.length, ui('Lectures', 'محاضرات')) + stat(present, ui('Present', 'حاضر')) +
+          ? '<div class="dstats">' + stat(list.length, list.length === 1 ? ui('Lecture', 'محاضرة') : ui('Lectures', 'محاضرات')) + stat(present, ui('Present', 'حاضر')) +
             stat(absent, ui('Absent', 'غايب')) + stat(pctOf(present, present + absent), ui('Attendance', 'نسبة الحضور')) + '</div>' +
             (list.length ? list.map(card).join('')
               : '<div class="dempty">' + esc(ui('No lectures on this day', 'مفيش محاضرات في اليوم ده')) + '</div>')
