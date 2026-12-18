@@ -3005,3 +3005,13 @@ html[data-theme="dark"] .cancelreq .cancelwhy { color: #DCE5EA; }
   border-radius: 999px; background: #C0392B; color: #fff; font-size: max(11px, calc(22 * var(--k)));
   line-height: 1.6; text-align: center; vertical-align: middle; font-weight: 700;
 }
+
+/* The icon's square sits inside the Start button the same distance from every
+   side it meets. The vertical gap is the measure, and it is the same number the
+   button already gives the square above and below: (button height - square) / 2,
+   with the 44px touch-target floor taken into account. */
+.home .start {
+  --startgap: max(calc(17 * var(--k)), calc(22px - 42 * var(--k)));
+  padding-inline: var(--startgap);
+}
+.home .start .chip { margin-left: 0; margin-right: 0; margin-inline-end: var(--startgap); }
