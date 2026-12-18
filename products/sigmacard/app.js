@@ -452,7 +452,12 @@
      no seconds is shown with :00, because that is what it holds. */
   function fmtHM(hm) {
     if (!hm) return '';
-    var p = String(hm).trim().split(':');
+    var str = String(hm).trim();
+    /* A value that already ends in ص/م or AM/PM is already twelve hours, and
+       reading it again would flip the half of the day. An exported file that
+       came back without its twenty-four hour column lands here. */
+    if (/[\u0635\u0645]$/.test(str) || /(AM|PM)$/i.test(str)) return str;
+    var p = str.split(':');
     var h = parseInt(p[0], 10);
     if (isNaN(h)) return String(hm);
     var m = p.length > 1 ? String(p[1]).slice(0, 2) : '00';
@@ -462,6 +467,44 @@
     var ap = I18N.lang() === 'ar' ? (h >= 12 ? 'م' : 'ص') : (h >= 12 ? 'PM' : 'AM');
     h = h % 12; if (h === 0) h = 12;
     return h + ':' + m + ':' + sec + ' ' + ap;
+  }
+  /* A stored clock value as the screen shows it. The sheet may hand us "16:14",
+     "16:14:05" or a full ISO stamp, so all three are read the same way. */
+  function clock12(v) {
+    if (!v) return '';
+    var str = String(v).trim();
+    if (!str) return '';
+    if (str.indexOf('T') > 0 || /^\d{4}-\d{2}-\d{2}/.test(str)) {
+      var d = new Date(str);
+      if (isNaN(d.getTime())) return '';
+      return fmtHM(pad(d.getHours()) + ':' + pad(d.getMinutes()) + ':' + pad(d.getSeconds()));
+    }
+    return fmtHM(str);
+  }
+  /* The same value on a twenty-four hour clock, for the column the file keeps
+     so it can come back into the app. A value that already carries ص/م is read
+     on its own half of the day before the hours are counted. */
+  function clock24(v) {
+    if (!v) return '';
+    var str = String(v).trim();
+    if (!str) return '';
+    var h, m, sec;
+    if (str.indexOf('T') > 0 || /^\d{4}-\d{2}-\d{2}/.test(str)) {
+      var d = new Date(str);
+      if (isNaN(d.getTime())) return str;
+      h = d.getHours(); m = d.getMinutes(); sec = d.getSeconds();
+    } else {
+      var p = str.split(':');
+      h = parseInt(p[0], 10);
+      if (isNaN(h)) return str;
+      m = parseInt(p[1] || '0', 10); if (isNaN(m)) m = 0;
+      sec = parseInt(p[2] || '0', 10); if (isNaN(sec)) sec = 0;
+      var pm = /\u0645/.test(str) || /PM/i.test(str);
+      var am = /\u0635/.test(str) || /AM/i.test(str);
+      if (pm && h < 12) h += 12;
+      if (am && h === 12) h = 0;
+    }
+    return pad(h) + ':' + pad(m) + ':' + pad(sec);
   }
   var DAYS = ['SUNDAY', 'MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY'];
   var MONTHS = ['JANUARY', 'FEBRUARY', 'MARCH', 'APRIL', 'MAY', 'JUNE', 'JULY', 'AUGUST', 'SEPTEMBER', 'OCTOBER', 'NOVEMBER', 'DECEMBER'];
@@ -5318,14 +5361,18 @@
     var byId = Object.create(null);
     att.forEach(function (a) { byId[String(a.field_1).trim()] = a; });
     var expected = expectedIds(s);
-    var rows = [['Lecture', 'Course code', 'Course', 'Department', 'Date', 'Doctor', 'Session', 'ID', 'Name', 'Status', 'Time']];
+    /* Time reads the way the screen reads it, twelve hours with seconds. The
+       twenty-four hour value travels beside it in its own column, so the file
+       still comes back into the app with the time it left with. */
+    var rows = [['Lecture', 'Course code', 'Course', 'Department', 'Date', 'Doctor', 'Session', 'ID', 'Name', 'Status', 'Time', 'Time (24h)']];
     expected.forEach(function (id) {
       var a = byId[id];
       var st = studentById(id) || { field_1: id, Title: (a && a.field_2) || id };
       rows.push([
         String(s.field_1 || ''), String(s.courseCode || ''), String(s.courseName || sessionCourse(s) || ''),
         String(sessionDept(s)), String(s.field_2 || ''), String(s.DoctorName || ''), String(s.Title || ''),
-        String(st.field_1), String(st.Title), a ? 'Present' : 'Absent', a ? String(a.field_3 || '') : ''
+        String(st.field_1), String(st.Title), a ? 'Present' : 'Absent',
+        a ? clock12(a.field_3) : '', a ? clock24(a.field_3) : ''
       ]);
     });
     var file = String(s.field_1 || 'sheet').replace(/[^a-z0-9]+/gi, '-') + '_' + (s.field_2 || '') + '_' + (s.Title || '') + '.xlsx';
@@ -5811,13 +5858,14 @@
       else if (h === 'name' || h === 'student' || h === 'student name') idx.name = i;
       else if (h === 'status') idx.status = i;
       else if (h === 'time') idx.time = i;
+      else if (h === 'time (24h)' || h === 'time24') idx.time24 = i;
       else if (h === 'lecture') idx.lecture = i;
       else if (h === 'date') idx.date = i;
       else if (h === 'doctor') idx.doctor = i;
       else if (h === 'session') idx.session = i;
     });
     if (idx.id != null) {
-      col = { id: idx.id, name: idx.name, time: idx.time, status: idx.status };
+      col = { id: idx.id, name: idx.name, time: idx.time, time24: idx.time24, status: idx.status };
       rows = rows.slice(1);
       var first = rows[0] || [];
       if (idx.lecture != null && String(first[idx.lecture] || '').trim()) meta.lecture = String(first[idx.lecture]).trim();
@@ -5830,7 +5878,9 @@
       return {
         id: cell(r, col.id),
         name: cell(r, col.name),
-        time: cell(r, col.time),
+        /* The twenty-four hour column wins when the file has one: it is the
+           value the app stored, not a label a reader has to parse. */
+        time: cell(r, col.time24) || cell(r, col.time),
         status: cell(r, col.status) || 'Present'
       };
     }).filter(function (r) { return r.id; });
@@ -5976,11 +6026,12 @@
     if (expBtn) expBtn.addEventListener('click', function () {
       var store = lsGet(LS_IMPORTS, []);
       if (!store.length) return toast('Import a sheet first', 'err');
-      var rows = [['Lecture', 'Date', 'Doctor', 'Session', 'ID', 'Name', 'Status', 'Time']];
+      var rows = [['Lecture', 'Date', 'Doctor', 'Session', 'ID', 'Name', 'Status', 'Time', 'Time (24h)']];
       store.forEach(function (s) {
         s.items.forEach(function (i) {
           rows.push([String(s.lecture || ''), String(s.date || ''), String(s.doctor || ''), String(s.session || ''),
-            String(i.id || ''), String(i.name || ''), String(i.status || ''), String(i.time || '')]);
+            String(i.id || ''), String(i.name || ''), String(i.status || ''),
+            clock12(i.time), clock24(i.time)]);
         });
       });
       downloadXlsx(rows, 'Merged attendance', 'attendance-merged.xlsx');
