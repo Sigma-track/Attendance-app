@@ -2685,6 +2685,26 @@ html[data-theme="dark"] .sheetbox .hint, html[data-theme="dark"] .sheetbox .shee
    except on the accreditation report, which is a document on screen too.
    ===================================================================== */
 .docbar { display: flex; justify-content: flex-end; margin: calc(16 * var(--k)) calc(60 * var(--k)) 0; }
+/* The print bar spans the same 60k column as the cards under it: the button
+   took its own label's width, so it read as a stray chip beside a list. */
+.home .docbar .cbtn { width: 100%; }
+
+/* The student page is a door inside the lecture card, not a line of text: it
+   used to print its whole address under the card, cut off mid-way. */
+.splink {
+  width: 100%;
+  margin: calc(6 * var(--k)) 0 0;
+  min-height: max(44px, calc(104 * var(--k)));
+  border-radius: calc(30 * var(--k));
+  background: #F1F8FA;
+  border: calc(2 * var(--k)) solid #CFE3EA;
+  display: flex; align-items: center; justify-content: center; gap: calc(12 * var(--k));
+  color: var(--teal); font-size: max(13px, calc(32 * var(--k))); font-weight: 700;
+  text-decoration: none;
+}
+.splink svg { width: calc(30 * var(--k)); height: calc(30 * var(--k)); display: block; opacity: .75; }
+html[dir="rtl"] .splink svg { transform: scaleX(-1); }
+html[data-theme="dark"] .splink { background: #14232B; border-color: #26323C; color: #8AD6E9; }
 .docbar .cbtn {
   height: calc(96 * var(--k)); min-height: 44px; width: auto; padding: 0 calc(30 * var(--k));
   border-radius: calc(30 * var(--k)); border: 0; background: var(--teal); color: #fff;

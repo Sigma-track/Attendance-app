@@ -49,14 +49,17 @@
   color: var(--secondary-readable);
 }
 .home .prod .ptag i {
-  display: block;
-  margin-top: calc(2 * var(--k));
   font-style: normal;
   font-weight: 500;
   font-size: max(11px, calc(27 * var(--k)));
   opacity: .72;
   letter-spacing: .01em;
+  display: inline;
+  margin: 0;
 }
+/* The maker's name rides on the same line as the tagline, behind a dot, so the
+   product block is a name and one line rather than three cramped ones. */
+.home .prod .ptag i::before { content: '\00b7'; margin: 0 calc(9 * var(--k)); opacity: .6; }
 
 /* ------------------------------------------- the product on the sign-in screen
    The doctor's first screen is the first thing anyone sees when the link is
@@ -107,8 +110,6 @@
   color: var(--secondary-readable);
 }
 .screen.signin .sprod .ptag i {
-  display: block;
-  margin-top: calc(2 * var(--k));
   font-style: normal;
   font-weight: 500;
   font-size: max(9px, calc(20 * var(--k)));
@@ -138,6 +139,9 @@ html[data-theme="dark"] .screen.signin .sprod { background: #0E1418; border-colo
 }
 
 .screen.live.spot .sphead { display: flex; flex-direction: column; gap: calc(8 * var(--k)); }
+/* The pill hugs its own words: stretched to the card width the light sat at
+   the far edge, away from the label it belongs to. */
+.screen.live.spot .sphead .srstat { align-self: flex-start; }
 .screen.live.spot .sptime { margin: 0; font-size: max(12px, calc(27 * var(--k))); color: var(--muted); }
 
 /* Four counters in the one row the three used to sit in: the box itself is
@@ -181,7 +185,7 @@ html[data-theme="dark"] .screen.signin .sprod { background: #0E1418; border-colo
 .screen.live.spot span.spchip { cursor: default; }
 
 .screen.live.spot .spbtn {
-  width: 100%; min-height: calc(86 * var(--k)); border: 0; border-radius: calc(26 * var(--k));
+  width: 100%; min-height: max(46px, calc(86 * var(--k))); border: 0; border-radius: calc(26 * var(--k));
   background: var(--teal); color: #fff; font-family: inherit; font-weight: 700;
   font-size: calc(34 * var(--k)); cursor: pointer;
 }
@@ -220,13 +224,6 @@ html[data-theme="dark"] .screen.signin .sprod { background: #0E1418; border-colo
 /* The student link is the line it always was: the words, a dot, the address,
    centred under the card. The address is its own piece so it can end in an
    ellipsis instead of wrapping onto a second line. */
-.screen.live.spot .splink {
-  display: block; text-align: center;
-  margin: calc(16 * var(--k)) calc(40 * var(--k)) 0;
-  font-size: max(11px, calc(24 * var(--k))); color: var(--muted); text-decoration: none;
-  max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
-}
-.screen.live.spot .splink-url { unicode-bidi: isolate; }
 
 /* ------------------------------------------------------------ dark themes
    The app's own dark values, for the pieces the app does not already style:
@@ -251,7 +248,7 @@ html[data-theme="dark"] .screen.live.spot .sparrive b { color: #E7EDF0; }
 html[data-theme="dark"] .screen.live.spot .sparrive.warn b { color: #FF9090; }
 html[data-theme="dark"] .screen.live.spot .spchip { background: #0E1418; border-color: #26323C; color: #E7EDF0; }
 html[data-theme="dark"] .screen.live.spot .spchip.on { background: #1F4E5F; border-color: #1F4E5F; color: #fff; }
-html[data-theme="dark"] .screen.live.spot .spbtn { background: #1F4E5F; color: #fff; }
+html[data-theme="dark"] .screen.live.spot .spbtn { background: #8AD6E9; color: #0E1418; }
 html[data-theme="dark"] .screen.live.spot .spbtn.ghost { background: transparent; color: #8AD6E9; border-color: #26323C; }
 html[data-theme="dark"] .screen.live.spot .sprow { border-color: #26323C; }
 html[data-theme="dark"] .screen.live.spot .spwho b { color: #E7EDF0; }

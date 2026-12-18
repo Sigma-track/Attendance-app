@@ -4088,12 +4088,12 @@
         '<p class="sptime">' + esc(spotClock(win.opensAt)) + ' \u2192 ' + esc(spotClock(win.closesAt)) +
         ' &middot; ' + esc(ui('hall radius ', 'نطاق القاعة ') + (win.radius || 100) + ui(' m', ' متر')) + '</p></div>'
       : '<div class="sphead"><span class="srstat off"><i class="srlight" aria-hidden="true"></i>' +
-        '<span class="srlbl">' + esc(ui('No hall open yet', 'مفيش نطاق مفتوح لسه')) + '</span></span></div>';
+        '<span class="srlbl">' + esc(ui('Registration closed', 'التسجيل مقفول')) + '</span></span></div>';
 
     var openForm = win ? '' :
       '<p class="spnote">' + esc(ui('Open the hall and the students register from their own phones inside the radius, with a connection or without one. A tap counts by its own time and place.',
         'افتح النطاق والطلبة يسجلوا من موبايلاتهم جوّه النطاق، بالنت أو من غيره. الضغط بيتحسب بوقته ومكانه.')) + '</p>' +
-      '<p class="splabel">' + esc(ui('Stays open', 'يفضل مفتوح')) + '</p>' +
+      '<p class="splabel">' + esc(ui('Choose how long', 'اختار المدة')) + '</p>' +
       '<div class="spchips">' + [10, 15, 20, 30].map(function (m) {
         return '<button class="spchip' + (spot.minutes === m ? ' on' : '') + '" type="button" data-min="' + m + '">' +
           m + ' ' + esc(ui('min', 'دقيقة')) + '</button>';
@@ -4158,16 +4158,14 @@
           (win ? '<ul class="splist">' + rows + '</ul>' + acts : '') +
           (spot.msg ? '<p class="spmsg">' + esc(spot.msg) + '</p>' : '') +
           (spot.err ? '<p class="spmsg">' + esc(ui('The sheet is not answering.', 'الشيت مش بيرد.')) + '</p>' : '') +
+          /* The student page is a door inside the card, under the counters: it
+             belongs to this lecture, so it stays with it instead of printing a
+             truncated address the reader has to decode. */
+          (isEnded(s) || isCancelled(s) ? '' :
+            '<a class="splink" href="' + esc(spotStudentUrl()) + '" target="_blank" rel="noopener">' +
+            esc(ui('Open the student page', 'افتح صفحة الطالب')) + ICON_CHEV + '</a>') +
         '</section>' +
         drawCard +
-        (isEnded(s) || isCancelled(s) ? '' :
-          /* The link, in two pieces: the words stay whole, the address gives way
-             with an ellipsis when the screen is narrow. The address is the same
-             one in href and in the tooltip, so nothing is lost to the shortening
-             and a long press still copies the whole thing. */
-          '<a class="splink" href="' + esc(spotStudentUrl()) + '" target="_blank" rel="noopener" title="' + esc(spotStudentUrl()) + '">' +
-          '<span class="splink-label">' + esc(ui('Student page', 'صفحة الطالب')) + '</span> \u00b7 ' +
-          '<span class="splink-url" dir="ltr">' + esc(shortUrl(spotStudentUrl())) + '</span></a>') +
         (isEnded(s) || isCancelled(s) ? '' :
           '<button class="end" id="endBtn" type="button">' +
           '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l14 14M19 5L5 19" fill="none" stroke="' + C.danger + '" stroke-width="3" stroke-linecap="round"/></svg>' +
