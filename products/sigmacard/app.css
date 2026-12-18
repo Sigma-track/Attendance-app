@@ -2796,6 +2796,18 @@ html[data-theme="dark"] .docscren .cactions .cbtn.primary { background: #1F4E5F;
   .screen.docscren .list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
 }
 
+/* The live-lectures screen borrows the settings shell for its cards, but it is
+   one list under one heading, so on a wide window it keeps a single column
+   instead of the two the settings screen uses. */
+@media (min-width: 1024px) {
+  .screen.now > .topbar,
+  .screen.now > .cloudcard,
+  .screen.now > .section-head,
+  .screen.now > .list { grid-column: 1 / -1; min-width: 0; }
+  .screen.now > .section-head { margin: 10px 0 0; }
+  .screen.now > .list { margin: 0; }
+}
+
 /* =====================================================================
    v81 · the live lecture screen on a wide window
    The ID/scan bar and the buttons are pinned to the bottom edge on a phone,

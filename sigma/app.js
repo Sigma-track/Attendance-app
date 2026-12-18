@@ -1496,6 +1496,7 @@
   }
 
   /* ---------------- icons ---------------- */
+  var ICON_NOW = '<svg viewBox="0 0 30 38" aria-hidden="true"><g fill="none" stroke="' + C.ink + '" stroke-width="2.8" stroke-linecap="round"><circle cx="15" cy="19" r="4.4"/><path d="M7.4 11.4a11.6 11.6 0 0 0 0 15.2M22.6 11.4a11.6 11.6 0 0 1 0 15.2"/></g></svg>';
   var ICON_DOC = '<svg viewBox="0 0 30 38" aria-hidden="true"><rect x="1.4" y="1.4" width="27.2" height="35.2" rx="4.6" fill="none" stroke="' + C.ink + '" stroke-width="2.8"/><path d="M8 12.5h14M8 19h14M8 25.5h9" stroke="' + C.ink + '" stroke-width="2.8" stroke-linecap="round"/></svg>';
   var ICON_BACK = '<svg viewBox="0 0 34 34" aria-hidden="true"><path d="M23 1.5 6.5 17 23 32.5" fill="none" stroke="currentColor" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
   var ICON_CHEV = '<svg class="chev" viewBox="0 0 34 34" aria-hidden="true"><path d="M11 3 24 17 11 31" fill="none" stroke="' + C.label + '" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/></svg>';
@@ -1636,8 +1637,8 @@
     app.innerHTML =
       '<main class="screen sheets settings now">' +
         '<div class="topbar">' +
-          '<a class="back" data-nav="home" href="#" aria-label="Back">' + ICON_BACK + '</a>' +
-          '<div class="head-text"><h1>Now</h1><p>' + esc(fmtDateLong()) + '</p></div>' +
+          '<a class="back" data-nav="settings" href="#" aria-label="Back">' + ICON_BACK + '</a>' +
+          '<div class="head-text"><h1>' + esc(ui('Live lectures now', 'محاضرات شغالة دلوقتي')) + '</h1><p>' + esc(fmtDateLong()) + '</p></div>' +
         '</div>' +
         '<section class="cloudcard"><p class="cstat' + (sum.count ? '' : ' bad') + '">' +
           (sum.count ? sum.count + ' lecture' + (sum.count === 1 ? '' : 's') + ' running' : 'Nothing is running now') +
@@ -6826,6 +6827,12 @@
           '</div></section>' +
         (isAdmin() ? requireCard() : '') +
         (isAdmin() ? teamCard() : '') +
+        (isAdmin() ? '<ul class="setlist">' +
+          '<li><a class="rowcard" data-nav="now" href="#"><span class="chip">' + ICON_NOW + '</span>' +
+            '<div class="txt"><h2>' + esc(ui('Live lectures now', 'محاضرات شغالة دلوقتي')) + '</h2><p>' +
+              esc(ui('Every doctor with a lecture running right now, and the last check-in from each.',
+                'محاضرات كل الدكاترة الشغالة دلوقتي، وآخر تسجيل من كل دكتور.')) +
+            '</p></div>' + ICON_CHEV + '</a></li></ul>' : '') +
         '<section class="cloudcard"><p class="cstat ' + cls + '">' + esc(status) + '</p>' + lines +
           (on ? '<p class="cline">' + esc(hostOf(cloudUrl())) + '</p><p class="cline">Disconnecting keeps lectures on this device. To reconnect to a protected sheet, use its App Key.</p>' : '') +
           /* The buttons change what this phone does with the sheet, so they are

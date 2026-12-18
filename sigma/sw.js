@@ -5,7 +5,7 @@
    Attendance data stays on the device unless the doctor connects a Google
    Sheets Web App link on the Cloud sync screen; only then are students and
    check-ins sent to that link. */
-var CACHE = 'attendance-sigma-fa994db8';
+var CACHE = 'attendance-sigma-9e81a00e';
 var SHELL = [
   './index.html',
   './app.css',
