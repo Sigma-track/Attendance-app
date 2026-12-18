@@ -382,6 +382,15 @@ window.ST_PRODUCTS = {
       "cap": "",
       "img": null,
       "alt": ""
+     },
+     {
+      "tag": "الكشوف باليوم",
+      "title": "محاضرات اليوم وحالة كل محاضرة في شاشة واحدة",
+      "body": "أربع أرقام مسمّاها فوق ورقمها تحت، كارت بعرض الشاشة لكل محاضرة، وجدول الطلبة بالاسم والرقم والحالة والوقت، وطباعة. للأدمن والمشرف (رئيس القسم)، والمشرف يرى كشوف قسمه فقط.",
+      "bullets": [],
+      "cap": "",
+      "img": null,
+      "alt": ""
      }
     ]
    }
@@ -450,6 +459,15 @@ window.ST_PRODUCTS = {
        "Offline check-ins with a local cache",
        "Sync when the network returns"
       ],
+      "cap": "",
+      "img": null,
+      "alt": ""
+     },
+     {
+      "tag": "Reports by day",
+      "title": "The day\u2019s lectures and where each one stands, on one screen",
+      "body": "Four figures with the name over the number, a full-width card per lecture, the student table with name, ID, status and time, and print. For the Admin and the Supervisor (head of department); a supervisor sees their own department only.",
+      "bullets": [],
       "cap": "",
       "img": null,
       "alt": ""
