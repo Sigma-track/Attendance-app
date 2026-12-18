@@ -2545,7 +2545,7 @@
             rows.map(function (r) {
               return '<tr><td class="dname">' + esc(r.name || '—') + '</td><td class="dnum">' + esc(r.studentId) +
                 '</td><td>' + esc(String(r.status).toLowerCase() === 'present' ? ui('Present', 'حاضر') : ui('Absent', 'غايب')) +
-                '</td><td class="dnum">' + esc(r.time || '') + '</td></tr>';
+                '</td><td class="dnum">' + esc(fmtClock(r.time || '')) + '</td></tr>';
             }).join('') + '</tbody></table>'
           : '') +
         '</section>';
@@ -2588,10 +2588,28 @@
   }
 
   /* The window's own clock, as the sheet wrote it: 09:00 stays 09:00. */
-  function dayRepHM(iso) {
-    var m = /T(\d{2}:\d{2})/.exec(String(iso || ''));
-    return m ? m[1] : '';
+  /* The day report's clock: twelve hours with seconds, the same shape the
+     products use. It takes the ISO stamp the window carries or a stored
+     "16:14", and only writes the time; nothing stored changes. */
+  function fmtClock(v) {
+    if (!v) return '';
+    var str = String(v).trim(), h, m, sec;
+    if (str.indexOf('T') > 0 || /^\d{4}-\d{2}-\d{2}/.test(str)) {
+      var d = new Date(str);
+      if (isNaN(d.getTime())) return '';
+      h = d.getHours(); m = d.getMinutes(); sec = d.getSeconds();
+    } else {
+      var q = str.split(':');
+      h = parseInt(q[0], 10); m = parseInt(q[1] || '0', 10); sec = parseInt(q[2] || '0', 10);
+      if (isNaN(h)) return '';
+      if (isNaN(m)) m = 0;
+      if (isNaN(sec)) sec = 0;
+    }
+    var ap = I18N.lang() === 'ar' ? (h >= 12 ? '\u0645' : '\u0635') : (h >= 12 ? 'PM' : 'AM');
+    var hh = h % 12; if (hh === 0) hh = 12;
+    return hh + ':' + pad(m) + ':' + pad(sec) + ' ' + ap;
   }
+  function dayRepHM(iso) { return fmtClock(iso); }
 
   function dayRepShift(day, n) {
     var d = new Date(String(day) + 'T12:00:00');
