@@ -1824,30 +1824,48 @@
       '</main>';
   }
 
-  function renderHelp(which) {
-    var isBefore = which !== 'issues';
-    var cards = (isBefore ? HELP_BEFORE : HELP_ISSUES).map(function (g, i) {
-      var head = '<p class="hstep"><span class="hnum">' + (i + 1) + '</span>' + esc(g.t || g.p) + '</p>' +
-        (g.msg ? '<p class="hmsg">' + esc(g.msg) + '</p>' : '');
-      var items = (g.items || g.fix || []).map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('');
-      return '<section class="hcard">' + head + '<ol class="hlist">' + items + '</ol></section>';
-    }).join('');
-
-    var tail = isBefore
-      ? '<section class="hcard">' +
-          '<p class="hstep"><span class="hnum">' + (HELP_BEFORE.length + 1) + '</span>After the lecture</p>' +
-          '<ol class="hlist">' + HELP_AFTER.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ol>' +
-        '</section>'
-      : '<p class="hnote">' + esc(HELP_ISSUES_TAIL) + '</p>';
+  /* One help screen: the steps around a lecture, then the messages a doctor
+     actually meets. The two screens shared most of their advice, so they are
+     one list in one place. */
+  function renderHelp() {
+    var cards = function (list, from) {
+      return list.map(function (g, i) {
+        var head = '<p class="hstep"><span class="hnum">' + (from + i) + '</span>' + esc(g.t || g.p) + '</p>' +
+          (g.msg ? '<p class="hmsg">' + esc(g.msg) + '</p>' : '');
+        var items = (g.items || g.fix || []).map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('');
+        return '<section class="hcard">' + head + '<ol class="hlist">' + items + '</ol></section>';
+      }).join('');
+    };
+    var afterCard = '<section class="hcard">' +
+      '<p class="hstep"><span class="hnum">' + (HELP_BEFORE.length + 1) + '</span>' + esc(ui('After the lecture', 'بعد المحاضرة')) + '</p>' +
+      '<ol class="hlist">' + HELP_AFTER.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ol>' +
+      '</section>';
+    /* The two rules that answer the two questions asked most: why the figure
+       is not the whole class, and where a check-in goes before it reaches the
+       sheet. Both used to sit on Home and in Settings. */
+    var notes = '<section class="hcard">' +
+      '<p class="hstep"><span class="hnum">i</span>' + esc(ui('Two rules worth knowing', 'قاعدتين تستاهل تعرفهم')) + '</p>' +
+      '<ol class="hlist">' +
+        '<li>' + esc(ui('Class attendance counts against each lecture\u2019s roster.', 'حضور كل محاضرة بيتحسب على كشفها.')) + '</li>' +
+        '<li>' + esc(ui('Attendance stays on this device. To sync new check-ins, use the Web App link and App Key from your admin.', 'الحضور بيتحفظ على الجهاز ده. لمزامنة التسجيلات الجديدة، استخدم لينك تطبيق الويب ومفتاح التطبيق من الأدمن.')) + '</li>' +
+      '</ol></section>';
 
     app.innerHTML =
       '<main class="screen sheets help">' +
         '<div class="topbar">' +
           '<a class="back" data-nav="home" href="#" aria-label="Back">' + ICON_BACK + '</a>' +
-          '<div class="head-text"><h1>' + (isBefore ? 'Before the lecture' : 'Common issues') + '</h1>' +
-            '<p>' + (isBefore ? 'Five minutes before the students come in' : 'Find the message, follow its steps') + '</p></div>' +
+          '<div class="head-text"><h1>' + esc(ui('Before the lecture and after it', 'قبل المحاضرة وبعدها')) + '</h1>' +
+            '<p>' + esc(ui('Five minutes before the students come in, and what to do if something goes wrong.',
+              'خمس دقايق قبل ما الطلاب يدخلوا، وإيه اللي تعمله لو حصلت مشكلة.')) + '</p></div>' +
         '</div>' +
-        '<div class="helplist">' + cards + tail + '</div>' +
+        '<div class="helplist">' +
+          '<p class="hgroup">' + esc(ui('Before and after', 'قبل وبعد')) + '</p>' +
+          cards(HELP_BEFORE, 1) + afterCard +
+          '<p class="hgroup">' + esc(ui('Common issues', 'مشاكل شائعة')) + '</p>' +
+          cards(HELP_ISSUES, 1) +
+          '<p class="hnote">' + esc(HELP_ISSUES_TAIL) + '</p>' +
+          notes +
+        '</div>' +
       '</main>';
   }
 
@@ -2174,9 +2192,8 @@
 
     app.innerHTML =
       '<main class="screen home">' +
-        nowCard() +
         frozenNote() +
-        '<div class="homerow">' + instMarkup() + '<div class="home-actions">' + languageBtn() + themeBtn() + msgBell() + '</div></div>' +
+        '<div class="homerow">' + instMarkup() + '<div class="home-actions">' + msgBell() + '</div></div>' +
         '<section class="hero">' +
           '<div class="hero-body">' +
             '<p class="eyebrow">' + fmtDateLong() + '</p>' +
@@ -2190,14 +2207,14 @@
           /* The hero counts the day on this device only. Class attendance is a
              per-lecture figure and lives on the lecture cards, so the two are
              never mixed into one ratio. */
+          /* The day's own figure, on this device only. The per-lecture number
+             lives on the lecture card and nowhere else, so the two are never
+             shown as one ratio. */
           '<div class="statcard">' +
             '<p class="counter"><span class="num">' + dayCounts.people + '</span>' +
               '<span class="rest">' + esc(IS_SPOT
                 ? ui('presence taps today on this device', 'حضور بالمكان النهاردة على الموبايل ده')
                 : 'checked in today on this device') + '</span></p>' +
-            '<p class="devnote">' + esc(IS_SPOT
-              ? ui('Each lecture counts the students whose tap was inside the hall.', 'كل محاضرة بتعد الطلبة اللي ضغطوا جوّه القاعة.')
-              : 'Class attendance counts against each lecture\u2019s roster.') + '</p>' +
           '</div>' +
         '</section>' +
         '<a class="start" data-nav="start" href="#">' +
@@ -2210,23 +2227,16 @@
         '<div class="section-head"><span class="accent"></span><span class="label">' + esc(ui('TODAY\u2019S LECTURES', 'محاضرات النهاردة')) + '</span>' +
           '<a class="viewall" data-nav="archive" href="#">' + esc(ui('See all', 'شوف الكل')) + '</a></div>' +
         '<ul class="lectures">' + cards + empty + '</ul>' +
-        homeDaySummary(today, dayCounts) +
         printBar('homePrint') +
         cloudStaleNote() +
         cloudNote() +
-        '<div class="helprow ' + (IS_SPOT ? 'four' : 'three') + '">' +
-          '<a class="helptile" data-nav="help:before" href="#">' +
-            '<svg viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4h6v2.2a1 1 0 0 1-1 1h-4a1 1 0 0 1-1-1V4Z"/><path d="M9 5.2H6.6A1.6 1.6 0 0 0 5 6.8v12.6A1.6 1.6 0 0 0 6.6 21h10.8a1.6 1.6 0 0 0 1.6-1.6V6.8a1.6 1.6 0 0 0-1.6-1.6H15"/><path d="m8.6 13.6 2 2 4-4.4"/></g></svg>' +
-            '<span>Before the lecture</span></a>' +
-          '<a class="helptile" data-nav="help:issues" href="#">' +
+        '<div class="helprow">' +
+          '<a class="helptile" data-nav="help" href="#">' +
             '<svg viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.6"/><path d="M9.6 9.4a2.5 2.5 0 1 1 3.6 2.3c-.7.4-1.2 1-1.2 1.8v.3"/><path d="M12 17.2h.01"/></g></svg>' +
-            '<span>Common issues</span></a>' +
-          (IS_SPOT ? '<a class="helptile" data-nav="help:guide" href="#">' +
+            '<span>' + esc(ui('Before the lecture and after it', 'قبل المحاضرة وبعدها')) + '</span></a>' +
+          '<a class="helptile" data-nav="help:guide" href="#">' +
             '<svg viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4.6" y="3.6" width="14.8" height="16.8" rx="2.8"/><path d="M8.4 8.6h7.2M8.4 12h7.2M8.4 15.4h4.6"/></g></svg>' +
-            '<span>' + esc(ui('Instructions', '\u0627\u0644\u062a\u0639\u0644\u064a\u0645\u0627\u062a')) + '</span></a>' : '') +
-          '<a class="helptile" data-nav="settings" href="#">' +
-            '<svg viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3.1"/><path d="M12 3.4v2.2M12 18.4v2.2M4.9 7.9l1.9 1.1M17.2 15l1.9 1.1M4.9 16.1l1.9-1.1M17.2 9l1.9-1.1"/></g></svg>' +
-            '<span>Settings</span></a>' +
+            '<span>' + esc(ui('Instructions', '\u0627\u0644\u062a\u0639\u0644\u064a\u0645\u0627\u062a')) + '</span></a>' +
         '</div>' +
         (PRODUCT.show ? '<div class="product-foot">' + productMarkup('prod-foot') + '</div>' : '') +
         homeDoc(today, dayCounts) +
@@ -2257,16 +2267,8 @@
     [].forEach.call(document.querySelectorAll('.screen.home .lcc'), function (b) {
       b.addEventListener('click', function () { openNames(b.getAttribute('data-count')); });
     });
-    var langToggle = document.getElementById('langToggle');
-    langToggle.addEventListener('click', function () {
-      changeLanguage(I18N.lang() === 'ar' ? 'en' : 'ar', renderHome, 'langToggle', langToggle);
-    });
-    var themeToggle = document.getElementById('themeToggle');
-    if (themeToggle) themeToggle.addEventListener('click', function () {
-      var dark = document.documentElement.getAttribute('data-theme') === 'dark';
-      I18N.setTheme(dark ? 'light' : 'dark');
-      renderHome();
-    });
+    /* Language and theme live in Settings only: one control for each, on a
+       screen a doctor opens on purpose, not two controls on Home. */
     bindCancelButtons(renderHome);
     bindPrint();
     cloudBindNote();
@@ -4495,7 +4497,9 @@
       levels.map(function (v) {
         return chip(v, levelFilter === v, ui('Level ' + v, 'الفرقة ' + v), byLevel(v));
       }).join('') +
-      chip('~none', levelFilter === '~none', ui('Unassigned', 'غير محدّد'), byLevel('~none'));
+      (byLevel('~none') || levelFilter === '~none'
+        ? chip('~none', levelFilter === '~none', ui('Unassigned', 'غير محدّد'), byLevel('~none'))
+        : '');
     var options = function (cur) {
       return '<option value=""' + (cur ? '' : ' selected') + '>' + esc(ui('\u2014 none', '\u2014 بدون')) + '</option>' +
         levels.map(function (v) {
@@ -6953,7 +6957,7 @@
         (cloud.cfg.lastSync ? '<p class="cline">Last sync ' + esc(fmtWhen(cloud.cfg.lastSync)) + '</p>' : '') +
         (bad ? '<p class="cline">' + esc(cloud.cfg.lastError) + '</p>' : '');
     } else {
-      lines = '<p class="cline">Attendance stays on this device. To sync new check-ins, use the Web App link and App Key from your admin.</p>';
+      lines = '';
     }
 
     app.innerHTML =
@@ -6964,13 +6968,13 @@
         '</div>' +
         doctorCard(switchConfirm) +
         '<section class="cloudcard"><p class="cstat">Language</p>' +
-          '<p class="cline">Switch here or use EN / ع on Home. Names and lecture titles stay the same.</p>' +
+          '<p class="cline">' + esc(ui('Switch here. Names and lecture titles stay the same.', 'غيّر اللغة من هنا. أسماء الطلاب وعناوين المحاضرات بتفضل زي ما هي.')) + '</p>' +
           '<div class="cactions">' +
             '<button class="cbtn ' + (I18N.lang() === 'ar' ? 'primary' : 'ghost') + '" id="langAr" type="button" lang="ar" aria-pressed="' + (I18N.lang() === 'ar') + '">\u0627\u0644\u0639\u0631\u0628\u064a\u0629</button>' +
             '<button class="cbtn ' + (I18N.lang() === 'en' ? 'primary' : 'ghost') + '" id="langEn" type="button" lang="en" aria-pressed="' + (I18N.lang() === 'en') + '">English</button>' +
           '</div></section>' +
         '<section class="cloudcard"><p class="cstat">Dark mode</p>' +
-          '<p class="cline">Use the moon or sun on Home, or follow the phone here. The choice stays on this device.</p>' +
+          '<p class="cline">' + esc(ui('Follow the phone, or pick Light or Dark. The choice stays on this device.', 'حسب الموبايل، أو اختار فاتح أو ليلي. الاختيار بيتحفظ على الجهاز ده.')) + '</p>' +
           '<div class="cactions">' +
             '<button class="cbtn ' + (I18N.theme() === 'auto' ? 'primary' : 'ghost') + '" id="themeAuto" type="button">Follow the phone</button>' +
             '<button class="cbtn ' + (I18N.theme() === 'light' ? 'primary' : 'ghost') + '" id="themeLight" type="button">Light</button>' +

@@ -1362,28 +1362,22 @@ var SELFREG_HEADERS = ['Tap time', 'Received', 'Lecture', 'Date', 'Course', 'Typ
   'Student ID', 'Name', 'Device', 'Status', 'Late', 'Distance m', 'Accuracy m',
   'Lat', 'Lng', 'Spot', 'Note', 'Key', 'Stage', 'Tap ID'];
 
-/* The six Attendance columns the confirmation fills in. They are added by the
+/* The Attendance columns the confirmation fills in. They are added by the
    confirmation alone, never by the app's own check-in: the existing app and
    the existing nursing build keep writing exactly the ten columns they write
-   today, and a book that is never confirmed never grows them. */
-var CONFIRM_HEADERS = ['Source', 'Tap time', 'Send time', 'Device', 'Distance m', 'Confirmed by'];
-
-/* The Registration tab: one row per lecture opened for self registration, so
-   the record of what was opened, what arrived and what was confirmed lives in
-   the book itself and not only on the doctor's phone. */
-var REG_SHEET = 'Registration';
-var REG_HEADERS = ['Session key', 'Course', 'Type', 'Day', 'Date', 'Opens at', 'Closes at',
-  'Doctor ID', 'Doctor', 'Registered', 'Confirmed', 'Not confirmed', 'Refused',
-  'Added to Attendance', 'Confirmed at', 'Confirmed by'];
-
-function registrationSheet_() { return sheet_(REG_SHEET, REG_HEADERS); }
+   today, and a book that is never confirmed never grows them.
+   Three columns were dropped in December 2026 and are no longer written or
+   added to a book: Source (one constant, never read), Send time (never read)
+   and Confirmed by (also kept on the Registration row, and never read). A book
+   that already has them keeps them, with the values it already recorded. */
+var CONFIRM_HEADERS = ['Tap time', 'Device', 'Distance m'];
 
 function selfRegSheet_() {
   return sheet_(SELFREG_SHEET, SELFREG_HEADERS);
 }
 
-/* The switch and the open windows live in Settings, so nothing new has to be
-   created in the book before Ali approves the Registration tab. */
+/* The switch and the open windows live in Settings: opening or closing a
+   lecture for self registration creates no tab and writes no second book. */
 function studentCfg_() {
   var out = { enabled: false, windows: [] };
   var sh = settingsSheet_();
@@ -1696,7 +1690,6 @@ function openWindow_(actorId, spec) {
   /* The name he just used is remembered for the next time, in Settings, so it
      is a tap on any phone instead of typing it again. */
   rememberCourse_(course);
-  upsertRegistration_(win, []);
   return { ok: true, window: publicWindow_(win, nowMs) };
 }
 
@@ -1821,7 +1814,6 @@ function closeWindow_(actorId, key) {
   });
   if (!found) return { ok: false, code: 'NOT_FOUND', error: 'No such window' };
   saveStudentWindows_(cfg.windows);
-  upsertRegistration_(found, []);
   return { ok: true, window: publicWindow_(found, Date.now()) };
 }
 
@@ -1837,48 +1829,6 @@ function regCounts_(rows) {
     else c.unconfirmed++;
   });
   return c;
-}
-
-/* One row per window in the Registration tab, rewritten in place as the window
-   moves from open to closed to confirmed. The window key is unique, so it is
-   the row's identity and nothing is ever appended twice. */
-function upsertRegistration_(w, rows) {
-  var sh = registrationSheet_();
-  var idx = ensureColumns_(sh, REG_HEADERS);
-  var width = Math.max(sh.getLastColumn(), REG_HEADERS.length);
-  var c = regCounts_(rows && rows.length ? rows : selfRegRows_(w.key));
-  var row = [];
-  for (var i = 0; i < width; i++) row.push('');
-  row[idx['Session key']] = clean_(w.key);
-  row[idx['Course']] = clean_(w.course);
-  row[idx['Type']] = clean_(w.type);
-  row[idx['Day']] = clean_(w.day);
-  row[idx['Date']] = clean_(w.date);
-  row[idx['Opens at']] = w.opensAt ? new Date(w.opensAt) : '';
-  row[idx['Closes at']] = w.closesAt ? new Date(w.closesAt) : '';
-  row[idx['Doctor ID']] = clean_(w.doctorId);
-  row[idx['Doctor']] = clean_(w.doctor);
-  row[idx['Registered']] = c.total;
-  row[idx['Confirmed']] = c.confirmed;
-  row[idx['Not confirmed']] = c.unconfirmed;
-  row[idx['Refused']] = c.refused;
-  row[idx['Added to Attendance']] = (w.added == null ? 0 : Number(w.added));
-  row[idx['Confirmed at']] = w.confirmedAt ? new Date(w.confirmedAt) : '';
-  row[idx['Confirmed by']] = clean_(w.confirmedBy);
-
-  var last = sh.getLastRow();
-  if (last >= 2) {
-    var keys = sh.getRange(2, idx['Session key'] + 1, last - 1, 1).getValues();
-    for (var r = 0; r < keys.length; r++) {
-      if (clean_(keys[r][0]) === clean_(w.key)) {
-        sh.getRange(r + 2, 1, 1, width).setValues([row]);
-        SpreadsheetApp.flush();
-        return;
-      }
-    }
-  }
-  sh.getRange(sh.getLastRow() + 1, 1, 1, width).setValues([row]);
-  SpreadsheetApp.flush();
 }
 
 /* The confirmation. After the doctor closes a lecture, this writes the names
@@ -1970,26 +1920,21 @@ function confirmWindow_(actorId, windowKey) {
         row[idx['Status']] = 'Present';
         row[idx['Time']] = timeStr_(r.tap);
         row[idx['Key']] = f.key;
-        row[idx['Source']] = 'self registration';
         var tapAt = r.at ? new Date(r.at) : null;
         row[idx['Tap time']] = (tapAt && !isNaN(tapAt.getTime()) ? tapAt : (r.tap || ''));
-        var sentAt = r.received ? new Date(r.received) : null;
-        row[idx['Send time']] = (sentAt && !isNaN(sentAt.getTime()) ? sentAt : (r.received || ''));
         row[idx['Device']] = r.device;
         row[idx['Distance m']] = (r.distance == null ? '' : Math.round(r.distance));
-        row[idx['Confirmed by']] = clean_(d.name) || clean_(d.id);
         return row;
       });
       sh.getRange(sh.getLastRow() + 1, 1, out.length, width).setValues(out);
       SpreadsheetApp.flush();
     }
 
-    /* The window remembers its confirmation, and the Registration tab says so. */
+    /* The window remembers its confirmation on its own Settings row. */
     w.confirmedAt = now.toISOString();
     w.confirmedBy = clean_(d.name) || clean_(d.id);
     w.added = (Number(w.added) || 0) + fresh.length;
     saveStudentWindows_(cfg.windows);
-    upsertRegistration_(w, rows);
 
     return {
       ok: true, added: fresh.length, already: already, leftOut: leftOut,
