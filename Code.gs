@@ -217,6 +217,21 @@ function doGet(e) {
     if (action === 'messages') {
       return json_({ ok: true, messages: readMessages_(p.doctorId || p.id, p.id) });
     }
+    /* Cancel requests: a doctor asks, an Admin decides. The request lives in
+       the book, because the Admin is usually on another phone. */
+    if (action === 'cancelrequest') {
+      var cr = {};
+      try { cr = p.data ? JSON.parse(p.data) : {}; } catch (eCr) { cr = {}; }
+      return json_(cancelRequest_(p.id || cr.doctorId, cr));
+    }
+    if (action === 'canceldecide') {
+      var cd = {};
+      try { cd = p.data ? JSON.parse(p.data) : {}; } catch (eCd) { cd = {}; }
+      return json_(cancelDecide_(p.id || cd.actorId, cd));
+    }
+    if (action === 'cancellations') {
+      return json_(readCancellations_(p.id, p.sessionKey));
+    }
     if (action === 'groups') {
       if (p.data) {
         var gp = {};
@@ -551,6 +566,172 @@ function markMessagesRead_(doctorId, keys) {
   }
   if (marked) SpreadsheetApp.flush();
   return { ok: true, marked: marked };
+}
+
+/* ------------------------------------------------------- cancel requests */
+
+/* A doctor no longer cancels a lecture on his own: he asks, and the Admin
+   decides. The request is a row in the book so it reaches the Admin on another
+   phone, and the lecture stays in every sum until the Admin approves it.
+   One row per lecture, rewritten in place as it moves from Pending to Approved
+   or Rejected. */
+var CANCEL_SHEET = 'Cancellations';
+var CANCEL_HEADERS = ['Session key', 'Lecture', 'Date', 'Doctor ID', 'Doctor', 'Reason',
+  'Requested at', 'Requested by', 'Status', 'Decided by', 'Decided at', 'Note'];
+var CANCEL_STATUS = ['pending', 'approved', 'rejected'];
+
+function cancelSheet_() { return sheet_(CANCEL_SHEET, CANCEL_HEADERS); }
+
+function readCancelRows_() {
+  var sh = cancelSheet_();
+  var last = sh.getLastRow();
+  if (last < 2) return [];
+  var width = Math.max(sh.getLastColumn(), CANCEL_HEADERS.length);
+  var values = sh.getRange(1, 1, last, width).getValues();
+  var h = values[0];
+  var at = function (name) { var i = findCol_(h, name); return i < 0 ? -1 : i; };
+  var iKey = at('Session key'), iLec = at('Lecture'), iDate = at('Date'), iDocId = at('Doctor ID'),
+      iDoc = at('Doctor'), iWhy = at('Reason'), iAt = at('Requested at'), iBy = at('Requested by'),
+      iSt = at('Status'), iDecBy = at('Decided by'), iDecAt = at('Decided at'), iNote = at('Note');
+  var out = [];
+  for (var r = 1; r < values.length; r++) {
+    var key = clean_(values[r][iKey]);
+    if (!key) continue;
+    var get = function (i) { return i >= 0 ? values[r][i] : ''; };
+    out.push({
+      key: key,
+      lecture: clean_(get(iLec)),
+      date: clean_(get(iDate)),
+      doctorId: clean_(get(iDocId)).toLowerCase(),
+      doctor: clean_(get(iDoc)),
+      reason: String(get(iWhy) == null ? '' : get(iWhy)),
+      at: clean_(get(iAt)),
+      by: clean_(get(iBy)),
+      status: clean_(get(iSt)).toLowerCase(),
+      decidedBy: clean_(get(iDecBy)),
+      decidedAt: clean_(get(iDecAt)),
+      note: String(get(iNote) == null ? '' : get(iNote)),
+      row: r + 1
+    });
+  }
+  return out;
+}
+
+function cancelRow_(key) {
+  var want = clean_(key);
+  var rows = readCancelRows_();
+  for (var i = 0; i < rows.length; i++) if (rows[i].key === want) return rows[i];
+  return null;
+}
+
+function cancelWrite_(rec) {
+  var sh = cancelSheet_();
+  var idx = ensureColumns_(sh, CANCEL_HEADERS);
+  var width = Math.max(sh.getLastColumn(), CANCEL_HEADERS.length);
+  var row = [];
+  for (var c = 0; c < width; c++) row.push('');
+  row[idx['Session key']] = rec.key;
+  row[idx['Lecture']] = rec.lecture || '';
+  row[idx['Date']] = rec.date || '';
+  row[idx['Doctor ID']] = rec.doctorId || '';
+  row[idx['Doctor']] = rec.doctor || '';
+  row[idx['Reason']] = rec.reason || '';
+  row[idx['Requested at']] = rec.at || '';
+  row[idx['Requested by']] = rec.by || '';
+  row[idx['Status']] = rec.status || 'pending';
+  row[idx['Decided by']] = rec.decidedBy || '';
+  row[idx['Decided at']] = rec.decidedAt || '';
+  row[idx['Note']] = rec.note || '';
+  var found = cancelRow_(rec.key);
+  if (found) sh.getRange(found.row, 1, 1, width).setValues([row]);
+  else sh.getRange(sh.getLastRow() + 1, 1, 1, width).setValues([row]);
+  SpreadsheetApp.flush();
+  return true;
+}
+
+function stampNow_() {
+  return Utilities.formatDate(new Date(), Session.getScriptTimeZone() || 'Africa/Cairo', 'yyyy-MM-dd HH:mm');
+}
+
+/* A doctor asks for one of his own lectures to be cancelled. The reason is the
+   whole point of the request, so a short one is refused here, not only on the
+   phone. */
+function cancelRequest_(actorId, rec) {
+  var d = doctorById_(clean_(actorId));
+  if (!d) return { ok: false, code: 'NO_DOCTOR', error: 'Doctor ID not found' };
+  if (d.status === 'Frozen') return { ok: false, code: 'FROZEN', error: 'Your account is frozen, ask the admin' };
+  var body = rec || {};
+  var key = clean_(body.sessionKey);
+  var reason = clean_(body.reason);
+  if (!key) return { ok: false, code: 'BAD_REQUEST', error: 'The lecture is missing' };
+  if (reason.length < 10) {
+    return { ok: false, code: 'REASON', error: 'Write the reason for the cancellation, at least 10 characters' };
+  }
+  var owner = clean_(body.doctorId).toLowerCase();
+  if (owner && owner !== clean_(d.id).toLowerCase() && d.role !== 'Admin') {
+    return { ok: false, code: 'FORBIDDEN', error: 'A lecture belongs to the doctor who taught it' };
+  }
+  var found = cancelRow_(key);
+  if (found) {
+    if (found.status === 'approved') return { ok: false, code: 'ALREADY_CANCELLED', error: 'The Admin already cancelled this lecture' };
+    if (found.status === 'pending') return { ok: true, already: true, request: found };
+  }
+  var row = {
+    key: key,
+    lecture: clean_(body.lecture),
+    date: clean_(body.date),
+    doctorId: clean_(d.id),
+    doctor: clean_(d.name) || clean_(d.id),
+    reason: reason,
+    at: stampNow_(),
+    by: clean_(d.name) || clean_(d.id),
+    status: 'pending',
+    decidedBy: '',
+    decidedAt: '',
+    note: ''
+  };
+  cancelWrite_(row);
+  return { ok: true, request: row };
+}
+
+/* The Admin's decision. Approving is what takes the lecture out of the sums;
+   rejecting puts it back exactly as it was. */
+function cancelDecide_(actorId, rec) {
+  var d = doctorById_(clean_(actorId));
+  if (!d || d.role !== 'Admin') {
+    return { ok: false, code: 'FORBIDDEN', error: 'Only an Admin can decide a cancellation' };
+  }
+  var body = rec || {};
+  var key = clean_(body.sessionKey);
+  var decision = clean_(body.decision).toLowerCase();
+  if (!key) return { ok: false, code: 'BAD_REQUEST', error: 'The lecture is missing' };
+  if (decision !== 'approve' && decision !== 'reject') {
+    return { ok: false, code: 'BAD_REQUEST', error: 'The decision must be approve or reject' };
+  }
+  var found = cancelRow_(key);
+  if (!found) return { ok: false, code: 'NOT_FOUND', error: 'No request for this lecture' };
+  found.status = decision === 'approve' ? 'approved' : 'rejected';
+  found.decidedBy = clean_(d.name) || clean_(d.id);
+  found.decidedAt = stampNow_();
+  found.note = clean_(body.note);
+  cancelWrite_(found);
+  return { ok: true, request: found };
+}
+
+/* An Admin reads every request; a doctor reads his own. Nothing else is
+   returned, so one doctor never sees another's reason. */
+function readCancellations_(actorId, sessionKey) {
+  var d = doctorById_(clean_(actorId));
+  if (!d) return { ok: false, code: 'NO_DOCTOR', error: 'Doctor ID not found' };
+  var boss = d.role === 'Admin';
+  var mine = clean_(d.id).toLowerCase();
+  var want = clean_(sessionKey);
+  var rows = readCancelRows_().filter(function (r) {
+    if (want && r.key !== want) return false;
+    return boss || r.doctorId === mine;
+  });
+  rows.sort(function (a, b) { return String(b.at).localeCompare(String(a.at)); });
+  return { ok: true, admin: boss, requests: rows.slice(0, 200) };
 }
 
 function groupsSheet_() { return sheet_(CFG.groupsSheet || 'Groups', GROUPS_HEADERS); }

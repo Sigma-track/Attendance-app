@@ -667,6 +667,1313 @@
     auditAdd({ action: 'restore', session: s.Id, sessionLabel: s.field_1,
       before: ui('cancelled', 'ملغاة'), after: ui('held', 'اتقدّمت') });
   }
+
+  /* ---------------- cancel requests ----------------
+     A doctor no longer cancels a lecture on his own: he asks, and the Admin
+     decides. The request is a row in the book (tab Cancellations), so it
+     reaches the Admin on another phone. Until the Admin approves it the lecture
+     stays in every sum; the approval is what takes it out, exactly the way the
+     old immediate cancel did. */
+  var LS_CANCELREQ = 'att.cancelreq.v1.' + PROFILE_ID;
+  function cancelReqMap() { return lsGet(LS_CANCELREQ, {}); }
+  function cancelReqGet(key) { return cancelReqMap()[String(key || '')] || null; }
+  function cancelReqSet(key, rec) {
+    var m = cancelReqMap();
+    if (rec) m[String(key)] = rec; else delete m[String(key)];
+    lsSet(LS_CANCELREQ, m);
+  }
+  function cancelPendingList() {
+    var m = cancelReqMap();
+    return Object.keys(m).map(function (k) { return m[k]; })
+      .filter(function (r) { return r && r.status === 'pending'; })
+      .sort(function (a, b) { return String(b.at).localeCompare(String(a.at)); });
+  }
+  function cancelReqQueued() {
+    var m = cancelReqMap();
+    return Object.keys(m).filter(function (k) { return m[k] && m[k].queued; }).length;
+  }
+  /* What the sheet says is the truth; the local copy is only a mirror of it. */
+  function mergeCancelRequests(rows) {
+    if (!Array.isArray(rows) || !rows.length) return 0;
+    var map = cancelReqMap(), changed = 0;
+    rows.forEach(function (r) {
+      var key = String((r && r.key) || '');
+      if (!key) return;
+      var prev = map[key];
+      map[key] = {
+        key: key, status: String(r.status || 'pending').toLowerCase(), reason: r.reason || '',
+        at: r.at || '', by: r.by || '', decidedBy: r.decidedBy || '', decidedAt: r.decidedAt || '',
+        note: r.note || '', lecture: r.lecture || '', date: r.date || '',
+        doctorId: r.doctorId || '', doctor: r.doctor || '', queued: false
+      };
+      changed++;
+      /* An approval is the decision: from here the lecture leaves the sums. */
+      if (map[key].status === 'approved' && (!prev || prev.status !== 'approved')) {
+        var lec = sessionById(key);
+        if (lec && !isCancelled(lec)) cancelLecture(lec, map[key].reason || '');
+      }
+    });
+    lsSet(LS_CANCELREQ, map);
+    return changed;
+  }
+  function cloudPullCancels() {
+    var u = cloudUrl();
+    if (!u || !db.me) return Promise.resolve();
+    var join = u.indexOf('?') < 0 ? '?' : '&';
+    return cloudFetch(u + join + 'action=cancellations&id=' + encodeURIComponent(db.me.id), { method: 'GET' })
+      .then(looseJson).then(function (j) {
+        if (!j || !j.ok) return;
+        var n = mergeCancelRequests(j.requests || []);
+        if (n && route.name === 'home') renderHome();
+        if (n && route.name === 'cancels') renderCancelRequests();
+      }).catch(function () { });
+  }
+  var cancelPullAt = 0;
+  function cancelPullThrottled() {
+    var now = Date.now();
+    if (now - cancelPullAt < 45000) return;
+    cancelPullAt = now;
+    setTimeout(function () { flushCancelQueue(); cloudPullCancels(); }, 320);
+  }
+  function pushCancelRequest(rec, after) {
+    var u = cloudUrl();
+    if (!u) { if (after) after(); return Promise.resolve(); }
+    var join = u.indexOf('?') < 0 ? '?' : '&';
+    var body = { sessionKey: rec.key, lecture: rec.lecture, date: rec.date, doctorId: rec.doctorId, reason: rec.reason };
+    return cloudFetch(u + join + 'action=cancelrequest&id=' + encodeURIComponent(rec.doctorId) +
+      '&data=' + encodeURIComponent(JSON.stringify(body)), { method: 'GET' })
+      .then(looseJson).then(function (j) {
+        if (j && j.ok) {
+          rec.queued = false;
+          if (j.request && j.request.at) rec.at = j.request.at;
+          cancelReqSet(rec.key, rec);
+        }
+      }).catch(function () { });
+  }
+  function flushCancelQueue() {
+    if (!cloudOn()) return;
+    var m = cancelReqMap();
+    Object.keys(m).forEach(function (k) {
+      if (m[k] && m[k].queued) pushCancelRequest(m[k], null);
+    });
+  }
+  function sendCancelRequest(s, reason, after) {
+    var key = String(s.Id);
+    var rec = {
+      key: key, status: 'pending', reason: String(reason || '').trim(),
+      at: new Date().toISOString(), by: String((db.me && db.me.name) || ''),
+      lecture: sessionName(s), date: String(s.field_2 || ''),
+      doctorId: String((db.me && db.me.id) || ''), doctor: String((db.me && db.me.name) || ''),
+      decidedBy: '', decidedAt: '', note: '', queued: true
+    };
+    cancelReqSet(key, rec);
+    auditAdd({ action: 'cancel_request', session: s.Id, sessionLabel: s.field_1,
+      after: ui('requested', 'طلب إلغاء') + (rec.reason ? ' \u00b7 ' + rec.reason : '') });
+    pushCancelRequest(rec, after);
+    return rec;
+  }
+  function decideCancel(key, decision, note, after) {
+    var rec = cancelReqGet(key);
+    if (!rec) return Promise.resolve(false);
+    var u = cloudUrl();
+    if (!u) {
+      toast(ui('Approving needs the sheet: connect Google Sheets first.',
+        'الموافقة محتاجة الشيت: وصّل جوجل شيت الأول.'), 'err');
+      return Promise.resolve(false);
+    }
+    var join = u.indexOf('?') < 0 ? '?' : '&';
+    var body = { sessionKey: String(key), decision: decision, note: String(note || '') };
+    return cloudFetch(u + join + 'action=canceldecide&id=' + encodeURIComponent(String((db.me && db.me.id) || '')) +
+      '&data=' + encodeURIComponent(JSON.stringify(body)), { method: 'GET' })
+      .then(looseJson).then(function (j) {
+        if (!j || !j.ok) {
+          toast((j && j.error) || ui('The sheet refused the decision', 'الشيت رفض القرار'), 'err');
+          return false;
+        }
+        mergeCancelRequests([j.request]);
+        auditAdd({ action: decision === 'approve' ? 'cancel_approve' : 'cancel_reject',
+          session: key, sessionLabel: rec.lecture || '',
+          after: (decision === 'approve' ? ui('approved', 'اتوافق عليه') : ui('rejected', 'اترفض')) + (note ? ' \u00b7 ' + note : '') });
+        if (after) after();
+        return true;
+      }).catch(function () {
+        toast(ui('No connection to the sheet', 'مفيش اتصال بالشيت'), 'err');
+        return false;
+      });
+  }
+  /* Only the doctor the lecture belongs to, and an Admin. The owner is the
+     DoctorId the lecture was written with; a lecture from before that column
+     existed falls back to the name on it. Hiding the control is not the guard:
+     every handler checks again before it writes anything. */
+  function canCancelLecture(s) {
+    if (!s || !db.me) return false;
+    var myId = String(db.me.id || '').trim().toLowerCase();
+    if (myId && isAdmin()) return true;
+    var owner = String(s.DoctorId || '').trim().toLowerCase();
+    if (owner) return !!(myId && owner === myId);
+    var mine = String(db.me.name || '').trim().toLowerCase();
+    var theirs = String(s.DoctorName || '').trim().toLowerCase();
+    return !!(mine && theirs && mine === theirs);
+  }
+  function cancelAuditText(s) {
+    var r = cancelRecord(s);
+    if (!r) return '';
+    var who = r.byName || r.by || ui('Unknown doctor', 'دكتور غير معروف');
+    var when = r.at ? fmtWhen(r.at) : '';
+    var why = r.reason || ui('No reason recorded', 'مفيش سبب مسجّل');
+    return ui('Cancelled by ', 'اتلغت بواسطة ') + who + (when ? ' \u00b7 ' + when : '') + ' \u00b7 ' + why;
+  }
+  function expectedIds(s) {
+    var ids;
+    if (s && s.rosterId) {
+      var roster = rosterById(s.rosterId);
+      ids = Array.isArray(s.expected) ? s.expected : (roster && roster.ids) || [];
+    } else {
+      ids = (db.students || []).map(function (st) { return st.field_1; });
+    }
+    return Array.from(new Set(ids.map(function (id) { return String(id == null ? '' : id).trim(); }).filter(Boolean)));
+  }
+  /* ---------------- levels and absence ----------------
+     A student's level (الفرقة / السنة) comes from the sheet when the sheet has
+     one, from the roster they were imported on, or from the doctor editing it
+     on the Students screen. An empty level is a real answer, not a fault:
+     those students are shown as unassigned and are their own row in every
+     count, so nothing breaks when a level has not been filled in yet. */
+  function studentLevel(st) { return String((st && st.level) || '').trim(); }
+  function levelLabel(v) { return v ? v : ui('Unassigned', 'غير محدّد'); }
+  /* Every level this class knows about: the ones students carry, the ones the
+     rosters are set to, and any the sheet names outright. The filter offers all
+     of them, so a level with no student yet is still there to filter by. */
+  function levelList() {
+    var seen = {}, out = [];
+    function add(v) {
+      v = String(v == null ? '' : v).trim();
+      if (v && !seen[v]) { seen[v] = 1; out.push(v); }
+    }
+    (db.students || []).forEach(function (st) { add(studentLevel(st)); });
+    (db.rosters || []).forEach(function (r) { add(r.year); add(r.level); });
+    (db.levels || []).forEach(add);
+    if (db.meta && Array.isArray(db.meta.levels)) db.meta.levels.forEach(add);
+    return out.sort(function (a, b) {
+      var na = parseFloat(a), nb = parseFloat(b);
+      if (!isNaN(na) && !isNaN(nb) && na !== nb) return na - nb;
+      return String(a).localeCompare(String(b));
+    });
+  }
+
+  /* A lecture counts as held when it was not cancelled and something was
+     actually recorded for it: at least one check-in, or an end time. A lecture
+     that was started and abandoned is "never recorded", and it stays out of
+     every denominator, exactly as the report says on its own face. */
+  function sessionHeld(s) {
+    if (!s || isCancelled(s)) return false;
+    if (String(s.field_4 || '').trim()) return true;
+    return attendanceFor(s.Id).length > 0;
+  }
+  function sessionCourse(s) {
+    var r = (s && s.rosterId) ? rosterById(s.rosterId) : null;
+    /* The course picked from the institution's list wins: it is the one the
+       lecture says it belongs to, and the roster's subject is only a fallback
+       for a lecture started before there was a list. */
+    return String((s && s.courseName) || (s && s.subject) || (r && r.subject) || '').trim();
+  }
+  /* What one student actually missed: only the held lectures they were expected
+     in, so a lecture for another cohort never counts against them. */
+  function absenceFor(studentId) {
+    var id = String(studentId || '').trim();
+    var held = 0, missed = 0;
+    (db.sessions || []).forEach(function (s) {
+      if (!sessionHeld(s)) return;
+      if (expectedIds(s).indexOf(id) < 0) return;
+      held++;
+      var there = attendanceFor(s.Id).some(function (a) { return String(a.field_1 || '').trim() === id; });
+      if (!there) missed++;
+    });
+    return { held: held, missed: missed, rate: held ? missed / held : 0 };
+  }
+  /* ---------------- absence by activity type ----------------
+     The university sets a different limit for each kind of session, and the
+     warning is raised when the student REACHES the percentage, not when they
+     pass it. Lectures and sections share one equation because they share one
+     75% rule; lab and practical each have their own 80% rule. */
+  var ABS_SCALES = {
+    lecture: [{ at: 10, tone: 'green', n: 1 }, { at: 15, tone: 'orange', n: 2 }, { at: 25, tone: 'red', n: 3 }],
+    lab: [{ at: 10, tone: 'green', n: 1 }, { at: 15, tone: 'orange', n: 2 }, { at: 20, tone: 'red', n: 3 }],
+    practical: [{ at: 10, tone: 'green', n: 1 }, { at: 15, tone: 'orange', n: 2 }, { at: 20, tone: 'red', n: 3 }]
+  };
+  /* The line where the university denies the student, which is the last step of
+     each scale and is printed on the report even where a scale has no colour of
+     its own for it. */
+  var ABS_DENY = { lecture: 25, lab: 20, practical: 20 };
+  function scaleOf(kind) { return ABS_SCALES[kind] || ABS_SCALES.lecture; }
+  function kindLabel(kind) {
+    if (kind === 'lecture') return ui('Lectures and sections', 'المحاضرات والسكاشن');
+    if (kind === 'lab') return ui('Lab', 'المعمل');
+    if (kind === 'practical') return ui('Practical', 'العملي');
+    return kind;
+  }
+  function warningAt(rate, kind) {
+    var pct = rate * 100, out = null;
+    scaleOf(kind).forEach(function (st) { if (pct + 1e-9 >= st.at) out = st; });
+    return out;
+  }
+  /* The short form of the standing, for the printed table cell. */
+  function standing(kind, rate, ar) {
+    var deny = ABS_DENY[kind], pct = rate * 100, pass = 100 - deny;
+    if (pct > deny + 1e-9) return ar ? 'فوق الحد: محروم' : 'above the limit: denied';
+    if (pct >= deny - 1e-9) return ar ? 'على الحد: جوّه القاعدة ومش محروم' : 'at the limit: inside the rule, not denied';
+    return '';
+  }
+  /* The rule in words only, for the printed report: the report names the level a
+     student has reached and leaves every figure to the app, so no threshold
+     percentage is printed anywhere on the page. */
+  function rulesSentence(ar) {
+    return ar
+      ? 'كل نوع نشاط له حد من الجامعة: الطالب اللي غيابه يعدّي الحد بيتحرم، واللي على الحد بالظبط لسه جوّه القاعدة. التقرير ده بيقول الطالب وصل لأنّي مستوى، والأرقام في التطبيق.'
+      : 'Each kind of session has its own limit set by the university: a student whose absence passes that limit is denied, and a student sitting exactly on the limit is still inside the rule. This report names the level a student has reached and leaves the figures to the app.';
+  }
+  /* The printed report names the warning in words and nothing else: no
+     percentage and no threshold. */
+  function docWarnName(n) {
+    return [ui('First warning', 'إنذار أول'), ui('Second warning', 'إنذار ثاني'), ui('Warning', 'تحذير')][n - 1] || '';
+  }
+  /* What kind of session this is. New lectures record it; a lecture from before
+     that is read from the label the start dialog wrote ("Lab 2", "العملي الرابع"). */
+  function activityKind(s) {
+    var t = String((s && s.type) || '').toLowerCase();
+    if (t === 'lecture' || t === 'section' || t === 'lab' || t === 'practical') return t;
+    var l = String((s && s.field_1) || '');
+    if (/معمل|^lab\b/i.test(l)) return 'lab';
+    if (/عملي|^practical\b/i.test(l)) return 'practical';
+    if (/سيكشن|^section\b/i.test(l)) return 'section';
+    return 'lecture';
+  }
+  /* "Day 4" / «اليوم الرابع», for the per-day practical table. */
+  function dayLabel(s) {
+    var d = sessionNo(s);
+    if (!d) return ui('Practical', 'عملي');
+    return I18N.lang() === 'ar' ? 'اليوم ' + (ORD_M[d - 1] || d) : 'Day ' + d;
+  }
+  /* The session's own name, built from its type and its number, never from the
+     raw stored name. A session recorded before the type was a field still has
+     an English name like "Practical 2" or an Arabic one like "العملي الرابع";
+     the type is read the same way and the label is written in the language on
+     screen, so the Arabic interface never shows an English name. */
+  function sessionNo(s) {
+    var stored = parseInt((s && s.day), 10);
+    if (stored > 0) return stored;
+    var l = String((s && s.field_1) || '');
+    var m = /(\d+)/.exec(l);
+    if (m) return parseInt(m[1], 10);
+    var last = l.trim().split(/\s+/).pop();
+    var i = (typeof ORD_M !== 'undefined' ? ORD_M : []).indexOf(last);
+    if (i >= 0) return i + 1;
+    var j = (typeof ORD_F !== 'undefined' ? ORD_F : []).indexOf(last);
+    if (j >= 0) return j + 1;
+    return 0;
+  }
+  function sessionName(s) {
+    /* A build without numbered lecture types has no number to show: the
+       doctor typed the name himself, so that name is the title. The number
+       rule below belongs to a faculty that teaches in numbered lectures. */
+    if (!LECTURE_TYPES_ON) {
+      var typed = String((s && s.field_1) || '').trim();
+      if (typed) return typed;
+      return I18N.lang() === 'ar' ? 'محاضرة' : 'Lecture';
+    }
+    var kind = activityKind(s), n = sessionNo(s);
+    var base;
+    if (kind === 'practical') base = dayName(n);
+    else {
+      var ty = (typeof typeById === 'function' ? typeById(kind) : null) || { ar: 'محاضرة', en: 'Lecture' };
+      var noun = I18N.lang() === 'ar' ? ty.ar : ty.en;
+      base = n ? noun + ' ' + n : noun;
+    }
+    /* The course the lecture belongs to, when the record carries one: the same
+       line the doctor saw when he started it. */
+    var cn = String((s && s.courseName) || '').trim();
+    return cn ? (cn + ' \u00b7 ' + base) : base;
+  }
+  /* One fraction for a set of activity kinds. The denominator is the plan: how
+     many lectures the course is meant to hold, from the institution's own
+     Courses list, so a student is measured against the term and not against
+     however many lectures happened to be recorded. A course whose Lectures cell
+     is empty keeps the older rule and divides by what was recorded, and a
+     lecture that was never recorded is not an absence either way. The numerator
+     stays the sessions the student was expected in and missed. */
+  function absenceOfKinds(studentId, kinds, course) {
+    var id = String(studentId || '').trim();
+    var held = 0, missed = 0, heldByKind = {};
+    (db.sessions || []).forEach(function (s) {
+      if (!sessionHeld(s)) return;
+      var kind = activityKind(s);
+      if (kinds.indexOf(kind) < 0) return;
+      if (course && (sessionCourse(s) || ui('No course', 'بدون كورس')) !== course) return;
+      if (expectedIds(s).indexOf(id) < 0) return;
+      held++;
+      heldByKind[kind] = (heldByKind[kind] || 0) + 1;
+      var there = attendanceFor(s.Id).some(function (a) { return String(a.field_1 || '').trim() === id; });
+      if (!there) missed++;
+    });
+    /* The plan covers lectures. Sections, labs and practicals keep the plan the
+       app has always used for them until the sheet counts them too. */
+    var denom = 0, fromPlan = false;
+    kinds.forEach(function (k) {
+      var p = (k === 'lecture') ? courseLectures(course) : null;
+      if (p != null) { denom += p; fromPlan = true; }
+      else denom += (heldByKind[k] || 0);
+    });
+    return { held: held, missed: missed, planned: denom, fromPlan: fromPlan,
+      rate: denom ? missed / denom : 0 };
+  }
+  /* Lectures and sections are one scale; lab and practical each their own. */
+  function absenceKinds() { return { lecture: ['lecture', 'section'], lab: ['lab'], practical: ['practical'] }; }
+  function presentCount(rows, expected) {
+    var roster = new Set(expected), checked = new Set();
+    rows.forEach(function (a) {
+      var id = String(a.field_1 || '').trim();
+      if (roster.has(id)) checked.add(id);
+    });
+    return checked.size;
+  }
+  function studentById(id) {
+    var want = String(id || '').trim();
+    for (var i = 0; i < db.students.length; i++) if (String(db.students[i].field_1).trim() === want) return db.students[i];
+    return null;
+  }
+  function sessionsOfRoster(id) {
+    return db.sessions.filter(function (s) { return String(s.rosterId || '') === String(id); });
+  }
+
+  function todaySessions() {
+    var t = todayISO();
+    return db.sessions.filter(function (s) { return s.field_2 === t; });
+  }
+  function isEnded(s) { return !!(s.field_4 && String(s.field_4).trim()); }
+
+  /* ---------------- cloud sync: Google Sheets web app ----------------
+     Optional, and off until a link is saved. With no link, flow() above is
+     still the only store and nothing leaves the device. With a link, the
+     students list is pulled when the app opens and every check-in is posted
+     to the sheet. A check-in that cannot be sent stays in a queue on this
+     device and is retried until the sheet acknowledges it, so nothing is
+     lost and nothing is written twice: the sheet keeps one row per student
+     per lecture. */
+  var LS_CLOUD = 'att.cloud.v1.' + PROFILE_ID;
+  var LS_QUEUE = 'att.queue.v1.' + PROFILE_ID;
+  var CLOUD_TIMEOUT = 12000;
+
+  /* The sheet this institution talks to: the profile's own when it has one, the
+     build's otherwise. Two institutions on one phone never share a sheet. */
+  function sheetExec() {
+    return String((PROFILE.cloud && PROFILE.cloud.exec) || (BRAND.cloud && BRAND.cloud.exec) || '').trim();
+  }
+  function sheetKeySeed() {
+    return String((PROFILE.cloud && PROFILE.cloud.key) || (BRAND.cloud && BRAND.cloud.key) || '').trim();
+  }
+
+  var cloud = {
+    cfg: lsGet(LS_CLOUD, {
+      url: sheetExec(),
+      key: '', connected: false, lastSync: 0, lastError: '', keyError: false, students: 0
+    }),
+    sending: false,
+    retryTimer: null,
+    retryDelay: 0,
+    staleShown: false
+  };
+
+  function cloudSave() { lsSet(LS_CLOUD, cloud.cfg); }
+  /* A deployment handed to a whole faculty can carry its App Key in the config,
+     so a fresh install starts with the key already in place. A key typed on the
+     device always wins, and nothing counts as connected until the sheet
+     answers: this only fills the field on the connect screen. */
+  if (sheetKeySeed() && !cloud.cfg.key) {
+    cloud.cfg.key = sheetKeySeed();
+    cloudSave();
+  }
+  function cloudUrl() { return String(cloud.cfg.url || '').trim(); }
+  function cloudKeyVal() { return String(cloud.cfg.key || '').trim(); }
+  function cloudOn() { return !!(cloud.cfg.connected && cloudUrl()); }
+  /* The App Key rides on every request, GET or POST, so one place adds it. */
+  function withKey(url) {
+    var k = cloudKeyVal();
+    if (!k) return url;
+    var join = url.indexOf('?') < 0 ? '?' : '&';
+    return url + join + 'key=' + encodeURIComponent(k);
+  }
+  /* A refusal from the sheet about the key is worth showing on any screen, so
+     every answer passes through here. */
+  function noteKeyAnswer(j) {
+    if (!j || typeof j !== 'object') return;
+    if (j.code === 'BAD_KEY' && !cloud.cfg.keyError) { cloud.cfg.keyError = true; cloudSave(); }
+    else if (j.ok === true && cloud.cfg.keyError) { cloud.cfg.keyError = false; cloudSave(); }
+  }
+  function queueList() { return lsGet(LS_QUEUE, []); }
+  function queueSet(list) { lsSet(LS_QUEUE, list); }
+  function queueCount() { return queueList().length; }
+  function cloudKey(rec) { return [rec.date, rec.lecture, rec.studentId].join('|'); }
+
+  function cloudStatusLine() {
+    if (!cloudOn()) return 'Google Sheets \u00b7 not connected';
+    var q = queueCount();
+    return 'Google Sheets \u00b7 connected' + (q ? ' \u00b7 ' + q + ' waiting' : '');
+  }
+
+  function fmtWhen(ts) {
+    if (!ts) return '';
+    var d = new Date(ts);
+    return fmtDateShort(todayISO(d)) + ' \u00b7 ' + pad(d.getHours()) + ':' + pad(d.getMinutes());
+  }
+
+  function cloudNote() {
+    var n = queueCount();
+    if (!n) return '';
+    var why = cloud.cfg.lastError ? ' \u00b7 ' + esc(cloud.cfg.lastError) : '';
+    return '<button class="syncnote" id="syncNote" type="button">' +
+      n + ' check-in' + (n === 1 ? '' : 's') + ' waiting to sync' + why + ' \u00b7 Tap to retry</button>';
+  }
+  /* Connected, but the sheet has not answered since. The device keeps working;
+     the warning stays on Home until an answer actually comes back, so a doctor
+     never believes a lecture reached a sheet that is refusing every call. */
+  function cloudStale() { return !!(cloudOn() && cloud.cfg.lastError); }
+  function cloudStaleNote() {
+    cloud.staleShown = cloudStale();
+    if (!cloudStale()) return '';
+    return '<p class="cloudstale">' +
+      esc('The sheet is not answering. Check-ins stay on this phone and go up when it does.') + '</p>';
+  }
+
+  /* A doctor should never have to leave Home to find out the sheet stopped
+     answering, so the line is redrawn the moment its state changes. */
+  function cloudStaleSync() {
+    var now = cloudStale();
+    if (now === cloud.staleShown) return;
+    cloud.staleShown = now;
+    if (route.name === 'home') go({ name: 'home' });
+  }
+
+  function cloudBindNote() {
+    var el = document.getElementById('syncNote');
+    if (el) el.addEventListener('click', function () { cloudFlush(); toast('Trying to sync\u2026'); });
+  }
+  function cloudRefreshNote() {
+    var el = document.getElementById('syncNote');
+    if (!el) return;
+    var n = queueCount();
+    if (!n) { if (el.parentNode) el.parentNode.removeChild(el); return; }
+    el.textContent = n + ' check-in' + (n === 1 ? '' : 's') + ' waiting to sync' +
+      (cloud.cfg.lastError ? ' \u00b7 ' + cloud.cfg.lastError : '') + ' \u00b7 Tap to retry';
+  }
+
+  /* One request helper for both directions. Apps Script answers a POST with a
+     redirect to googleusercontent; fetch follows it and reads the JSON. */
+  function cloudFetch(url, opts) {
+    url = withKey(url);
+    var ctl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+    var timer = setTimeout(function () { if (ctl) { try { ctl.abort(); } catch (e) { } } }, CLOUD_TIMEOUT);
+    opts = opts || {};
+    if (ctl) opts.signal = ctl.signal;
+    opts.cache = 'no-store';
+    return fetch(url, opts).then(function (r) {
+      clearTimeout(timer);
+      return r.text().then(function (t) { return { ok: r.ok, status: r.status, text: t }; });
+    }, function (e) {
+      clearTimeout(timer);
+      throw new Error(e && e.name === 'AbortError' ? 'The sheet took too long to answer' : 'No connection to the sheet');
+    });
+  }
+
+  /* A Web App on Apps Script always answers 200, but a server that does set a
+     status still sends the JSON, so the body is read first either way. */
+  function parseSheetJson(res) {
+    var t = String(res.text || '').replace(/^\)\]\}'\s*/, '').trim();
+    var j = null;
+    try { j = JSON.parse(t); } catch (e) { j = null; }
+    if (j && typeof j === 'object') { noteKeyAnswer(j); return j; }
+    if (!res.ok) throw new Error('The sheet did not answer properly');
+    throw new Error('The link did not answer with sheet data. Check it is the Web App link and that access is set to anyone.');
+  }
+
+  function cloudJson(res) {
+    var j = parseSheetJson(res);
+    if (j.ok === false) throw new Error(j.error || 'The sheet refused the request');
+    /* It answered: whatever was wrong before is over, and the warning goes. */
+    if (cloud.cfg.lastError) {
+      cloud.cfg.lastError = '';
+      cloudSave();
+      cloudStaleSync();
+    }
+    return j;
+  }
+
+
+  /* The trial answers the app's own questions itself. The hall is open on the
+     demo lecture, and every count comes from the check-ins this device holds:
+     no request is made, and no address is called. */
+  function demoAnswer(action, extra) {
+    var live = liveSessions()[0] || null;
+    var rows = live ? attendanceFor(live.Id) : [];
+    var here = {};
+    rows.forEach(function (a) { here[String(a.field_1 || '').trim()] = 1; });
+    var ids = live ? expectedIds(live) : [];
+    var win = live ? {
+      key: String(live.Id), course: String(live.field_1 || ''), open: true,
+      opensAt: live.field_2 + 'T' + (live.field_3 || '00:00') + ':00',
+      closesAt: live.field_2 + 'T23:59:00',
+      date: live.field_2, hall: true, lat: 30.0, lng: 31.0, radius: 100
+    } : null;
+    if (action === 'student_open') return Promise.resolve({ ok: true, windows: win ? [win] : [] });
+    if (action === 'regstate') return Promise.resolve({ ok: true, window: win });
+    if (action === 'lecturestate') {
+      var students = ids.map(function (id) {
+        var st = null;
+        for (var i = 0; i < (db.students || []).length; i++) {
+          if (String(db.students[i].field_1) === String(id)) { st = db.students[i]; break; }
+        }
+        return { id: id, name: (st && st.Title) || id, state: here[id] ? 'confirmed' : 'not-confirmed' };
+      });
+      return Promise.resolve({
+        ok: true,
+        counts: {
+          registered: rows.length, confirmed: rows.length, notConfirmed: 0, refused: 0,
+          review: 0, present: rows.length, absent: Math.max(ids.length - rows.length, 0),
+          total: ids.length
+        },
+        students: students
+      });
+    }
+    return Promise.resolve({ ok: true });
+  }
+
+  function cloudGet(action, extra) {
+    if (demoOn()) return demoAnswer(action, extra);
+    var u = cloudUrl();
+    if (!u) return Promise.reject(new Error('No link saved'));
+    var join = u.indexOf('?') < 0 ? '?' : '&';
+    return cloudFetch(u + join + 'action=' + encodeURIComponent(action) + (extra ? '&' + extra : ''), { method: 'GET' }).then(cloudJson);
+  }
+
+  function cloudPost(recs) {
+    var u = cloudUrl();
+    var body = JSON.stringify({ action: 'checkin', items: recs });
+    var join = u.indexOf('?') < 0 ? '?' : '&';
+    /* text/plain keeps this a simple request: no preflight, which Apps Script
+       cannot answer. If the POST is blocked anyway, the same payload goes
+       through as a GET. Either way the sheet dedupes, so a retry is safe. */
+    return cloudFetch(u, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: body })
+      .then(cloudJson)
+      .catch(function () {
+        return cloudFetch(u + join + 'action=checkin&data=' + encodeURIComponent(body), { method: 'GET' }).then(cloudJson);
+      });
+  }
+
+  /* The sheet is the list: it replaces the students on this device. An empty
+     answer never wipes them. */
+  function cloudPullStudents() {
+    return cloudGet('students').then(function (j) {
+      var rows = j.students || [];
+      var fromSheet = [];
+      rows.forEach(function (r, i) {
+        var id = String(r && r.id != null ? r.id : '').trim();
+        if (!id) return;
+        var code = String(r.code == null ? '' : r.code).trim();
+        fromSheet.push({
+          Id: 800000 + i,
+          Title: String(r.name == null ? '' : r.name).trim() || id,
+          field_1: id,
+          field_2: code,
+          QRCode: code,
+          group: String(r.group == null ? '' : r.group).trim(),
+          level: String((r.level != null ? r.level : (r.year != null ? r.year : (r.Level != null ? r.Level : (r.LevelName != null ? r.LevelName : (r.grade != null ? r.grade : ''))))) || '').trim()
+        });
+      });
+      if (j.groups && typeof j.groups === 'object') { db.groups = j.groups; lsSet(LS_GROUPS, j.groups); }
+      if (!fromSheet.length) return 0;
+      var d = lsGet(LS_DB, { sessions: [], students: [], attendance: [] });
+      d.students = fromSheet;
+      lsSet(LS_DB, d);
+      db.students = fromSheet;
+      cloud.cfg.lastSync = Date.now();
+      cloud.cfg.students = fromSheet.length;
+      cloud.cfg.lastError = '';
+      cloudSave();
+      cloudStaleSync();
+      return fromSheet.length;
+    });
+  }
+
+  function cloudQueue(rec) {
+    if (!cloudOn()) return;
+    /* A row carries the doctor's number and nothing secret: the sheet takes the
+       Doctor ID on its own. */
+    if (rec) delete rec.pin;
+    var key = cloudKey(rec);
+    var q = queueList();
+    for (var i = 0; i < q.length; i++) if (q[i].key === key) { cloudFlush(); return; }
+    q.push({ key: key, rec: rec, tries: 0, ts: Date.now() });
+    queueSet(q);
+    cloudFlush();
+  }
+
+  function cloudFlush() {
+    if (!cloudOn() || cloud.sending) return;
+    var q = queueList();
+    if (!q.length) return;
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) { cloudScheduleRetry(); return; }
+    cloud.sending = true;
+    var batch = q.slice(0, 20);
+    var mine = String((db.me && db.me.id) || '').toLowerCase();
+    cloudPost(batch.map(function (i) {
+      return Object.assign({}, i.rec || {});
+    })).then(function (j) {
+      /* The sheet answers in the order it was asked, and normalises the key,
+         so an answer is matched by position first and by key second. */
+      var done = {};
+      var refused = [];
+      (j.results || []).forEach(function (r, i) {
+        if (!r) return;
+        if (r.added || r.duplicate) {
+          if (batch[i]) done[batch[i].key] = 1;
+          if (r.key) done[r.key] = 1;
+          return;
+        }
+        /* The sheet answered and said no: retrying would say no again, so the
+           record leaves the queue and the doctor is told why. */
+        if (r.error) {
+          refused.push(r.error);
+          if (batch[i]) done[batch[i].key] = 1;
+          if (r.key) done[r.key] = 1;
+        }
+      });
+      var left = [];
+      queueList().forEach(function (item) {
+        if (done[item.key]) return;
+        item.tries = (item.tries || 0) + 1;
+        left.push(item);
+      });
+      queueSet(left);
+      cloud.cfg.lastSync = Date.now();
+      cloud.cfg.lastError = refused.length
+        ? refused.length + ' check-in' + (refused.length === 1 ? '' : 's') + ' refused by the sheet: ' + refused[0]
+        : (left.length ? 'Some check-ins are still waiting' : '');
+      cloudSave();
+      cloud.sending = false;
+      cloud.retryDelay = 0;
+      cloudRefreshNote();
+      cloudStaleSync();
+      if (refused.length) toast(cloud.cfg.lastError, 'err');
+      if (left.length) cloudScheduleRetry();
+    }).catch(function (e) {
+      cloud.sending = false;
+      cloud.cfg.lastError = (e && e.message) || 'Could not reach the sheet';
+      cloudSave();
+      cloudScheduleRetry();
+      cloudRefreshNote();
+      cloudStaleSync();
+    });
+  }
+
+  function cloudScheduleRetry() {
+    if (cloud.retryTimer) return;
+    cloud.retryDelay = cloud.retryDelay ? Math.min(cloud.retryDelay * 2, 300000) : 15000;
+    cloud.retryTimer = setTimeout(function () { cloud.retryTimer = null; cloudFlush(); }, cloud.retryDelay);
+  }
+
+  /* The sheet may have the switch the other way round from this device: an
+     identity typed by hand is valid again as soon as it says OFF. */
+  function syncSettingsRoute() {
+    if (route.name !== 'signin') return;
+    if (db.me && entryRoute().name === 'home') return go({ name: 'home' });
+    renderSignIn();
+  }
+
+  /* The tab can promote or demote a doctor after they signed in. This only
+     updates the name and the admin flag; it never signs anyone out mid-lecture. */
+  function cloudDoctorRefresh() {
+    if (!cloudOn() || !db.me || !db.me.id) return Promise.resolve();
+    return cloudAsk('doctor', 'id=' + encodeURIComponent(db.me.id)).then(function (j) {
+      if (!j || !j.ok || !j.doctor) return;
+      var known = typeof j.doctor.role === 'string' || typeof j.doctor.admin === 'boolean';
+      var legacy = known ? false : !!(db.me && db.me.legacy);
+      var role = known ? (j.doctor.role || (j.doctor.admin ? 'Admin' : 'Doctor')) : 'Admin';
+      var admin = role === 'Admin';
+      var anyAdmin = typeof j.anyAdmin === 'boolean' ? j.anyAdmin : admin;
+      var name = String(j.doctor.name || db.me.name || '').trim();
+      if (role === roleOf() && anyAdmin === db.me.anyAdmin && legacy === !!db.me.legacy && name === db.me.name) return;
+      var next = Object.assign({}, db.me, { name: name || db.me.name, role: role, admin: admin, anyAdmin: anyAdmin, legacy: legacy });
+      meSet(next);
+      if (route.name === 'sheets') go({ name: 'sheets' });
+      else if (route.name === 'home') go({ name: 'home' });
+      else if (route.name === 'settings' && !db.me) go({ name: 'sheets' });
+    }).catch(function () { });
+  }
+
+  function cloudInit() {
+    window.addEventListener('online', function () {
+      cloudSettings().then(syncSettingsRoute);
+      cloud.retryDelay = 0;
+      cloudFlush();
+      if (!cloudOn()) return;
+      cloudPullStudents().then(function (n) {
+        if (n && route.name === 'home') go({ name: 'home' });
+      }).catch(function () { });
+    });
+    if (!cloudOn()) return;
+    cloudSettings().then(syncSettingsRoute);
+    cloudDoctorRefresh();
+    cloudPullStudents().then(function (n) {
+      if (n && route.name === 'home') go({ name: 'home' });
+    }).catch(function (e) {
+      cloud.cfg.lastError = (e && e.message) || 'Could not reach the sheet';
+      cloudSave();
+      cloudStaleSync();
+    }).then(function () { cloudFlush(); });
+  }
+
+  /* ---------------- doctor identity ----------------
+     A doctor signs in once with the Doctor ID from the Doctors tab of the
+     connected sheet. The device keeps the name and the ID, so the app opens
+     straight on the lectures after that, online or not. With no Doctors tab,
+     or with no connection, the doctor can type a name instead and the app
+     marks it as not verified. */
+  var signin = { view: 'id', busy: false, error: '', note: '', id: '', name: '' };
+
+  /* The one switch that is not stored on the device: it lives in the sheet's
+     Settings tab, so every phone follows it. The device keeps the last value
+     it read, which is what it uses while it is offline. */
+  var appSet = { requireDoctorId: true };
+  function appSetLoad() {
+    var v = lsGet(LS_SET, null);
+    if (v && typeof v.requireDoctorId === 'boolean') appSet.requireDoctorId = v.requireDoctorId;
+  }
+  function appSetSave() { lsSet(LS_SET, { requireDoctorId: appSet.requireDoctorId, at: Date.now() }); }
+  function requireId() { return appSet.requireDoctorId !== false; }
+
+  function cloudSettings() {
+    if (!cloudOn()) return Promise.resolve(appSet.requireDoctorId);
+    return cloudGet('settings').then(function (j) {
+      var v = j && j.settings ? j.settings.requireDoctorId : undefined;
+      if (typeof v === 'boolean') { appSet.requireDoctorId = v; appSetSave(); }
+      return appSet.requireDoctorId;
+    }).catch(function () { return appSet.requireDoctorId; });
+  }
+
+  function cloudSetRequire(v) {
+    var u = cloudUrl();
+    if (!u) return Promise.reject(new Error('No link saved'));
+    var who = (db.me && db.me.id) || '';
+    var body = JSON.stringify({ action: 'settings', doctorId: who, settings: { requireDoctorId: !!v } });
+    var join = u.indexOf('?') < 0 ? '?' : '&';
+    return cloudFetch(u, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: body })
+      .then(cloudJson)
+      .catch(function () {
+        return cloudFetch(u + join + 'action=settings&id=' + encodeURIComponent(who) +
+          '&data=' + encodeURIComponent(body), { method: 'GET' }).then(cloudJson);
+      });
+  }
+
+  function meGet() {
+    var m = lsGet(LS_ME, null);
+    if (m && 'pin' in m) { delete m.pin; lsSet(LS_ME, m); }
+    return (m && String(m.name || '').trim()) ? m : null;
+  }
+
+  /* A build before this one saved the PIN on the device, in the doctor record
+     and in every queued check-in. This clears both, once, on the first open of
+     this version. Nothing else on the device carries a PIN. */
+  function scrubStoredPins() {
+    try {
+      var me = lsGet(LS_ME, null);
+      if (me && 'pin' in me) { delete me.pin; lsSet(LS_ME, me); }
+      var q = queueList(), dirty = false;
+      q.forEach(function (it) {
+        if (it && it.rec && 'pin' in it.rec) { delete it.rec.pin; dirty = true; }
+      });
+      if (dirty) queueSet(q);
+      var ro = lsGet(LS_ROSTERS, []), rd = false;
+      (Array.isArray(ro) ? ro : []).forEach(function (r) { if (r && 'pin' in r) { delete r.pin; rd = true; } });
+      if (rd) lsSet(LS_ROSTERS, ro);
+    } catch (e) { }
+  }
+  function meSet(m) {
+    var save = Object.assign({}, m);
+    delete save.pin;
+    lsSet(LS_ME, save);
+    db.me = save;
+    db.doctor = save.name || '';
+    try { localStorage.setItem(LS_DOCTOR, db.doctor); } catch (e) { }
+  }
+  function meClear() {
+    try { localStorage.removeItem(LS_ME); localStorage.removeItem(LS_DOCTOR); } catch (e) { }
+    db.me = null;
+    db.doctor = '';
+    team = { loaded: false, loading: false, list: [], error: '', edit: '', busy: false };
+  }
+  function meVerified() { return !!(db.me && db.me.verified && db.me.id); }
+  /* Admin | Supervisor | Doctor, as the sheet says. */
+  /* ---------------- live now ----------------
+     Nobody pings anything. A lecture is live while it has a start time and no
+     end time, which is the record the app already writes. The sheet is only
+     read when an Admin or a Supervisor opens the screen, and only to add the
+     check-ins that other doctors' phones wrote. */
+  var nowState = { loading: false, rows: null, error: '', at: 0 };
+
+  function roleOf() {
+    var m = db.me;
+    if (!m) return '';
+    /* An older Code.gs says nothing about permissions. The app then behaves as
+       it did before roles existed, and Settings says a redeploy is needed. */
+    if (m.legacy) return 'Admin';
+    if (m.role) return m.role;
+    return m.admin ? 'Admin' : 'Doctor';
+  }
+  /* The Settings screen and the team belong to the Admin. */
+  function isAdmin() { return !!(meVerified() && roleOf() === 'Admin'); }
+  /* Reports and exporting: Admin, Supervisor, or a head of department, who
+     reads them and changes nothing. Merging other doctors' sheets stays with
+     the Admin and the Supervisor because it writes. */
+  function canReport() { var r = roleOf(); return meVerified() && (r === 'Admin' || r === 'Supervisor' || r === 'DeptHead'); }
+  /* Sending a message writes a row in the sheet, and the script allows an Admin
+     and a Supervisor only (Code.gs sendMessage_). The button follows the same
+     rule, so a head of department is never offered a button that answers
+     FORBIDDEN. */
+  function canMessage() { var r = roleOf(); return meVerified() && (r === 'Admin' || r === 'Supervisor'); }
+  /* Connecting, disconnecting, syncing and sending the queue all change what
+     this phone does with the sheet: the Admin's, not a reader's. */
+  function canConnect() { return isAdmin(); }
+  /* A lecture belongs to the doctor who started it: its Doctor ID, or its name
+     on a lecture recorded before IDs were asked for. */
+  function myLecture(s) {
+    if (!s || !db.me) return false;
+    var myId = String(db.me.id || '').trim().toLowerCase();
+    var owner = String(s.DoctorId || '').trim().toLowerCase();
+    if (owner) return !!(myId && owner === myId);
+    var mine = String(db.me.name || '').trim().toLowerCase();
+    var his = String(s.DoctorName || '').trim().toLowerCase();
+    return !!(mine && his && mine === his);
+  }
+  /* An Admin or a Supervisor reads every doctor's lectures on the device; a
+     doctor reads his own. On a shared phone that is the difference between a
+     report of the day and a report of the department. */
+  function seesEveryDoctor() { var r = roleOf(); return meVerified() && (r === 'Admin' || r === 'Supervisor'); }
+  /* A head of department reads only: every write is hidden or refused. */
+  function readOnlyRole() { return roleOf() === 'DeptHead'; }
+  /* The role as the doctor reads it, in the language of the app. */
+  function roleLabel(r) {
+    var v = String(r || '');
+    if (v === 'Admin') return ui('Admin', 'أدمن');
+    if (v === 'Supervisor') return ui('Supervisor', 'مشرف');
+    if (v === 'DeptHead') return ui('DeptHead', 'رئيس قسم');
+    if (v === 'Student') return ui('Student', 'طالب');
+    if (v === 'Doctor') return ui('Doctor', 'دكتور');
+    return v;
+  }
+  function settingsLine() {
+    var who = db.me && db.me.name ? db.me.name : 'No doctor';
+    return who + ' \u00b7 ' + (cloudOn() ? 'Sheets connected' : 'Sheets off');
+  }
+
+  /* A GET that hands back the sheet's own answer even when it says no: the
+     sign-in screen needs the difference between a wrong ID and no connection. */
+  function looseJson(res) {
+    return parseSheetJson(res);
+  }
+
+  function cloudAsk(action, extra) {
+    var u = cloudUrl();
+    if (!u) return Promise.reject(new Error('No link saved'));
+    var join = u.indexOf('?') < 0 ? '?' : '&';
+    return cloudFetch(u + join + 'action=' + encodeURIComponent(action) + (extra ? '&' + extra : ''), { method: 'GET' })
+      .then(looseJson);
+  }
+
+  function doctorSignIn(id) {
+    if (!cloudOn()) return Promise.resolve({ ok: false, code: 'OFFLINE', error: 'Google Sheets is not connected' });
+    var u = cloudUrl();
+    var body = JSON.stringify({ action: 'doctor', id: id });
+    var join = u.indexOf('?') < 0 ? '?' : '&';
+    return cloudFetch(u, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: body })
+      .then(looseJson)
+      .catch(function () {
+        return cloudFetch(u + join + 'action=doctor&id=' + encodeURIComponent(id) +
+          '&data=' + encodeURIComponent(body), { method: 'GET' }).then(looseJson);
+      })
+      .then(function (j) {
+      if (j && j.ok && j.doctor) {
+        return { ok: true, doctor: {
+          id: String(j.doctor.id == null ? id : j.doctor.id).trim() || String(id),
+          name: String(j.doctor.name || '').trim() || String(id),
+          role: j.doctor.role || (j.doctor.admin ? 'Admin' : (j.doctor.role === undefined ? '' : j.doctor.role)),
+          admin: !!j.doctor.admin,
+          /* undefined when the deployed script is older than the role column:
+             the app then shows no Settings row and no warning either way. */
+          anyAdmin: typeof j.anyAdmin === 'boolean'
+            ? j.anyAdmin
+            : (typeof j.doctor.admin === 'boolean' ? !!j.doctor.admin : undefined),
+          /* Active, or Frozen by an Admin. An older script says nothing, and
+             the app then treats the account as active. */
+          title: String(j.doctor.title || ''),
+          status: String(j.doctor.status || 'Active'),
+          statusNote: String(j.doctor.statusNote || ''),
+          /* true when the deployed script is older than roles: it answers with
+             an id and a name and nothing about permissions. */
+          legacy: !(typeof j.doctor.role === 'string' || typeof j.doctor.admin === 'boolean')
+        } };
+      }
+      var msg = (j && j.error) || 'Could not sign in';
+      var code = (j && j.code) || (/unknown action/i.test(msg) ? 'UNSUPPORTED' : 'ERROR');
+      return { ok: false, code: code, error: msg };
+    }, function (e) {
+      return { ok: false, code: 'OFFLINE', error: (e && e.message) || 'No connection to the sheet' };
+    });
+  }
+
+  /* ---------------- icons ---------------- */
+  var ICON_NOW = '<svg viewBox="0 0 30 38" aria-hidden="true"><g fill="none" stroke="' + C.ink + '" stroke-width="2.8" stroke-linecap="round"><circle cx="15" cy="19" r="4.4"/><path d="M7.4 11.4a11.6 11.6 0 0 0 0 15.2M22.6 11.4a11.6 11.6 0 0 1 0 15.2"/></g></svg>';
+  var ICON_DOC = '<svg viewBox="0 0 30 38" aria-hidden="true"><rect x="1.4" y="1.4" width="27.2" height="35.2" rx="4.6" fill="none" stroke="' + C.ink + '" stroke-width="2.8"/><path d="M8 12.5h14M8 19h14M8 25.5h9" stroke="' + C.ink + '" stroke-width="2.8" stroke-linecap="round"/></svg>';
+  var ICON_BACK = '<svg viewBox="0 0 34 34" aria-hidden="true"><path d="M23 1.5 6.5 17 23 32.5" fill="none" stroke="currentColor" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  var ICON_CHEV = '<svg class="chev" viewBox="0 0 34 34" aria-hidden="true"><path d="M11 3 24 17 11 31" fill="none" stroke="' + C.label + '" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  var ICON_TICK = '<svg viewBox="0 0 45 45" aria-hidden="true"><path d="M11 23.5 19 31.5 34 15" fill="none" stroke="' + C.ok + '" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  var ICON_DASH = '<svg viewBox="0 0 45 45" aria-hidden="true"><path d="M14 22.5h17" fill="none" stroke="' + C.label + '" stroke-width="3.4" stroke-linecap="round"/></svg>';
+  var ICON_CLOSE = '<svg viewBox="0 0 40 40" aria-hidden="true"><path d="M11 11l18 18M29 11L11 29" fill="none" stroke="#fff" stroke-width="3.6" stroke-linecap="round"/></svg>';
+  var ICON_CLOCK = '<svg viewBox="0 0 26 26" aria-hidden="true"><circle cx="13" cy="13" r="11.2" fill="none" stroke="' + C.label + '" stroke-width="2.1"/><path d="M13 6.6v6.9l4.3 2.6" fill="none" stroke="' + C.label + '" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  var ICON_SCAN = '<svg viewBox="0 0 46 46" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 15V9.5A6 6 0 0 1 9.5 3.5H15"/><path d="M31 3.5h5.5a6 6 0 0 1 6 6V15"/><path d="M42.5 31v5.5a6 6 0 0 1-6 6H31"/><path d="M15 42.5H9.5a6 6 0 0 1-6-6V31"/></g><rect x="16.5" y="16.5" width="13" height="13" rx="3.4" fill="currentColor"/></svg>';
+  var ICON_NOENTRY = '<svg viewBox="0 0 34 34" aria-hidden="true"><circle cx="17" cy="17" r="12.2" fill="none" stroke="currentColor" stroke-width="3"/><path d="M8.7 25.3 25.3 8.7" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg>';
+  var ICON_UNDO = '<svg viewBox="0 0 34 34" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M7.6 17a9.4 9.4 0 0 1 16-6.7l3.2 3.1"/><path d="M26.8 5.6v8.1h-8.1"/><path d="M26.4 17a9.4 9.4 0 0 1-16 6.7L7.2 20.6"/><path d="M7.2 28.4v-8.1h8.1"/></g></svg>';
+
+  /* ---------------- views ---------------- */
+  /* Minutes since a lecture started. A lecture from an earlier day counts as
+     older than a day, so a forgotten one keeps showing as a warning. */
+  function minutesSinceStart(s) {
+    var parts = String(s.field_3 || '0:00').split(':');
+    var start = (parseInt(parts[0], 10) || 0) * 60 + (parseInt(parts[1], 10) || 0);
+    var now = new Date();
+    var nowM = now.getHours() * 60 + now.getMinutes();
+    var day = String(s.field_2 || '');
+    var today = todayISO();
+    if (day === today) return nowM - start;
+    var diff = Math.round((new Date(today + 'T00:00:00') - new Date(day + 'T00:00:00')) / 86400000);
+    if (!isFinite(diff)) return nowM - start;
+    return diff * 1440 + (nowM - start);
+  }
+
+  /* Every lecture that has not been ended, newest first. */
+  function liveSessions() {
+    return db.sessions.filter(function (s) { return !isEnded(s); })
+      .sort(function (a, b) { return minutesSinceStart(a) - minutesSinceStart(b); });
+  }
+
+  /* Check-ins per lecture: what this device recorded, plus what the sheet says
+     for the same lecture and date (other doctors' phones write there). */
+  function checkinCountFor(s, sheetRows) {
+    var local = attendanceFor(s.Id).length;
+    if (!sheetRows || !sheetRows.length) return local;
+    var seen = {}, n = 0;
+    attendanceFor(s.Id).forEach(function (a) { seen[String(a.field_1 || '').trim()] = 1; });
+    sheetRows.forEach(function (r) {
+      if (String(r.lecture || '') !== String(s.field_1 || '')) return;
+      if (String(r.date || '') !== String(s.field_2 || '')) return;
+      var sid = String(r.studentId || '').trim();
+      if (!sid || seen[sid]) return;
+      seen[sid] = 1;
+      n++;
+    });
+    return local + n;
+  }
+
+  /* The last check-in of every doctor today: the local rows (with the doctor
+     taken from their lecture) and the sheet rows, which carry it directly. */
+  function lastCheckinByDoctor(sheetRows) {
+    var today = todayISO();
+    var byId = {};
+    function put(id, name, hm) {
+      if (!id && !name) return;
+      var k = String(id || name);
+      if (!byId[k] || String(hm) > String(byId[k].hm)) byId[k] = { id: id, name: name, hm: hm };
+    }
+    db.sessions.forEach(function (s) {
+      if (String(s.field_2) !== today) return;
+      attendanceFor(s.Id).forEach(function (a) {
+        put(s.DoctorId || s.DoctorName, s.DoctorName || '', a.field_3);
+      });
+    });
+    (sheetRows || []).forEach(function (r) {
+      if (String(r.date || '') !== today) return;
+      put(r.doctorId || r.doctor, r.doctor || '', r.time);
+    });
+    return Object.keys(byId).map(function (k) { return byId[k]; })
+      .sort(function (a, b) { return String(b.hm).localeCompare(String(a.hm)); });
+  }
+
+  function nowSummary(sheetRows) {
+    var live = liveSessions();
+    var late = live.filter(function (s) { return minutesSinceStart(s) > 120; });
+    return { live: live, late: late, count: live.length };
+  }
+
+  /* The one-line card at the top of Home. Admin and Supervisor only. */
+  /* The Live now permission: an Admin always sees it, everyone else needs the
+     Live now cell in the Doctors tab to say Yes. */
+  function canSeeNow() {
+    if (!meVerified()) return false;
+    if (roleOf() === 'Admin') return true;
+    return !!(db.me && db.me.live);
+  }
+
+  function nowCard() {
+    if (!canSeeNow()) return '';
+    var sum = nowSummary(nowState.rows);
+    var warn = sum.late.length ? '<span class="nowwarn">' + sum.late.length + ' over 2h</span>' : '';
+    return '<a class="nowcard' + (sum.count ? ' on' : '') + '" data-nav="now" href="#">' +
+      '<span class="nowdot"></span>' +
+      '<span class="nowtext"><b>Live lectures now: ' + sum.count + '</b>' + warn + '</span>' +
+      '<span class="chev">' + ICON_CHEV + '</span></a>';
+  }
+
+  function renderNow() {
+    if (!canSeeNow()) {
+      toast('Live lectures are not switched on for your ID. Ask an admin.', 'err');
+      return renderHome();
+    }
+    var rows = nowState.rows;
+    var sum = nowSummary(rows);
+    var lectureRows = sum.live.map(function (s) {
+      var mins = minutesSinceStart(s);
+      var late = mins > 120;
+      var n = checkinCountFor(s, rows);
+      return '<li class="nowrow' + (late ? ' late' : '') + '">' +
+        '<span class="avatar">' + esc(initials(s.DoctorName || 'Doctor')) + '</span>' +
+        '<div class="who"><h2>' + (s.DoctorName ? datum(s.DoctorName) : I18N.t('Doctor')) + '</h2>' +
+        '<p>' + datum(sessionName(s)) + ' &middot; ' + esc(fmtDateShort(s.field_2)) + ui(' &middot; started ',' &middot; بدأت الساعة ') + clockLabel(s.field_3) + '</p></div>' +
+        '<span class="nowcount"><b>' + n + '</b> in</span></li>';
+    }).join('') || '<li class="nonote">No lecture is running right now.</li>';
+
+    var warnings = sum.late.map(function (s) {
+      /* bdi keeps an Arabic name from re-ordering the English sentence around it. */
+      return '<li class="nowwarnrow">' + (s.DoctorName ? datum(s.DoctorName) : I18N.t('A doctor')) + ui(' started ', ' بدأ ') +
+        datum(sessionName(s)) + ui(' at ', ' الساعة ') + clockLabel(s.field_3) + ui(' and never ended it (', ' ولسه مفتوحة (من ') +
+        Math.floor(minutesSinceStart(s) / 60) + ui('h ago).', ' ساعة).') + '</li>';
+    }).join('');
+
+    var last = lastCheckinByDoctor(rows).map(function (d) {
+      return '<li class="nowrow"><span class="avatar">' + esc(initials(d.name || 'Doctor')) + '</span>' +
+        '<div class="who"><h2>' + (d.name ? datum(d.name) : I18N.t('Doctor')) + '</h2><p>ID ' + esc(d.id || '') + '</p></div>' +
+        '<span class="nowcount">' + esc(fmtHM(d.hm)) + '</span></li>';
+    }).join('') || '<li class="nonote">No check-ins today yet.</li>';
+
+    var sheetLine = !cloudOn()
+      ? 'Only this device is counted. Connect Google Sheets to include the other doctors.'
+      : (nowState.loading ? 'Reading the sheet\u2026'
+        : (nowState.error ? 'The sheet could not be read: ' + esc(nowState.error)
+          : 'Includes the check-ins other doctors sent to the sheet.'));
+
+    app.innerHTML =
+      '<main class="screen sheets settings now">' +
+        '<div class="topbar">' +
+          '<a class="back" data-nav="settings" href="#" aria-label="Back">' + ICON_BACK + '</a>' +
+          '<div class="head-text"><h1>' + esc(ui('Live lectures now', 'محاضرات شغالة دلوقتي')) + '</h1><p>' + esc(fmtDateLong()) + '</p></div>' +
+        '</div>' +
+        '<section class="cloudcard"><p class="cstat' + (sum.count ? '' : ' bad') + '">' +
+          (sum.count ? sum.count + ' lecture' + (sum.count === 1 ? '' : 's') + ' running' : 'Nothing is running now') +
+        '</p><p class="cline">' + sheetLine + '</p></section>' +
+        (warnings ? '<section class="cloudcard warnbox"><p class="cstat bad">Started over 2 hours ago, never ended</p>' +
+          '<ul class="nowwarnlist">' + warnings + '</ul></section>' : '') +
+        '<div class="section-head"><span class="accent"></span><span class="label">RUNNING NOW</span></div>' +
+        '<ul class="list">' + lectureRows + '</ul>' +
+        '<div class="section-head"><span class="accent"></span><span class="label">LAST CHECK-IN PER DOCTOR TODAY</span></div>' +
+        '<ul class="list">' + last + '</ul>' +
+      '</main>';
+
+    if (cloudOn() && !nowState.loading && !nowState.at) loadNowSheet();
+  }
+
+  /* One read of the sheet, when the screen opens, and only for an Admin or a
+     Supervisor. Nothing is written and no phone is polled. */
+  function loadNowSheet() {
+    if (!cloudOn() || !canSeeNow()) return;
+    nowState.loading = true;
+    nowState.at = Date.now();
+    cloudGet('attendance').then(function (j) {
+      nowState.loading = false;
+      nowState.error = '';
+      nowState.rows = (j && j.rows) || [];
+      if (route.name === 'now') renderNow();
+    }, function (e) {
+      nowState.loading = false;
+      nowState.error = (e && e.message) || 'Could not reach the sheet';
+      nowState.rows = nowState.rows || [];
+      if (route.name === 'now') renderNow();
+    });
+  }
+
+
+  /* ---------------- help screens ----------------
+     Two reference screens a doctor can read on the phone, offline: what to
+     check before a lecture, and the fix for each message the app can show. */
+  /* Two lines each: what it looks like, and what to do. The rest of the
+     troubleshooting moved to the printed guide, because a doctor standing in a
+     lecture hall cannot read eight cards of the same weight. */
+  var HELP_BEFORE = [
+    { t: "Check before you start", items: [
+      "Settings: Google Sheets is connected, and Sync students now was tapped today.",
+      "Start Lecture: the roster is the right one, and its expected count is the class.",
+      "Camera allowed, phone charged, screen lock long enough."
+    ] },
+    { t: "The first minute", items: [
+      "Name the lecture, choose its roster, start.",
+      "Scan the card or type the ID. Check the name and the count after each one."
+    ] }
+  ];
+
+  var HELP_ISSUES = [
+    { t: "Camera does not open", items: [
+      "The screen stays black, or the app says the camera is blocked.",
+      "Allow the camera for this site, close other apps using it, then open Scan again."
+    ] },
+    { t: "The code is not reading", items: [
+      "The camera is on, but the card is not picked up.",
+      "Keep the whole code inside the box, steady, with enough light. If it still fails, type the student ID."
+    ] },
+    { t: "No sound or vibration", items: [
+      "A student is added and you hear nothing.",
+      "Check the name and the count on screen. Tap the screen once, and check the phone\u2019s silent switch."
+    ] },
+    { t: "Blank screen", items: [
+      "The app opens to an empty screen.",
+      "Open the link in a normal browser tab. If a new-version bar appears, tap it. Do not clear site data: it deletes the lectures on the phone."
+    ] },
+    { t: "Check-ins waiting to sync", items: [
+      "A strip says check-ins are waiting.",
+      "Tap the strip to retry. They stay on the phone until the sheet answers."
+    ] },
+    { t: "Fewer students than the class", items: [
+      "The count is lower than the roster.",
+      "Check the lecture\u2019s roster. If the sheet is connected, open Settings and tap Sync students now."
+    ] }
+  ];
+
+  /* One line to the guide and the admin, instead of a card of instructions. */
+  var HELP_ISSUES_TAIL = "Anything else: the printed guide, or ask your admin.";
+
+  var HELP_AFTER = [
+    "Tap End Lecture when attendance is finished. The lecture stays available to view or export.",
+    "Open Attendance sheets, choose the lecture and tap Export sheet (xlsx). Keep this copy even if Google Sheets is connected."
+  ];
+
+  /* One help screen: the steps around a lecture, then the messages a doctor
+     actually meets. The two screens shared most of their advice, so they are
+     one list in one place. */
+  function renderHelp() {
+    var cards = function (list, from) {
+      return list.map(function (g, i) {
+        var head = '<p class="hstep"><span class="hnum">' + (from + i) + '</span>' + esc(g.t || g.p) + '</p>' +
+          (g.msg ? '<p class="hmsg">' + esc(g.msg) + '</p>' : '');
+        var items = (g.items || g.fix || []).map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('');
+        return '<section class="hcard">' + head + '<ol class="hlist">' + items + '</ol></section>';
+      }).join('');
+    };
+    var afterCard = '<section class="hcard">' +
+      '<p class="hstep"><span class="hnum">' + (HELP_BEFORE.length + 1) + '</span>' + esc(ui('After the lecture', 'بعد المحاضرة')) + '</p>' +
+      '<ol class="hlist">' + HELP_AFTER.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ol>' +
+      '</section>';
+    /* The two rules that answer the two questions asked most: why the figure
+       is not the whole class, and where a check-in goes before it reaches the
+       sheet. Both used to sit on Home and in Settings. */
+    var notes = '<section class="hcard">' +
+      '<p class="hstep"><span class="hnum">i</span>' + esc(ui('Two rules worth knowing', 'قاعدتين تستاهل تعرفهم')) + '</p>' +
+      '<ol class="hlist">' +
+        '<li>' + esc(ui('Class attendance counts against each lecture\u2019s roster.', 'حضور كل محاضرة بيتحسب على كشفها.')) + '</li>' +
+        '<li>' + esc(ui('Attendance stays on this device. To sync new check-ins, use the Web App link and App Key from your admin.', 'الحضور بيتحفظ على الجهاز ده. لمزامنة التسجيلات الجديدة، استخدم لينك تطبيق الويب ومفتاح التطبيق من الأدمن.')) + '</li>' +
+      '</ol></section>';
+
+    app.innerHTML =
+      '<main class="screen sheets help">' +
+        '<div class="topbar">' +
+          '<a class="back" data-nav="home" href="#" aria-label="Back">' + ICON_BACK + '</a>' +
+          '<div class="head-text"><h1>' + esc(ui('Before the lecture and after it', 'قبل المحاضرة وبعدها')) + '</h1>' +
+            '<p>' + esc(ui('Five minutes before the students come in, and what to do if something goes wrong.',
+              'خمس دقايق قبل ما الطلاب يدخلوا، وإيه اللي تعمله لو حصلت مشكلة.')) + '</p></div>' +
+        '</div>' +
+        '<div class="helplist">' +
+          '<p class="hgroup">' + esc(ui('Before and after', 'قبل وبعد')) + '</p>' +
+          cards(HELP_BEFORE, 1) + afterCard +
+          '<p class="hgroup">' + esc(ui('Common issues', 'مشاكل شائعة')) + '</p>' +
+          cards(HELP_ISSUES, 1) +
+          '<p class="hnote">' + esc(HELP_ISSUES_TAIL) + '</p>' +
+          notes +
+        '</div>' +
+      '</main>';
+  }
+
+  /* A frozen doctor keeps the app working on the phone, but nothing they
+     record reaches the sheet. Saying nothing would let them finish a lecture
+     believing the record is safe, so the warning sits at the top of Home. */
+  function frozenNote() {
+    if (!db.me || String(db.me.status || '') !== 'Frozen') return '';
+    return '<section class="frozenbar">' +
+      '<p class="fhead">Your account is frozen</p>' +
+      '<p class="ftext">You can still record attendance on this phone, but nothing reaches the sheet. ' +
+        'Send this to the admin and ask them to restore it.</p>' +
+      (db.me.statusNote ? '<p class="fnote">' + esc(db.me.statusNote) + '</p>' : '') +
+      '</section>';
+  }
+
+  /* The groups the signed-in doctor teaches, as the sheet says. Empty means
+     every group: an older sheet, or an admin who teaches the whole year. */
+  function myGroups() {
+    var map = db.groups || {};
+    var id = db.me && db.me.id ? String(db.me.id).toLowerCase() : '';
+    var list = id && map[id] ? map[id] : [];
+    return Array.isArray(list) ? list : [];
+  }
+
+  function homeDayTotals(today) {
+
+    var cancelled = cancelledMap();
+    var lectures = new Map();
+    var people = new Set();
+    var expected = 0, present = 0;
+    today.forEach(function (s) {
+      if (cancelled[String(s.Id)]) return;
+      var want = new Set(expectedIds(s));
+      lectures.set(String(s.Id), { expected: want, present: new Set() });
+      expected += want.size;
+    });
+    db.attendance.forEach(function (a) {
+      var lecture = lectures.get(sessionOfKey(a.SessionStudentKey));
+      var id = String(a.field_1 || '').trim();
+      if (!lecture || !id) return;
+      people.add(id);
+      if (lecture.expected.has(id) && !lecture.present.has(id)) {
+        lecture.present.add(id);
+        present++;
+      }
+    });
+
+    // Count each person once for the day, but each expected attendance once
+    // per lecture for the ratio. One person's two lectures are two places.
+    return { people: people.size, present: present, expected: expected };
+  }
+
+  function homeDaySummary(today, counts) {
+    if (!today.length) return ''; // The lecture list already explains the empty day.
+    var expected = counts.expected, present = counts.present;
+    var ratio = expected ? present + '/' + expected + ' (' + Math.round(present * 100 / expected) + '%)' : ui('N/A', 'غير متاح');
+    var compact = Math.max(expected, counts.people) >= 1000;
+    var ratioDetail = expected ? ui('Present out of expected across today’s lectures', 'الحضور من المتوقع في محاضرات النهاردة')
+      : ui('No expected attendees', 'مفيش حضور متوقع');
+    return '<dl class="day-strip' + (compact ? ' day-strip-compact' : '') + '" data-noi18n aria-label="' + ui('Today on this device', 'النهاردة على الجهاز') + '">' +
+      '<div><dt>' + ui('Lectures', 'المحاضرات') + '</dt><dd><bdi>' + today.length + '</bdi></dd></div>' +
+      '<div><dt title="' + ui('Unique people checked in today', 'عدد الأشخاص اللي سجّلوا النهاردة بدون تكرار') + '">' + ui(compact ? 'People' : 'Checked in', 'سجّلوا') + '</dt><dd><bdi>' + counts.people + '</bdi></dd></div>' +
+      '<div><dt title="' + ratioDetail + '">' + ui(compact ? 'Rate' : 'Present', 'الحضور') + '</dt><dd><bdi id="dayRatio" dir="' + (expected ? 'ltr' : 'auto') + '">' + ratio + '</bdi></dd></div>' +
+      '</dl>';
+  }
+
+  /* ---------------- cancelling a lecture ----------------
+     One control wherever a lecture is listed, and one dialog behind it. The
+     reason is asked for because the record it leaves is the answer to "why is
+     this lecture outside the numbers?" on the accreditation report. */
   /* Only the doctor the lecture belongs to, and an Admin. The owner is the
      DoctorId the lecture was written with; a lecture from before that column
      existed falls back to the name on it. Hiding the control is not the guard:
@@ -1842,9 +3149,16 @@
      this lecture outside the numbers?" on the accreditation report. */
   function cancelBtnHtml(s, where) {
     if (!canCancelLecture(s)) return '';
+    var req = cancelReqGet(s.Id);
     var on = isCancelled(s);
+    /* A request that is still waiting is the state of the lecture: the row says
+       so, and offers no second request for the same lecture. */
+    /* The waiting state is the lecture's own pill, drawn inside the card; the
+       row needs no second control for a lecture that is already asked about. */
+    if (!isAdmin() && req && req.status === 'pending') return '';
     var label = on ? ui('Restore this lecture', 'رجّع المحاضرة دي')
-      : ui('Cancel this lecture', 'الغِ المحاضرة دي');
+      : (isAdmin() ? ui('Cancel this lecture', 'الغِ المحاضرة دي')
+        : ui('Request cancellation', 'طلب إلغاء المحاضرة'));
     return '<button class="lectcancel' + (on ? ' on' : '') + (where ? ' ' + where : '') +
       '" data-cancellect="' + esc(String(s.Id)) + '" type="button" title="' + esc(label) +
       '" aria-label="' + esc(label) + '">' + (on ? ICON_UNDO : ICON_NOENTRY) + '</button>';
@@ -1866,7 +3180,8 @@
           after();
           return;
         }
-        openCancelSheet(s, after);
+        if (isAdmin()) openCancelSheet(s, after);
+        else openCancelRequestSheet(s, after);
       });
     });
   }
@@ -1924,6 +3239,163 @@
       });
     });
     setTimeout(function () { try { ta.focus(); } catch (e) { } }, 40);
+  }
+
+  /* The doctor's version of the same dialog: he is not cancelling, he is
+     asking. The lecture keeps counting until the Admin answers, so the text
+     says that instead of promising the lecture is out of the numbers. */
+  function openCancelRequestSheet(s, after) {
+    closeCancelSheet();
+    var name = sessionName(s);
+    var line = name + (s.field_2 ? ' \u00b7 ' + fmtDateShort(s.field_2) : '') +
+      (sessionCourse(s) ? ' \u00b7 ' + sessionCourse(s) : '');
+    var wrap = document.createElement('div');
+    wrap.id = 'cancelWrap';
+    wrap.className = 'sheetwrap';
+    wrap.setAttribute('role', 'dialog');
+    wrap.setAttribute('aria-modal', 'true');
+    wrap.setAttribute('aria-label', ui('Request a cancellation', 'طلب إلغاء محاضرة'));
+    wrap.innerHTML =
+      '<div class="sheetbg" data-cancelclose="1"></div>' +
+      '<div class="sheetbox cancelsheet">' +
+        '<h2>' + esc(ui('Request a cancellation', 'طلب إلغاء محاضرة')) + '</h2>' +
+        '<p class="sheetsub">' + esc(line) + '</p>' +
+        '<p class="cancelwhy">' + esc(ui(
+          'The request goes to the Admin with your reason. The lecture keeps counting in every percentage until the Admin approves it; approving takes it out the way a cancellation does, and rejecting leaves it exactly as it is.',
+          'الطلب بيروح للأدمن ومعاه السبب. المحاضرة بتفضل محسوبة في كل النسب لحد ما الأدمن يوافق؛ الموافقة بتطلّعها من الحساب زي الإلغاء، والرفض بيسيبها زي ما هي.')) + '</p>' +
+        '<label for="cancelReason">' + esc(ui('Reason for the cancellation (required)', 'سبب الإلغاء (إلزامي)')) + '</label>' +
+        '<textarea id="cancelReason" rows="3" placeholder="' + esc(ui(
+          'For example: the hall was taken by another exam',
+          'مثلاً: القاعة كانت محجوزة لامتحان تاني')) + '"></textarea>' +
+        '<p class="hint" id="cancelHint">' + esc(ui('At least 10 characters: it is what the Admin decides on.',
+          '١٠ حروف على الأقل: ده اللي الأدمن بيقرر على أساسه.')) + '</p>' +
+        '<div class="actions">' +
+          '<button class="ghost" id="cancelNo" type="button">' + esc(ui('Keep lecture', 'سيبها')) + '</button>' +
+          '<button class="primary" id="cancelYes" type="button" disabled>' + esc(ui('Send the request', 'ابعت الطلب')) + '</button>' +
+        '</div>' +
+      '</div>';
+    document.body.appendChild(wrap);
+    var ta = document.getElementById('cancelReason');
+    var yes = document.getElementById('cancelYes');
+    var no = document.getElementById('cancelNo');
+    no.addEventListener('click', closeCancelSheet);
+    wrap.querySelector('.sheetbg').addEventListener('click', closeCancelSheet);
+    ta.addEventListener('input', function () { yes.disabled = ta.value.trim().length < 10; });
+    yes.addEventListener('click', function () {
+      var reason = ta.value.trim();
+      if (reason.length < 10) return;
+      closeCancelSheet();
+      var rec = sendCancelRequest(s, reason, function () {
+        if (after) after();
+        if (rec.queued && cloudOn()) {
+          toast(ui('The request is saved on this phone and will be sent when the sheet answers.',
+            'الطلب متسجل على الموبايل ده وهيتنشر لما الشيت يرد.'), 'ok');
+        } else if (rec.queued) {
+          toast(ui('The request is saved on this phone. Connect Google Sheets so the Admin sees it.',
+            'الطلب متسجل على الموبايل. وصّل جوجل شيت عشان الأدمن يشوفه.'), 'ok');
+        } else {
+          toast(ui('Request sent to the Admin', 'الطلب اتبعت للأدمن'), 'ok');
+        }
+      });
+      if (after) after();
+    });
+    setTimeout(function () { try { ta.focus(); } catch (e) { } }, 40);
+  }
+
+  /* The Admin's note when he says no. Optional, but it is what the doctor
+     reads, so it gets its own box rather than a browser prompt. */
+  function openRejectSheet(key, after) {
+    closeCancelSheet();
+    var rec = cancelReqGet(key) || {};
+    var wrap = document.createElement('div');
+    wrap.id = 'cancelWrap';
+    wrap.className = 'sheetwrap';
+    wrap.setAttribute('role', 'dialog');
+    wrap.setAttribute('aria-modal', 'true');
+    wrap.innerHTML =
+      '<div class="sheetbg" data-cancelclose="1"></div>' +
+      '<div class="sheetbox cancelsheet">' +
+        '<h2>' + esc(ui('Reject the request', 'رفض الطلب')) + '</h2>' +
+        '<p class="sheetsub">' + esc((rec.lecture || '') + (rec.doctor ? ' \u00b7 ' + rec.doctor : '')) + '</p>' +
+        '<label for="rejectNote">' + esc(ui('A note for the doctor (optional)', 'ملاحظة للدكتور (اختياري)')) + '</label>' +
+        '<textarea id="rejectNote" rows="2" placeholder="' + esc(ui('For example: the lecture was held, the record is right',
+          'مثلاً: المحاضرة اتقدّمت فعلًا والسجل صح')) + '"></textarea>' +
+        '<div class="actions">' +
+          '<button class="ghost" id="rejectNo" type="button">' + esc(ui('Back', 'رجوع')) + '</button>' +
+          '<button class="primary danger" id="rejectYes" type="button">' + esc(ui('Reject', 'ارفض')) + '</button>' +
+        '</div>' +
+      '</div>';
+    document.body.appendChild(wrap);
+    var ta = document.getElementById('rejectNote');
+    document.getElementById('rejectNo').addEventListener('click', closeCancelSheet);
+    wrap.querySelector('.sheetbg').addEventListener('click', closeCancelSheet);
+    document.getElementById('rejectYes').addEventListener('click', function () {
+      var note = ta.value.trim();
+      closeCancelSheet();
+      decideCancel(key, 'reject', note, after);
+    });
+    setTimeout(function () { try { ta.focus(); } catch (e) { } }, 40);
+  }
+
+  /* ---------------- the Admin's list of requests ---------------- */
+  function renderCancelRequests() {
+    if (!isAdmin()) {
+      toast(ui('Cancellation requests are the Admin\u2019s', 'طلبات الإلغاء للأدمن'), 'err');
+      return renderSettings();
+    }
+    var map = cancelReqMap();
+    var all = Object.keys(map).map(function (k) { return map[k]; });
+    var pending = all.filter(function (r) { return r && r.status === 'pending'; })
+      .sort(function (a, b) { return String(b.at).localeCompare(String(a.at)); });
+    var decided = all.filter(function (r) { return r && r.status !== 'pending'; })
+      .sort(function (a, b) { return String(b.decidedAt || b.at).localeCompare(String(a.decidedAt || a.at)); })
+      .slice(0, 20);
+    var card = function (r, live) {
+      return '<section class="cloudcard cancelreq">' +
+        '<p class="cstat">' + esc(r.lecture || r.key) + '</p>' +
+        '<p class="cline">' + esc(r.doctor || r.doctorId || '') +
+          (r.at ? ' \u00b7 ' + esc(ui('requested ', 'طلب ')) + esc(fmtWhen(r.at)) : '') + '</p>' +
+        '<p class="cancelwhy">' + esc(r.reason || '') + '</p>' +
+        (live
+          ? '<div class="cactions">' +
+            '<button class="cbtn primary" data-approve="' + esc(r.key) + '" type="button">' + esc(ui('Approve', 'موافقة')) + '</button>' +
+            '<button class="cbtn ghost" data-reject="' + esc(r.key) + '" type="button">' + esc(ui('Reject', 'رفض')) + '</button>' +
+            '</div>'
+          : '<p class="cline">' + esc(r.status === 'approved' ? ui('Approved', 'اتوافق عليه') : ui('Rejected', 'اترفض')) +
+            (r.decidedBy ? ' \u00b7 ' + esc(r.decidedBy) : '') +
+            (r.decidedAt ? ' \u00b7 ' + esc(fmtWhen(r.decidedAt)) : '') +
+            (r.note ? ' \u00b7 ' + esc(r.note) : '') + '</p>') +
+        '</section>';
+    };
+    app.innerHTML =
+      '<main class="screen sheets settings cancels">' +
+        '<div class="topbar">' +
+          '<a class="back" data-nav="settings" href="#" aria-label="Back">' + ICON_BACK + '</a>' +
+          '<div class="head-text"><h1>' + esc(ui('Cancellations', 'طلبات الإلغاء')) + '</h1>' +
+            '<p>' + esc(ui('A doctor asks, you decide', 'الدكتور بيطلب، وإنت بتقرر')) + '</p></div>' +
+        '</div>' +
+        (pending.length
+          ? '<p class="grp-label">' + esc(ui('Waiting for your decision', 'مستنية قرارك')) + '</p>' +
+            pending.map(function (r) { return card(r, true); }).join('')
+          : '<section class="cloudcard"><p class="cstat">' + esc(ui('Nothing is waiting', 'مفيش طلبات مستنية')) + '</p>' +
+            '<p class="cline">' + esc(ui('A doctor\u2019s request for a cancellation lands here.',
+              'طلب الإلغاء اللي الدكتور بيبعته بيوصل هنا.')) + '</p></section>') +
+        (decided.length
+          ? '<p class="grp-label">' + esc(ui('Already decided', 'اتقرر فيها')) + '</p>' +
+            decided.map(function (r) { return card(r, false); }).join('')
+          : '') +
+      '</main>';
+    [].slice.call(document.querySelectorAll('[data-approve]')).forEach(function (b) {
+      b.addEventListener('click', function () {
+        decideCancel(b.getAttribute('data-approve'), 'approve', '', function () { renderCancelRequests(); });
+      });
+    });
+    [].slice.call(document.querySelectorAll('[data-reject]')).forEach(function (b) {
+      b.addEventListener('click', function () {
+        openRejectSheet(b.getAttribute('data-reject'), function () { renderCancelRequests(); });
+      });
+    });
+    cloudPullCancels();
   }
 
   /* ---------------- the lecture he is running ----------------
@@ -2057,7 +3529,7 @@
       ? ' &middot; ' + esc(myGroups().join(', '))
       : '');
 
-    if (cloudOn()) msgPullThrottled();
+    if (cloudOn()) { msgPullThrottled(); cancelPullThrottled(); }
 
     var live = liveSession();
     var cards = (live ? [live] : []).map(function (s) {
@@ -2757,7 +4229,8 @@
         renderLive(s);
         return;
       }
-      openCancelSheet(s, function () { renderLive(s); });
+      if (isAdmin()) openCancelSheet(s, function () { renderLive(s); });
+      else openCancelRequestSheet(s, function () { renderLive(s); });
     });
     var eb = document.getElementById('endBtn');
     if (eb) eb.addEventListener('click', function () { endLecture(s); });
@@ -4070,7 +5543,10 @@
           (sessionDept(s) ? ' &middot; ' + esc(sessionDept(s)) : '') + '</p>' +
         '<p class="sub2">' + n + ' of ' + total + ' present</p></div>' +
         (isCancelled(s) ? '<span class="pill upcoming">Cancelled</span>' :
-          (isEnded(s) ? '<span class="pill upcoming">Ended</span>' : '<span class="pill open"><i class="dot"></i>LIVE</span>')) +
+          ((cancelReqGet(s.Id) || {}).status === 'pending'
+            ? '<span class="pill waiting" title="' + esc((cancelReqGet(s.Id) || {}).reason || '') + '">' +
+              esc(ui('Cancellation requested', 'طلب إلغاء')) + '</span>'
+            : (isEnded(s) ? '<span class="pill upcoming">Ended</span>' : '<span class="pill open"><i class="dot"></i>LIVE</span>'))) +
         ICON_CHEV + '</a>' +
         cancelBtnHtml(s, 'listcancel') +
         (isAdmin() ? '<button class="delrow listdel" data-delsession="' + s.Id + '" type="button" aria-label="Delete lecture">' + ICON_TRASH + '</button>' : '') +
@@ -4172,9 +5648,24 @@
            keeps the record and can be undone. Deleting a lecture outright stays
            on the attendance list, beside the trash, for an Admin only. */
         (canCancelLecture(s)
-          ? '<button class="cancel-lect sheet-cancel' + (isCancelled(s) ? ' on' : '') + '" id="cancelBtn" type="button">' +
-            (isCancelled(s) ? ICON_UNDO : ICON_NOENTRY) +
-            '<span>' + esc(isCancelled(s) ? ui('Restore lecture', 'رجّع المحاضرة') : ui('Cancel lecture', 'الغِ المحاضرة')) + '</span></button>'
+          ? (function () {
+            var req = cancelReqGet(s.Id);
+            if (!isAdmin() && req && req.status === 'pending') {
+              return '<p class="cancelwaiting">' + esc(ui('Cancellation requested \u2014 waiting for the Admin',
+                'طلب إلغاء \u2014 مستني موافقة الأدمن')) +
+                (req.reason ? '<br><b>' + esc(ui('Reason: ', 'السبب: ')) + esc(req.reason) + '</b>' : '') + '</p>';
+            }
+            if (!isAdmin() && req && req.status === 'rejected') {
+              return '<p class="cancelwaiting rejected">' + esc(ui('The Admin rejected the cancellation',
+                'الأدمن رفض طلب الإلغاء')) + (req.note ? ' \u00b7 ' + esc(req.note) : '') + '</p>' +
+                '<button class="cancel-lect sheet-cancel" id="cancelBtn" type="button">' + ICON_NOENTRY +
+                '<span>' + esc(ui('Request cancellation', 'طلب إلغاء المحاضرة')) + '</span></button>';
+            }
+            return '<button class="cancel-lect sheet-cancel' + (isCancelled(s) ? ' on' : '') + '" id="cancelBtn" type="button">' +
+              (isCancelled(s) ? ICON_UNDO : ICON_NOENTRY) +
+              '<span>' + esc(isCancelled(s) ? ui('Restore lecture', 'رجّع المحاضرة')
+                : (isAdmin() ? ui('Cancel lecture', 'الغِ المحاضرة') : ui('Request cancellation', 'طلب إلغاء المحاضرة'))) + '</span></button>';
+          })()
           : '') +
         lectureDoc(s) +
       '</main>';
@@ -4204,7 +5695,8 @@
         renderSheet(sessionById(s.Id) || s);
         return;
       }
-      openCancelSheet(s, function () { renderSheet(sessionById(s.Id) || s); });
+      if (isAdmin()) openCancelSheet(s, function () { renderSheet(sessionById(s.Id) || s); });
+      else openCancelRequestSheet(s, function () { renderSheet(sessionById(s.Id) || s); });
     });
     bindPrint();
   }
@@ -6836,6 +8328,12 @@
         (isAdmin() ? requireCard() : '') +
         (isAdmin() ? teamCard() : '') +
         (isAdmin() ? '<ul class="setlist">' +
+          '<li><a class="rowcard" data-nav="cancels" href="#"><span class="chip">' + ICON_NOENTRY + '</span>' +
+            '<div class="txt"><h2>' + esc(ui('Cancellation requests', 'طلبات الإلغاء')) +
+              (cancelPendingList().length ? ' <span class="badge">' + cancelPendingList().length + '</span>' : '') +
+            '</h2><p>' + esc(ui('A doctor asks for a lecture to be cancelled, and you approve or reject.',
+              'الدكتور بيطلب إلغاء محاضرة، وإنت توافق أو ترفض.')) +
+            '</p></div>' + ICON_CHEV + '</a></li>' +
           '<li><a class="rowcard" data-nav="now" href="#"><span class="chip">' + ICON_NOW + '</span>' +
             '<div class="txt"><h2>' + esc(ui('Live lectures now', 'محاضرات شغالة دلوقتي')) + '</h2><p>' +
               esc(ui('Every doctor with a lecture running right now, and the last check-in from each.',
@@ -7508,6 +9006,7 @@
       }
       return renderAdmin();
     }
+    if (r.name === 'cancels') return renderCancelRequests();
     if (r.name === 'identity') return CAN_SWITCH ? renderIdentity() : renderSettings();
     if (r.name === 'connect') {
       /* Before sign-in anyone may connect: that is how a phone reaches the

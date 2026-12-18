@@ -667,6 +667,140 @@
     auditAdd({ action: 'restore', session: s.Id, sessionLabel: s.field_1,
       before: ui('cancelled', 'ملغاة'), after: ui('held', 'اتقدّمت') });
   }
+
+  /* ---------------- cancel requests ----------------
+     A doctor no longer cancels a lecture on his own: he asks, and the Admin
+     decides. The request is a row in the book (tab Cancellations), so it
+     reaches the Admin on another phone. Until the Admin approves it the lecture
+     stays in every sum; the approval is what takes it out, exactly the way the
+     old immediate cancel did. */
+  var LS_CANCELREQ = 'att.cancelreq.v1.' + PROFILE_ID;
+  function cancelReqMap() { return lsGet(LS_CANCELREQ, {}); }
+  function cancelReqGet(key) { return cancelReqMap()[String(key || '')] || null; }
+  function cancelReqSet(key, rec) {
+    var m = cancelReqMap();
+    if (rec) m[String(key)] = rec; else delete m[String(key)];
+    lsSet(LS_CANCELREQ, m);
+  }
+  function cancelPendingList() {
+    var m = cancelReqMap();
+    return Object.keys(m).map(function (k) { return m[k]; })
+      .filter(function (r) { return r && r.status === 'pending'; })
+      .sort(function (a, b) { return String(b.at).localeCompare(String(a.at)); });
+  }
+  function cancelReqQueued() {
+    var m = cancelReqMap();
+    return Object.keys(m).filter(function (k) { return m[k] && m[k].queued; }).length;
+  }
+  /* What the sheet says is the truth; the local copy is only a mirror of it. */
+  function mergeCancelRequests(rows) {
+    if (!Array.isArray(rows) || !rows.length) return 0;
+    var map = cancelReqMap(), changed = 0;
+    rows.forEach(function (r) {
+      var key = String((r && r.key) || '');
+      if (!key) return;
+      var prev = map[key];
+      map[key] = {
+        key: key, status: String(r.status || 'pending').toLowerCase(), reason: r.reason || '',
+        at: r.at || '', by: r.by || '', decidedBy: r.decidedBy || '', decidedAt: r.decidedAt || '',
+        note: r.note || '', lecture: r.lecture || '', date: r.date || '',
+        doctorId: r.doctorId || '', doctor: r.doctor || '', queued: false
+      };
+      changed++;
+      /* An approval is the decision: from here the lecture leaves the sums. */
+      if (map[key].status === 'approved' && (!prev || prev.status !== 'approved')) {
+        var lec = sessionById(key);
+        if (lec && !isCancelled(lec)) cancelLecture(lec, map[key].reason || '');
+      }
+    });
+    lsSet(LS_CANCELREQ, map);
+    return changed;
+  }
+  function cloudPullCancels() {
+    var u = cloudUrl();
+    if (!u || !db.me) return Promise.resolve();
+    var join = u.indexOf('?') < 0 ? '?' : '&';
+    return cloudFetch(u + join + 'action=cancellations&id=' + encodeURIComponent(db.me.id), { method: 'GET' })
+      .then(looseJson).then(function (j) {
+        if (!j || !j.ok) return;
+        var n = mergeCancelRequests(j.requests || []);
+        if (n && route.name === 'home') renderHome();
+        if (n && route.name === 'cancels') renderCancelRequests();
+      }).catch(function () { });
+  }
+  var cancelPullAt = 0;
+  function cancelPullThrottled() {
+    var now = Date.now();
+    if (now - cancelPullAt < 45000) return;
+    cancelPullAt = now;
+    setTimeout(function () { flushCancelQueue(); cloudPullCancels(); }, 320);
+  }
+  function pushCancelRequest(rec, after) {
+    var u = cloudUrl();
+    if (!u) { if (after) after(); return Promise.resolve(); }
+    var join = u.indexOf('?') < 0 ? '?' : '&';
+    var body = { sessionKey: rec.key, lecture: rec.lecture, date: rec.date, doctorId: rec.doctorId, reason: rec.reason };
+    return cloudFetch(u + join + 'action=cancelrequest&id=' + encodeURIComponent(rec.doctorId) +
+      '&data=' + encodeURIComponent(JSON.stringify(body)), { method: 'GET' })
+      .then(looseJson).then(function (j) {
+        if (j && j.ok) {
+          rec.queued = false;
+          if (j.request && j.request.at) rec.at = j.request.at;
+          cancelReqSet(rec.key, rec);
+        }
+      }).catch(function () { });
+  }
+  function flushCancelQueue() {
+    if (!cloudOn()) return;
+    var m = cancelReqMap();
+    Object.keys(m).forEach(function (k) {
+      if (m[k] && m[k].queued) pushCancelRequest(m[k], null);
+    });
+  }
+  function sendCancelRequest(s, reason, after) {
+    var key = String(s.Id);
+    var rec = {
+      key: key, status: 'pending', reason: String(reason || '').trim(),
+      at: new Date().toISOString(), by: String((db.me && db.me.name) || ''),
+      lecture: sessionName(s), date: String(s.field_2 || ''),
+      doctorId: String((db.me && db.me.id) || ''), doctor: String((db.me && db.me.name) || ''),
+      decidedBy: '', decidedAt: '', note: '', queued: true
+    };
+    cancelReqSet(key, rec);
+    auditAdd({ action: 'cancel_request', session: s.Id, sessionLabel: s.field_1,
+      after: ui('requested', 'طلب إلغاء') + (rec.reason ? ' \u00b7 ' + rec.reason : '') });
+    pushCancelRequest(rec, after);
+    return rec;
+  }
+  function decideCancel(key, decision, note, after) {
+    var rec = cancelReqGet(key);
+    if (!rec) return Promise.resolve(false);
+    var u = cloudUrl();
+    if (!u) {
+      toast(ui('Approving needs the sheet: connect Google Sheets first.',
+        'الموافقة محتاجة الشيت: وصّل جوجل شيت الأول.'), 'err');
+      return Promise.resolve(false);
+    }
+    var join = u.indexOf('?') < 0 ? '?' : '&';
+    var body = { sessionKey: String(key), decision: decision, note: String(note || '') };
+    return cloudFetch(u + join + 'action=canceldecide&id=' + encodeURIComponent(String((db.me && db.me.id) || '')) +
+      '&data=' + encodeURIComponent(JSON.stringify(body)), { method: 'GET' })
+      .then(looseJson).then(function (j) {
+        if (!j || !j.ok) {
+          toast((j && j.error) || ui('The sheet refused the decision', 'الشيت رفض القرار'), 'err');
+          return false;
+        }
+        mergeCancelRequests([j.request]);
+        auditAdd({ action: decision === 'approve' ? 'cancel_approve' : 'cancel_reject',
+          session: key, sessionLabel: rec.lecture || '',
+          after: (decision === 'approve' ? ui('approved', 'اتوافق عليه') : ui('rejected', 'اترفض')) + (note ? ' \u00b7 ' + note : '') });
+        if (after) after();
+        return true;
+      }).catch(function () {
+        toast(ui('No connection to the sheet', 'مفيش اتصال بالشيت'), 'err');
+        return false;
+      });
+  }
   /* Only the doctor the lecture belongs to, and an Admin. The owner is the
      DoctorId the lecture was written with; a lecture from before that column
      existed falls back to the name on it. Hiding the control is not the guard:
@@ -1842,9 +1976,16 @@
      this lecture outside the numbers?" on the accreditation report. */
   function cancelBtnHtml(s, where) {
     if (!canCancelLecture(s)) return '';
+    var req = cancelReqGet(s.Id);
     var on = isCancelled(s);
+    /* A request that is still waiting is the state of the lecture: the row says
+       so, and offers no second request for the same lecture. */
+    /* The waiting state is the lecture's own pill, drawn inside the card; the
+       row needs no second control for a lecture that is already asked about. */
+    if (!isAdmin() && req && req.status === 'pending') return '';
     var label = on ? ui('Restore this lecture', 'رجّع المحاضرة دي')
-      : ui('Cancel this lecture', 'الغِ المحاضرة دي');
+      : (isAdmin() ? ui('Cancel this lecture', 'الغِ المحاضرة دي')
+        : ui('Request cancellation', 'طلب إلغاء المحاضرة'));
     return '<button class="lectcancel' + (on ? ' on' : '') + (where ? ' ' + where : '') +
       '" data-cancellect="' + esc(String(s.Id)) + '" type="button" title="' + esc(label) +
       '" aria-label="' + esc(label) + '">' + (on ? ICON_UNDO : ICON_NOENTRY) + '</button>';
@@ -1866,7 +2007,8 @@
           after();
           return;
         }
-        openCancelSheet(s, after);
+        if (isAdmin()) openCancelSheet(s, after);
+        else openCancelRequestSheet(s, after);
       });
     });
   }
@@ -1924,6 +2066,163 @@
       });
     });
     setTimeout(function () { try { ta.focus(); } catch (e) { } }, 40);
+  }
+
+  /* The doctor's version of the same dialog: he is not cancelling, he is
+     asking. The lecture keeps counting until the Admin answers, so the text
+     says that instead of promising the lecture is out of the numbers. */
+  function openCancelRequestSheet(s, after) {
+    closeCancelSheet();
+    var name = sessionName(s);
+    var line = name + (s.field_2 ? ' \u00b7 ' + fmtDateShort(s.field_2) : '') +
+      (sessionCourse(s) ? ' \u00b7 ' + sessionCourse(s) : '');
+    var wrap = document.createElement('div');
+    wrap.id = 'cancelWrap';
+    wrap.className = 'sheetwrap';
+    wrap.setAttribute('role', 'dialog');
+    wrap.setAttribute('aria-modal', 'true');
+    wrap.setAttribute('aria-label', ui('Request a cancellation', 'طلب إلغاء محاضرة'));
+    wrap.innerHTML =
+      '<div class="sheetbg" data-cancelclose="1"></div>' +
+      '<div class="sheetbox cancelsheet">' +
+        '<h2>' + esc(ui('Request a cancellation', 'طلب إلغاء محاضرة')) + '</h2>' +
+        '<p class="sheetsub">' + esc(line) + '</p>' +
+        '<p class="cancelwhy">' + esc(ui(
+          'The request goes to the Admin with your reason. The lecture keeps counting in every percentage until the Admin approves it; approving takes it out the way a cancellation does, and rejecting leaves it exactly as it is.',
+          'الطلب بيروح للأدمن ومعاه السبب. المحاضرة بتفضل محسوبة في كل النسب لحد ما الأدمن يوافق؛ الموافقة بتطلّعها من الحساب زي الإلغاء، والرفض بيسيبها زي ما هي.')) + '</p>' +
+        '<label for="cancelReason">' + esc(ui('Reason for the cancellation (required)', 'سبب الإلغاء (إلزامي)')) + '</label>' +
+        '<textarea id="cancelReason" rows="3" placeholder="' + esc(ui(
+          'For example: the hall was taken by another exam',
+          'مثلاً: القاعة كانت محجوزة لامتحان تاني')) + '"></textarea>' +
+        '<p class="hint" id="cancelHint">' + esc(ui('At least 10 characters: it is what the Admin decides on.',
+          '١٠ حروف على الأقل: ده اللي الأدمن بيقرر على أساسه.')) + '</p>' +
+        '<div class="actions">' +
+          '<button class="ghost" id="cancelNo" type="button">' + esc(ui('Keep lecture', 'سيبها')) + '</button>' +
+          '<button class="primary" id="cancelYes" type="button" disabled>' + esc(ui('Send the request', 'ابعت الطلب')) + '</button>' +
+        '</div>' +
+      '</div>';
+    document.body.appendChild(wrap);
+    var ta = document.getElementById('cancelReason');
+    var yes = document.getElementById('cancelYes');
+    var no = document.getElementById('cancelNo');
+    no.addEventListener('click', closeCancelSheet);
+    wrap.querySelector('.sheetbg').addEventListener('click', closeCancelSheet);
+    ta.addEventListener('input', function () { yes.disabled = ta.value.trim().length < 10; });
+    yes.addEventListener('click', function () {
+      var reason = ta.value.trim();
+      if (reason.length < 10) return;
+      closeCancelSheet();
+      var rec = sendCancelRequest(s, reason, function () {
+        if (after) after();
+        if (rec.queued && cloudOn()) {
+          toast(ui('The request is saved on this phone and will be sent when the sheet answers.',
+            'الطلب متسجل على الموبايل ده وهيتنشر لما الشيت يرد.'), 'ok');
+        } else if (rec.queued) {
+          toast(ui('The request is saved on this phone. Connect Google Sheets so the Admin sees it.',
+            'الطلب متسجل على الموبايل. وصّل جوجل شيت عشان الأدمن يشوفه.'), 'ok');
+        } else {
+          toast(ui('Request sent to the Admin', 'الطلب اتبعت للأدمن'), 'ok');
+        }
+      });
+      if (after) after();
+    });
+    setTimeout(function () { try { ta.focus(); } catch (e) { } }, 40);
+  }
+
+  /* The Admin's note when he says no. Optional, but it is what the doctor
+     reads, so it gets its own box rather than a browser prompt. */
+  function openRejectSheet(key, after) {
+    closeCancelSheet();
+    var rec = cancelReqGet(key) || {};
+    var wrap = document.createElement('div');
+    wrap.id = 'cancelWrap';
+    wrap.className = 'sheetwrap';
+    wrap.setAttribute('role', 'dialog');
+    wrap.setAttribute('aria-modal', 'true');
+    wrap.innerHTML =
+      '<div class="sheetbg" data-cancelclose="1"></div>' +
+      '<div class="sheetbox cancelsheet">' +
+        '<h2>' + esc(ui('Reject the request', 'رفض الطلب')) + '</h2>' +
+        '<p class="sheetsub">' + esc((rec.lecture || '') + (rec.doctor ? ' \u00b7 ' + rec.doctor : '')) + '</p>' +
+        '<label for="rejectNote">' + esc(ui('A note for the doctor (optional)', 'ملاحظة للدكتور (اختياري)')) + '</label>' +
+        '<textarea id="rejectNote" rows="2" placeholder="' + esc(ui('For example: the lecture was held, the record is right',
+          'مثلاً: المحاضرة اتقدّمت فعلًا والسجل صح')) + '"></textarea>' +
+        '<div class="actions">' +
+          '<button class="ghost" id="rejectNo" type="button">' + esc(ui('Back', 'رجوع')) + '</button>' +
+          '<button class="primary danger" id="rejectYes" type="button">' + esc(ui('Reject', 'ارفض')) + '</button>' +
+        '</div>' +
+      '</div>';
+    document.body.appendChild(wrap);
+    var ta = document.getElementById('rejectNote');
+    document.getElementById('rejectNo').addEventListener('click', closeCancelSheet);
+    wrap.querySelector('.sheetbg').addEventListener('click', closeCancelSheet);
+    document.getElementById('rejectYes').addEventListener('click', function () {
+      var note = ta.value.trim();
+      closeCancelSheet();
+      decideCancel(key, 'reject', note, after);
+    });
+    setTimeout(function () { try { ta.focus(); } catch (e) { } }, 40);
+  }
+
+  /* ---------------- the Admin's list of requests ---------------- */
+  function renderCancelRequests() {
+    if (!isAdmin()) {
+      toast(ui('Cancellation requests are the Admin\u2019s', 'طلبات الإلغاء للأدمن'), 'err');
+      return renderSettings();
+    }
+    var map = cancelReqMap();
+    var all = Object.keys(map).map(function (k) { return map[k]; });
+    var pending = all.filter(function (r) { return r && r.status === 'pending'; })
+      .sort(function (a, b) { return String(b.at).localeCompare(String(a.at)); });
+    var decided = all.filter(function (r) { return r && r.status !== 'pending'; })
+      .sort(function (a, b) { return String(b.decidedAt || b.at).localeCompare(String(a.decidedAt || a.at)); })
+      .slice(0, 20);
+    var card = function (r, live) {
+      return '<section class="cloudcard cancelreq">' +
+        '<p class="cstat">' + esc(r.lecture || r.key) + '</p>' +
+        '<p class="cline">' + esc(r.doctor || r.doctorId || '') +
+          (r.at ? ' \u00b7 ' + esc(ui('requested ', 'طلب ')) + esc(fmtWhen(r.at)) : '') + '</p>' +
+        '<p class="cancelwhy">' + esc(r.reason || '') + '</p>' +
+        (live
+          ? '<div class="cactions">' +
+            '<button class="cbtn primary" data-approve="' + esc(r.key) + '" type="button">' + esc(ui('Approve', 'موافقة')) + '</button>' +
+            '<button class="cbtn ghost" data-reject="' + esc(r.key) + '" type="button">' + esc(ui('Reject', 'رفض')) + '</button>' +
+            '</div>'
+          : '<p class="cline">' + esc(r.status === 'approved' ? ui('Approved', 'اتوافق عليه') : ui('Rejected', 'اترفض')) +
+            (r.decidedBy ? ' \u00b7 ' + esc(r.decidedBy) : '') +
+            (r.decidedAt ? ' \u00b7 ' + esc(fmtWhen(r.decidedAt)) : '') +
+            (r.note ? ' \u00b7 ' + esc(r.note) : '') + '</p>') +
+        '</section>';
+    };
+    app.innerHTML =
+      '<main class="screen sheets settings cancels">' +
+        '<div class="topbar">' +
+          '<a class="back" data-nav="settings" href="#" aria-label="Back">' + ICON_BACK + '</a>' +
+          '<div class="head-text"><h1>' + esc(ui('Cancellations', 'طلبات الإلغاء')) + '</h1>' +
+            '<p>' + esc(ui('A doctor asks, you decide', 'الدكتور بيطلب، وإنت بتقرر')) + '</p></div>' +
+        '</div>' +
+        (pending.length
+          ? '<p class="grp-label">' + esc(ui('Waiting for your decision', 'مستنية قرارك')) + '</p>' +
+            pending.map(function (r) { return card(r, true); }).join('')
+          : '<section class="cloudcard"><p class="cstat">' + esc(ui('Nothing is waiting', 'مفيش طلبات مستنية')) + '</p>' +
+            '<p class="cline">' + esc(ui('A doctor\u2019s request for a cancellation lands here.',
+              'طلب الإلغاء اللي الدكتور بيبعته بيوصل هنا.')) + '</p></section>') +
+        (decided.length
+          ? '<p class="grp-label">' + esc(ui('Already decided', 'اتقرر فيها')) + '</p>' +
+            decided.map(function (r) { return card(r, false); }).join('')
+          : '') +
+      '</main>';
+    [].slice.call(document.querySelectorAll('[data-approve]')).forEach(function (b) {
+      b.addEventListener('click', function () {
+        decideCancel(b.getAttribute('data-approve'), 'approve', '', function () { renderCancelRequests(); });
+      });
+    });
+    [].slice.call(document.querySelectorAll('[data-reject]')).forEach(function (b) {
+      b.addEventListener('click', function () {
+        openRejectSheet(b.getAttribute('data-reject'), function () { renderCancelRequests(); });
+      });
+    });
+    cloudPullCancels();
   }
 
   /* ---------------- the lecture he is running ----------------
@@ -2057,7 +2356,7 @@
       ? ' &middot; ' + esc(myGroups().join(', '))
       : '');
 
-    if (cloudOn()) msgPullThrottled();
+    if (cloudOn()) { msgPullThrottled(); cancelPullThrottled(); }
 
     var live = liveSession();
     var cards = (live ? [live] : []).map(function (s) {
@@ -2757,7 +3056,8 @@
         renderLive(s);
         return;
       }
-      openCancelSheet(s, function () { renderLive(s); });
+      if (isAdmin()) openCancelSheet(s, function () { renderLive(s); });
+      else openCancelRequestSheet(s, function () { renderLive(s); });
     });
     var eb = document.getElementById('endBtn');
     if (eb) eb.addEventListener('click', function () { endLecture(s); });
@@ -4070,7 +4370,10 @@
           (sessionDept(s) ? ' &middot; ' + esc(sessionDept(s)) : '') + '</p>' +
         '<p class="sub2">' + n + ' of ' + total + ' present</p></div>' +
         (isCancelled(s) ? '<span class="pill upcoming">Cancelled</span>' :
-          (isEnded(s) ? '<span class="pill upcoming">Ended</span>' : '<span class="pill open"><i class="dot"></i>LIVE</span>')) +
+          ((cancelReqGet(s.Id) || {}).status === 'pending'
+            ? '<span class="pill waiting" title="' + esc((cancelReqGet(s.Id) || {}).reason || '') + '">' +
+              esc(ui('Cancellation requested', 'طلب إلغاء')) + '</span>'
+            : (isEnded(s) ? '<span class="pill upcoming">Ended</span>' : '<span class="pill open"><i class="dot"></i>LIVE</span>'))) +
         ICON_CHEV + '</a>' +
         cancelBtnHtml(s, 'listcancel') +
         (isAdmin() ? '<button class="delrow listdel" data-delsession="' + s.Id + '" type="button" aria-label="Delete lecture">' + ICON_TRASH + '</button>' : '') +
@@ -4172,9 +4475,24 @@
            keeps the record and can be undone. Deleting a lecture outright stays
            on the attendance list, beside the trash, for an Admin only. */
         (canCancelLecture(s)
-          ? '<button class="cancel-lect sheet-cancel' + (isCancelled(s) ? ' on' : '') + '" id="cancelBtn" type="button">' +
-            (isCancelled(s) ? ICON_UNDO : ICON_NOENTRY) +
-            '<span>' + esc(isCancelled(s) ? ui('Restore lecture', 'رجّع المحاضرة') : ui('Cancel lecture', 'الغِ المحاضرة')) + '</span></button>'
+          ? (function () {
+            var req = cancelReqGet(s.Id);
+            if (!isAdmin() && req && req.status === 'pending') {
+              return '<p class="cancelwaiting">' + esc(ui('Cancellation requested \u2014 waiting for the Admin',
+                'طلب إلغاء \u2014 مستني موافقة الأدمن')) +
+                (req.reason ? '<br><b>' + esc(ui('Reason: ', 'السبب: ')) + esc(req.reason) + '</b>' : '') + '</p>';
+            }
+            if (!isAdmin() && req && req.status === 'rejected') {
+              return '<p class="cancelwaiting rejected">' + esc(ui('The Admin rejected the cancellation',
+                'الأدمن رفض طلب الإلغاء')) + (req.note ? ' \u00b7 ' + esc(req.note) : '') + '</p>' +
+                '<button class="cancel-lect sheet-cancel" id="cancelBtn" type="button">' + ICON_NOENTRY +
+                '<span>' + esc(ui('Request cancellation', 'طلب إلغاء المحاضرة')) + '</span></button>';
+            }
+            return '<button class="cancel-lect sheet-cancel' + (isCancelled(s) ? ' on' : '') + '" id="cancelBtn" type="button">' +
+              (isCancelled(s) ? ICON_UNDO : ICON_NOENTRY) +
+              '<span>' + esc(isCancelled(s) ? ui('Restore lecture', 'رجّع المحاضرة')
+                : (isAdmin() ? ui('Cancel lecture', 'الغِ المحاضرة') : ui('Request cancellation', 'طلب إلغاء المحاضرة'))) + '</span></button>';
+          })()
           : '') +
         lectureDoc(s) +
       '</main>';
@@ -4204,7 +4522,8 @@
         renderSheet(sessionById(s.Id) || s);
         return;
       }
-      openCancelSheet(s, function () { renderSheet(sessionById(s.Id) || s); });
+      if (isAdmin()) openCancelSheet(s, function () { renderSheet(sessionById(s.Id) || s); });
+      else openCancelRequestSheet(s, function () { renderSheet(sessionById(s.Id) || s); });
     });
     bindPrint();
   }
@@ -6838,6 +7157,12 @@
         (isAdmin() ? requireCard() : '') +
         (isAdmin() ? teamCard() : '') +
         (isAdmin() ? '<ul class="setlist">' +
+          '<li><a class="rowcard" data-nav="cancels" href="#"><span class="chip">' + ICON_NOENTRY + '</span>' +
+            '<div class="txt"><h2>' + esc(ui('Cancellation requests', 'طلبات الإلغاء')) +
+              (cancelPendingList().length ? ' <span class="badge">' + cancelPendingList().length + '</span>' : '') +
+            '</h2><p>' + esc(ui('A doctor asks for a lecture to be cancelled, and you approve or reject.',
+              'الدكتور بيطلب إلغاء محاضرة، وإنت توافق أو ترفض.')) +
+            '</p></div>' + ICON_CHEV + '</a></li>' +
           '<li><a class="rowcard" data-nav="now" href="#"><span class="chip">' + ICON_NOW + '</span>' +
             '<div class="txt"><h2>' + esc(ui('Live lectures now', 'محاضرات شغالة دلوقتي')) + '</h2><p>' +
               esc(ui('Every doctor with a lecture running right now, and the last check-in from each.',
@@ -7510,6 +7835,7 @@
       }
       return renderAdmin();
     }
+    if (r.name === 'cancels') return renderCancelRequests();
     if (r.name === 'identity') return CAN_SWITCH ? renderIdentity() : renderSettings();
     if (r.name === 'connect') {
       /* Before sign-in anyone may connect: that is how a phone reaches the

@@ -2974,3 +2974,28 @@ html[dir="ltr"] .nmsheet .nmrow .who p { text-align: left; }
 }
 .screen.sheet .sheetmeta b { color: var(--label); font-weight: 600; }
 html[data-theme="dark"] .screen.sheet .sheetmeta b { color: #9FB0BC; }
+
+/* ===== cancel requests (December 2026) ===== */
+.grp-label {
+  margin: calc(18 * var(--k)) calc(60 * var(--k)) 0; font-size: max(12px, calc(26 * var(--k)));
+  font-weight: 700; color: var(--teal); letter-spacing: 0;
+}
+html[data-theme="dark"] .grp-label { color: #7FC4D6; }
+.pill.waiting { background: #FFF3DC; color: #8A5B00; border-color: #F0DDB4; }
+html[data-theme="dark"] .pill.waiting { background: #3A2E12; color: #FFD08A; border-color: #5A4520; }
+.cancelwaiting {
+  margin: calc(10 * var(--k)) calc(60 * var(--k)) 0; padding: calc(20 * var(--k)) calc(24 * var(--k));
+  border-radius: calc(24 * var(--k)); background: #FFF6E5; border: calc(2 * var(--k)) solid #F0DFBC;
+  color: #7A5A12; font-size: max(13px, calc(28 * var(--k))); line-height: 1.45;
+}
+.cancelwaiting b { font-weight: 700; }
+html[data-theme="dark"] .cancelwaiting { background: #2C2413; border-color: #5A4520; color: #FFD08A; }
+.cancelwaiting.rejected { background: #FDECEC; border-color: #F3CFCF; color: #8A2A2A; }
+html[data-theme="dark"] .cancelwaiting.rejected { background: #2E1717; border-color: #5A2A2A; color: #FFB4B4; }
+.cancelreq .cancelwhy { margin: calc(12 * var(--k)) 0 0; font-size: max(13px, calc(28 * var(--k))); line-height: 1.45; color: var(--ink); }
+html[data-theme="dark"] .cancelreq .cancelwhy { color: #DCE5EA; }
+.rowcard .badge {
+  display: inline-block; min-width: calc(34 * var(--k)); padding: 0 calc(8 * var(--k));
+  border-radius: 999px; background: #C0392B; color: #fff; font-size: max(11px, calc(22 * var(--k)));
+  line-height: 1.6; text-align: center; vertical-align: middle; font-weight: 700;
+}
