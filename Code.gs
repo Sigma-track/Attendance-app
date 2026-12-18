@@ -21,9 +21,14 @@
  *
  * Roles: the Role cell says what a doctor may do.
  *   Admin       settings, the team and its roles, everything else.
- *   Supervisor  reads attendance and reports and exports them; no settings and
- *               no role changes.
- *   Doctor      records attendance for their own lectures.
+ *   Supervisor  the head of a department. Reads attendance and reports for the
+ *               doctors of his own department only, exports them, sends
+ *               messages; no settings and no role changes. His department is
+ *               the Department cell on his own row in the Doctors tab.
+ *   Doctor      records attendance for their own lectures, and reads his own.
+ * "DeptHead" and "head of department" in an older sheet are read as Supervisor:
+ * the head of a department IS the supervisor, and one role cannot be scoped two
+ * ways. Nothing in the sheet has to be rewritten for that.
  * A tab made with the older "Is Admin" column keeps working: a TRUE there
  * becomes Admin and FALSE becomes Doctor, once, in place. The script checks
  * the role on every call, so hiding a button is never the whole rule.
@@ -67,11 +72,14 @@ var CFG = {
 var STUDENT_HEADERS = ['ID', 'Name', 'QR code', 'Group', 'Level'];
 var GROUPS_HEADERS = ['Doctor ID', 'Groups'];
 var MESSAGE_HEADERS = ['Doctor ID', 'Text', 'Sender', 'Date', 'Read', 'Key'];
-var DOCTOR_HEADERS = ['Doctor ID', 'Name', 'Role', 'Live now', 'Status', 'Status note', 'Title', 'PIN'];
-/* The roles a Doctors-tab row may carry. DeptHead reads the reports and
-   changes nothing; Student is a SigmaSpot row that registers itself and never
-   opens a lecture. */
-var ROLES = ['Admin', 'Supervisor', 'DeptHead', 'Doctor', 'Student'];
+/* Department is last on purpose: ensureColumns_ inserts a missing column right
+   after its predecessor, so putting it at the end adds it without shifting a
+   single cell of a sheet that is already filled in. */
+var DOCTOR_HEADERS = ['Doctor ID', 'Name', 'Role', 'Live now', 'Status', 'Status note', 'Title', 'PIN', 'Department'];
+/* The roles a Doctors-tab row may carry. A Supervisor is the head of a
+   department and reads that department's reports; Student is a SigmaSpot row
+   that registers itself and never opens a lecture. */
+var ROLES = ['Admin', 'Supervisor', 'Doctor', 'Student'];
 var ATTENDANCE_HEADERS = ['Timestamp', 'Lecture', 'Date', 'Doctor', 'Doctor ID', 'Student ID', 'Name', 'Status', 'Time', 'Key'];
 var SETTINGS_HEADERS = ['Setting', 'Value'];
 var DEFAULT_SETTINGS = { requireDoctorId: true };
@@ -268,6 +276,14 @@ function doGet(e) {
     if (action === 'title') {
       return json_(setTitle_(p.id, p.doctorId, p.title));
     }
+    if (action === 'department') {
+      /* The department a doctor belongs to: Admin only, and the one thing a
+         Supervisor's scope is read from. */
+      var dp = {};
+      if (p.data) { try { dp = JSON.parse(p.data) || {}; } catch (eDp) { dp = {}; } }
+      return json_(setDepartment_(p.id || dp.actorId, p.doctorId || dp.doctorId,
+        p.department != null ? p.department : dp.department));
+    }
     if (action === 'status') {
       return json_(setStatus_(p.id, p.doctorId, p.frozen, p.note));
     }
@@ -298,10 +314,10 @@ function doGet(e) {
       return json_(out);
     }
     if (action === 'checkin') {
-      /* A head of department reads reports only, and a student never writes a
-         check-in from the doctor's side. */
+      /* A student never writes a check-in from the doctor's side. A supervisor
+         is a doctor who also reads a department's reports, so he may record. */
       var readerRole = roleOf_(p.id);
-      if (readerRole === 'DeptHead' || readerRole === 'Student') {
+      if (readerRole === 'Student') {
         return json_({ ok: false, code: 'FORBIDDEN', error: 'This role reads the reports only' });
       }
       /* Fallback for browsers that block the POST. Same payload, same dedupe. */
@@ -351,12 +367,25 @@ function doGet(e) {
       return json_(confirmWindow_(p.id, p.window || p.sessionKey));
     }
     if (action === 'attendance') {
-      /* Reports are for an Admin, a Supervisor or a head of department, never a
-         plain doctor and never a student. */
-      if (!hasRole_(p.id, ['Admin', 'Supervisor', 'DeptHead'])) {
-        return json_({ ok: false, code: 'FORBIDDEN', error: 'Reports need an Admin, a Supervisor or a head of department' });
+      /* Reports are for an Admin, who reads every department, and a Supervisor,
+         whose read is cut to his own. A plain doctor reads his own lectures on
+         his own phone and has no business with the sheet's report read; a
+         student has none at all. */
+      var attRole = roleOf_(p.id);
+      if (attRole !== 'Admin' && attRole !== 'Supervisor') {
+        return json_({ ok: false, code: 'FORBIDDEN', error: 'Reports need an Admin, or a Supervisor reading his own department' });
       }
-      return json_({ ok: true, rows: readAttendance_(p.lecture, p.date) });
+      var attDept = '';
+      if (attRole === 'Supervisor') {
+        var attMe = doctorById_(p.id);
+        attDept = clean_(attMe ? attMe.department : '');
+        /* No department on his row: he reads nothing rather than everything.
+           The app says so, so the admin fills the cell in instead of a
+           supervisor quietly reading the whole faculty. */
+        if (!attDept) return json_({ ok: true, rows: [], noDepartment: true });
+      }
+      return json_({ ok: true, rows: readAttendance_(p.lecture, p.date, attDept),
+        department: attDept, role: attRole });
     }
     return json_({ ok: false, code: 'UNKNOWN', error: 'Unknown action: ' + action });
   } catch (err) {
@@ -858,9 +887,11 @@ function normalizeRole_(v) {
   var s = clean_(v).toLowerCase();
   if (s === 'admin' || s === 'administrator' || s === 'أدمن' || s === 'ادمن' || s === 'مدير') return 'Admin';
   if (s === 'supervisor' || s === 'sup' || s === 'مشرف') return 'Supervisor';
-  /* Head of department: reads the reports, edits nothing. */
+  /* Head of department: the same role as a supervisor, and read the same way.
+     A sheet that still says DeptHead or «رئيس قسم» keeps working, and the app
+     shows it as مشرف. */
   if (s === 'depthead' || s === 'dept head' || s === 'dept-head' || s === 'head' ||
-      s === 'head of department' || s === 'رئيس قسم' || s === 'رئيس القسم') return 'DeptHead';
+      s === 'head of department' || s === 'رئيس قسم' || s === 'رئيس القسم') return 'Supervisor';
   if (s === 'doctor' || s === 'dr' || s === 'member' || s === 'دكتور' || s === 'طبيب') return 'Doctor';
   /* A student row belongs to SigmaSpot's own registration, not to a lecture. */
   if (s === 'student' || s === 'طالب' || s === 'طالبة') return 'Student';
@@ -1003,6 +1034,7 @@ function readDoctors_() {
   var iNote = findCol_(header, 'Status note');
   var iTitle = findCol_(header, 'Title');
   var iPin = findCol_(header, 'PIN');
+  var iDept = findCol_(header, 'Department');
   var iAdmin = findCol_(header, 'Is Admin');
   if (iId < 0) iId = indexOfHeader_(header, /^(doctor id|doctor code|id|code)$/);
   if (iName < 0) iName = indexOfHeader_(header, /^(name|doctor name|full name)$/);
@@ -1011,6 +1043,9 @@ function readDoctors_() {
   if (iStatus < 0) iStatus = indexOfHeader_(header, /^(status|state|account status)$/);
   if (iNote < 0) iNote = indexOfHeader_(header, /^(status note|note|reason)$/);
   if (iTitle < 0) iTitle = indexOfHeader_(header, /^(title|degree|academic title|rank)$/);
+  /* The department a doctor belongs to. It is what a Supervisor's reports are
+     scoped by, so it is read by name and by its Arabic word. */
+  if (iDept < 0) iDept = indexOfHeader_(header, /^(department|dept|section name|\u0627\u0644\u0642\u0633\u0645)$/);
   if (iAdmin < 0) iAdmin = indexOfHeader_(header, /^(is admin|admin|isadmin)$/);
   if (iId < 0) iId = 0;
   if (iName < 0) iName = 1;
@@ -1040,6 +1075,7 @@ function readDoctors_() {
       status: frozen ? 'Frozen' : 'Active',
       statusNote: iNote >= 0 ? clean_(values[r][iNote]) : '',
       title: iTitle >= 0 ? normalizeTitle_(clean_(values[r][iTitle])) : '',
+      department: iDept >= 0 ? clean_(values[r][iDept]) : '',
       /* Never sent to a client: only compared here, inside the script. */
       pinHash: iPin >= 0 ? clean_(values[r][iPin]) : ''
     });
@@ -1184,7 +1220,7 @@ function setRole_(actorId, targetId, role, live) {
     else if (lv === 'no' || lv === 'false' || lv === '0' || lv === 'off') wantsLive = false;
     else return { ok: false, code: 'BAD_LIVE', error: 'Live now must be Yes or No' };
   }
-  if (!wanted && wantsLive === null) return { ok: false, code: 'BAD_ROLE', error: 'Role must be Admin, Supervisor, DeptHead, Doctor or Student' };
+  if (!wanted && wantsLive === null) return { ok: false, code: 'BAD_ROLE', error: 'Role must be Admin, Supervisor, Doctor or Student' };
   var target = doctorById_(targetId);
   if (!target) return { ok: false, code: 'NO_DOCTOR', error: 'Doctor ID not found' };
   /* Never let the last Admin demote themselves: the app would lose Settings
@@ -1223,10 +1259,38 @@ function setRole_(actorId, targetId, role, live) {
   return { ok: false, code: 'NO_DOCTOR', error: 'Doctor ID not found' };
 }
 
+/* The department a doctor belongs to, written from the app by an Admin. It is
+   what a Supervisor's reports are scoped by, so it is set in one place and read
+   in one place. An empty value clears it. */
+function setDepartment_(actorId, targetId, dept) {
+  if (!hasRole_(actorId, ['Admin'])) {
+    return { ok: false, code: 'NOT_ADMIN', error: 'Only an Admin can set a department' };
+  }
+  var target = doctorById_(targetId);
+  if (!target) return { ok: false, code: 'NO_DOCTOR', error: 'Doctor ID not found' };
+  var sh = doctorsSheet_();
+  ensureColumns_(sh, DOCTOR_HEADERS);
+  var last = sh.getLastRow();
+  var width = Math.max(sh.getLastColumn(), DOCTOR_HEADERS.length);
+  var values = sh.getRange(1, 1, last, width).getValues();
+  var header = values[0].map(function (h) { return clean_(h); });
+  var iId = findCol_(header, 'Doctor ID');
+  var iDept = findCol_(header, 'Department');
+  if (iId < 0 || iDept < 0) return { ok: false, code: 'NO_DEPT_COLUMN', error: 'The Doctors tab has no Department column' };
+  for (var r = 1; r < values.length; r++) {
+    if (clean_(values[r][iId]).toLowerCase() === target.id.toLowerCase()) {
+      sh.getRange(r + 1, iDept + 1).setValue(clean_(dept));
+      SpreadsheetApp.flush();
+      return { ok: true, doctor: doctorById_(target.id), doctors: teamList_() };
+    }
+  }
+  return { ok: false, code: 'NO_DOCTOR', error: 'Doctor ID not found' };
+}
+
 function teamList_() {
   return readDoctors_().map(function (d) {
     return { id: d.id, name: d.name, role: d.role, live: !!d.live, status: d.status,
-      statusNote: d.statusNote, title: d.title || '' };
+      statusNote: d.statusNote, title: d.title || '', department: d.department || '' };
   });
 }
 
@@ -1300,7 +1364,39 @@ function pinMatches_(stored, pin) {
 
 function publicDoctor_(d) {
   return { id: d.id, name: d.name, role: d.role, live: !!d.live,
-    status: d.status, statusNote: d.statusNote || '', title: d.title || '' };
+    status: d.status, statusNote: d.statusNote || '', title: d.title || '',
+    department: d.department || '' };
+}
+
+/* The doctors who belong to one department, lowercased by ID and by name, which
+   is what a Supervisor's reports are filtered with. A row whose Doctor ID is not
+   in the Doctors tab cannot be placed in a department, so a Supervisor's report
+   leaves it out: the safe reading, not the generous one. */
+function departmentIndex_(dept) {
+  var want = clean_(dept).toLowerCase();
+  var byId = {}, byName = {};
+  if (!want) return { byId: byId, byName: byName, any: false };
+  readDoctors_().forEach(function (d) {
+    if (clean_(d.department).toLowerCase() !== want) return;
+    byId[d.id.toLowerCase()] = 1;
+    if (d.name) byName[d.name.toLowerCase()] = 1;
+  });
+  return { byId: byId, byName: byName, any: true };
+}
+
+/* The department a Supervisor reads, and the colleagues that come with it: the
+   IDs of the doctors in his own department, and nothing about any other one. */
+function departmentFor_(d) {
+  var dept = d ? clean_(d.department) : '';
+  var out = { department: dept, colleagueIds: [], colleagueNames: [] };
+  if (!dept) return out;
+  readDoctors_().forEach(function (x) {
+    if (clean_(x.department).toLowerCase() !== dept.toLowerCase()) return;
+    if (x.id.toLowerCase() === String(d.id).toLowerCase()) return;
+    out.colleagueIds.push(x.id);
+    if (x.name) out.colleagueNames.push(x.name);
+  });
+  return out;
 }
 
 /* Sign-in is the Doctor ID and nothing else. The PIN column may still hold
@@ -1316,7 +1412,17 @@ function verifyDoctor_(id) {
   for (var i = 0; i < doctors.length; i++) {
     var d = doctors[i];
     if (d.id.toLowerCase() !== wanted) continue;
-    return { ok: true, doctor: publicDoctor_(d), anyAdmin: anyAdmin };
+    var out = { ok: true, doctor: publicDoctor_(d), anyAdmin: anyAdmin };
+    /* A supervisor reads one department. The app needs the name to show it, and
+       the IDs of the doctors in it so a lecture on this device can be placed in
+       it. An Admin gets neither: he reads every department anyway. */
+    if (d.role === 'Supervisor') {
+      var dep = departmentFor_(d);
+      out.department = dep.department;
+      out.colleagues = dep.colleagueIds;
+      out.colleagueNames = dep.colleagueNames;
+    }
+    return out;
   }
   return { ok: false, code: 'NO_DOCTOR', error: 'Doctor ID not found', anyAdmin: anyAdmin };
 }
@@ -1327,7 +1433,7 @@ function setPin_(doctorId, pin, confirmPin) {
   return { ok: false, code: 'NO_PIN_SUPPORTED', error: 'PINs are no longer used. Sign in with the Doctor ID.' };
 }
 
-function readAttendance_(lecture, date) {
+function readAttendance_(lecture, date, dept) {
   var sh = attendanceSheet_();
   var last = sh.getLastRow();
   if (last < 2) return [];
@@ -1338,11 +1444,21 @@ function readAttendance_(lecture, date) {
   var cDoc = findCol_(header, 'Doctor'), cDocId = findCol_(header, 'Doctor ID');
   var cSid = findCol_(header, 'Student ID'), cName = findCol_(header, 'Name');
   var cStatus = findCol_(header, 'Status'), cTime = findCol_(header, 'Time');
+  /* A department narrows the read to the doctors who belong to it. It is the
+     filter a Supervisor's reports are cut with, and it is applied here rather
+     than on the phone, so a call that skips the app is cut the same way. */
+  var scope = clean_(dept) ? departmentIndex_(dept) : null;
   var rows = [];
   for (var r = 1; r < values.length; r++) {
     var row = values[r];
     if (lecture && clean_(row[cLec]) !== clean_(lecture)) continue;
     if (date && dayStr_(row[cDate]) !== dayStr_(date)) continue;
+    if (scope) {
+      var did = clean_(cDocId >= 0 ? row[cDocId] : '').toLowerCase();
+      var dname = clean_(cDoc >= 0 ? row[cDoc] : '').toLowerCase();
+      var inDept = (did && scope.byId[did]) || (!did && dname && scope.byName[dname]);
+      if (!inDept) continue;
+    }
     rows.push({
       timestamp: row[0], lecture: row[cLec], date: dayStr_(row[cDate]), doctor: row[cDoc],
       doctorId: cDocId >= 0 ? row[cDocId] : '', studentId: row[cSid],
@@ -1796,7 +1912,7 @@ function openWindow_(actorId, spec) {
   ensureSelfReg_();
   var d = doctorById_(actorId);
   if (!d) return { ok: false, code: 'FORBIDDEN', error: 'Only a doctor can open registration' };
-  if (d.role === 'DeptHead' || d.role === 'Student') {
+  if (d.role === 'Student') {
     return { ok: false, code: 'FORBIDDEN', error: 'Only a doctor can open registration' };
   }
   if (d.status === 'Frozen') return { ok: false, code: 'FROZEN', error: 'Your account is frozen, ask the admin' };

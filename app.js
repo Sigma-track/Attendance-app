@@ -403,7 +403,7 @@
 
   /* The build this file is. Bump it with the cache name so a doctor can tell
      from the app itself whether the phone took the new version. */
-  var BUILD_VERSION = 'V94';
+  var BUILD_VERSION = 'V95';
   function appVersion() { return BUILD_VERSION; }
   function productMarkup(cls) {
     return PRODUCT.show && PRODUCT.logo ? themedLogo(PRODUCT, cls, PRODUCT.name || '') : '';
@@ -882,7 +882,7 @@
   function absenceFor(studentId) {
     var id = String(studentId || '').trim();
     var held = 0, missed = 0;
-    (db.sessions || []).forEach(function (s) {
+    sessionsInScope().forEach(function (s) {
       if (!sessionHeld(s)) return;
       if (expectedIds(s).indexOf(id) < 0) return;
       held++;
@@ -1004,7 +1004,7 @@
   function absenceOfKinds(studentId, kinds, course) {
     var id = String(studentId || '').trim();
     var held = 0, missed = 0, heldByKind = {};
-    (db.sessions || []).forEach(function (s) {
+    sessionsInScope().forEach(function (s) {
       if (!sessionHeld(s)) return;
       var kind = activityKind(s);
       if (kinds.indexOf(kind) < 0) return;
@@ -1047,7 +1047,7 @@
 
   function todaySessions() {
     var t = todayISO();
-    return db.sessions.filter(function (s) { return s.field_2 === t; });
+    return sessionsInScope().filter(function (s) { return s.field_2 === t; });
   }
   function isEnded(s) { return !!(s.field_4 && String(s.field_4).trim()); }
 
@@ -1250,6 +1250,10 @@
     return Promise.resolve({ ok: true });
   }
 
+  /* Every read that is scoped by who is asking carries his Doctor ID. The
+     sheet cannot cut a report to a department if it is not told who is reading;
+     without it, it refuses the read instead of answering the whole faculty. */
+  function whoParam() { return 'id=' + encodeURIComponent((db.me && db.me.id) || ''); }
   function cloudGet(action, extra) {
     if (demoOn()) return demoAnswer(action, extra);
     var u = cloudUrl();
@@ -1529,15 +1533,18 @@
     /* An older Code.gs says nothing about permissions. The app then behaves as
        it did before roles existed, and Settings says a redeploy is needed. */
     if (m.legacy) return 'Admin';
+    /* A phone that signed in before the two were merged still holds the old
+       word: it means the same role, and it is read as one. */
+    if (m.role === 'DeptHead') return 'Supervisor';
     if (m.role) return m.role;
     return m.admin ? 'Admin' : 'Doctor';
   }
   /* The Settings screen and the team belong to the Admin. */
   function isAdmin() { return !!(meVerified() && roleOf() === 'Admin'); }
-  /* Reports and exporting: Admin, Supervisor, or a head of department, who
-     reads them and changes nothing. Merging other doctors' sheets stays with
-     the Admin and the Supervisor because it writes. */
-  function canReport() { var r = roleOf(); return meVerified() && (r === 'Admin' || r === 'Supervisor' || r === 'DeptHead'); }
+  /* Reports and exporting: an Admin, who reads every department, or a
+     Supervisor, whose own reports are cut to the department he heads. Merging
+     other doctors' sheets stays with those two because it writes. */
+  function canReport() { var r = roleOf(); return meVerified() && (r === 'Admin' || r === 'Supervisor'); }
   /* Sending a message writes a row in the sheet, and the script allows an Admin
      and a Supervisor only (Code.gs sendMessage_). The button follows the same
      rule, so a head of department is never offered a button that answers
@@ -1557,18 +1564,67 @@
     var his = String(s.DoctorName || '').trim().toLowerCase();
     return !!(mine && his && mine === his);
   }
-  /* An Admin or a Supervisor reads every doctor's lectures on the device; a
-     doctor reads his own. On a shared phone that is the difference between a
-     report of the day and a report of the department. */
-  function seesEveryDoctor() { var r = roleOf(); return meVerified() && (r === 'Admin' || r === 'Supervisor'); }
-  /* A head of department reads only: every write is hidden or refused. */
-  function readOnlyRole() { return roleOf() === 'DeptHead'; }
+  /* An Admin reads every doctor's lectures on the device. A Supervisor reads
+     the doctors of his own department and a Doctor his own lectures: one rule,
+     inScope() below, so no screen can disagree with another. */
+  function seesEveryDoctor() { return isAdmin(); }
+  /* The department a Supervisor heads, as the Doctors tab spells it, and the
+     doctors who belong to it. The sheet answers both at sign-in, and only for a
+     Supervisor: an Admin reads every department anyway. */
+  function myDepartment() { return String((db.me && db.me.department) || '').trim(); }
+  function deptIds() {
+    return ((db.me && db.me.colleagues) || []).map(function (x) { return String(x).toLowerCase(); });
+  }
+  function deptNames() {
+    return ((db.me && db.me.colleagueNames) || []).map(function (x) { return String(x).toLowerCase(); });
+  }
+  /* Is this lecture inside what the reader may see? Admin: everything.
+     Supervisor: his own lectures and those of the doctors in his department.
+     Doctor: his own lectures only. */
+  function inScope(s) {
+    if (!s || !db.me) return false;
+    if (seesEveryDoctor()) return true;
+    if (myLecture(s)) return true;
+    if (roleOf() !== 'Supervisor') return false;
+    var id = String(s.DoctorId || '').trim().toLowerCase();
+    if (id) return deptIds().indexOf(id) >= 0;
+    /* A lecture recorded before Doctor IDs were asked for: its doctor's name is
+       all there is to place it by. */
+    var nm = String(s.DoctorName || '').trim().toLowerCase();
+    return !!(nm && deptNames().indexOf(nm) >= 0);
+  }
+  function sessionsInScope() { return (db.sessions || []).filter(inScope); }
+  /* The one line that says what a reader's reports cover. Empty for an Admin,
+     who reads every department and has no need to be told so. */
+  function deptScopeLine() {
+    if (!meVerified() || seesEveryDoctor()) return '';
+    if (roleOf() === 'Supervisor') {
+      var d = myDepartment();
+      return d ? ui('Your department: ' + d, '\u0642\u0633\u0645\u0643: ' + d)
+        : ui('No department is set for you yet', '\u0645\u0641\u064a\u0634 \u0642\u0633\u0645 \u0645\u062a\u062d\u062f\u062f \u0644\u0643 \u0644\u0633\u0647');
+    }
+    return ui('Your own lectures only', '\u0645\u062d\u0627\u0636\u0631\u0627\u062a\u0643 \u0627\u0646\u062a \u0628\u0633');
+  }
+  /* The same rule for a row read from the Attendance sheet: its Doctor ID
+     places it, and its doctor's name only when the row has no ID. */
+  function rowInScope(r) {
+    if (seesEveryDoctor()) return true;
+    if (roleOf() !== 'Supervisor') return false;
+    var id = String(r.doctorId || '').trim().toLowerCase();
+    if (id) return id === String((db.me && db.me.id) || '').toLowerCase() || deptIds().indexOf(id) >= 0;
+    var nm = String(r.doctor || '').trim().toLowerCase();
+    if (!nm) return false;
+    return nm === String((db.me && db.me.name) || '').toLowerCase() || deptNames().indexOf(nm) >= 0;
+  }
+  /* A head of department reads and changes nothing, so every write is hidden.
+     A Supervisor is that head: the role the sheet used to call DeptHead. */
+  function readOnlyRole() { return roleOf() === 'Supervisor'; }
   /* The role as the doctor reads it, in the language of the app. */
   function roleLabel(r) {
     var v = String(r || '');
     if (v === 'Admin') return ui('Admin', 'أدمن');
     if (v === 'Supervisor') return ui('Supervisor', 'مشرف');
-    if (v === 'DeptHead') return ui('DeptHead', 'رئيس قسم');
+    if (v === 'DeptHead') return ui('Supervisor', 'مشرف');
     if (v === 'Student') return ui('Student', 'طالب');
     if (v === 'Doctor') return ui('Doctor', 'دكتور');
     return v;
@@ -1620,6 +1676,11 @@
           title: String(j.doctor.title || ''),
           status: String(j.doctor.status || 'Active'),
           statusNote: String(j.doctor.statusNote || ''),
+          /* A Supervisor's scope: the department he heads, and the doctors in
+             it. The sheet answers both, and only for a Supervisor. */
+          department: String(j.doctor.department || j.department || ''),
+          colleagues: (j.colleagues || []).map(function (x) { return String(x); }),
+          colleagueNames: (j.colleagueNames || []).map(function (x) { return String(x); }),
           /* true when the deployed script is older than roles: it answers with
              an id and a name and nothing about permissions. */
           legacy: !(typeof j.doctor.role === 'string' || typeof j.doctor.admin === 'boolean')
@@ -1664,7 +1725,7 @@
 
   /* Every lecture that has not been ended, newest first. */
   function liveSessions() {
-    return db.sessions.filter(function (s) { return !isEnded(s); })
+    return sessionsInScope().filter(function (s) { return !isEnded(s); })
       .sort(function (a, b) { return minutesSinceStart(a) - minutesSinceStart(b); });
   }
 
@@ -1696,7 +1757,7 @@
       var k = String(id || name);
       if (!byId[k] || String(hm) > String(byId[k].hm)) byId[k] = { id: id, name: name, hm: hm };
     }
-    db.sessions.forEach(function (s) {
+    sessionsInScope().forEach(function (s) {
       if (String(s.field_2) !== today) return;
       attendanceFor(s.Id).forEach(function (a) {
         put(s.DoctorId || s.DoctorName, s.DoctorName || '', a.field_3);
@@ -1798,7 +1859,7 @@
     if (!cloudOn() || !canSeeNow()) return;
     nowState.loading = true;
     nowState.at = Date.now();
-    cloudGet('attendance').then(function (j) {
+    cloudGet('attendance', whoParam()).then(function (j) {
       nowState.loading = false;
       nowState.error = '';
       nowState.rows = (j && j.rows) || [];
@@ -2001,8 +2062,8 @@
     { name: ui('What you can do', 'اللي تقدر تعمله'), cards: [
       { t: ui('Reading and following up', 'القراءة والمتابعة'),
         items: [
-          ui('The reports, the lecture sheets, the live lectures, and the messages to the team.',
-            'التقارير وكشوف المحاضرات والمحاضرات الشغالة والرسايل للفريق.'),
+          ui('The reports of your own department, the lecture sheets, the live lectures, and the messages to the team.',
+            'تقارير قسمك، وكشوف المحاضرات، والمحاضرات الشغالة، والرسايل للفريق.'),
           ui('You merge the sheets that came in and check the numbers before they go up.',
             'إنت بتدمج الكشوف اللي وصلت وبتتأكد من الأرقام قبل ما تطلع.')
         ] },
@@ -2035,13 +2096,13 @@
   function guideLabel() {
     var r = String(roleOf() || '');
     if (r === 'Admin') return ui('Instructions for the Admin', 'تعليمات الأدمن');
-    if (r === 'Supervisor' || r === 'DeptHead') return ui('Instructions for the Supervisor', 'تعليمات السوبيرفايزر');
+    if (r === 'Supervisor') return ui('Instructions for the Supervisor', 'تعليمات السوبيرفايزر');
     return ui('Before the lecture and after it', 'قبل المحاضرة وبعدها');
   }
   function guideSub() {
     var r = String(roleOf() || '');
     if (r === 'Admin') return ui('Setting the institution up, the roles, and every decision.', 'تركيب المؤسسة والأدوار وكل قرار.');
-    if (r === 'Supervisor' || r === 'DeptHead') return ui('Reading the reports, and what stays with the Admin.', 'قراءة التقارير، واللي بيفضل مع الأدمن.');
+    if (r === 'Supervisor') return ui('Reading your department\u2019s reports, and what stays with the Admin.', 'قراءة تقارير قسمك، واللي بيفضل مع الأدمن.');
     return ui('The steps before, during and after a lecture.', 'الخطوات قبل وأثناء وبعد المحاضرة.');
   }
 
@@ -2052,13 +2113,11 @@
         ui('How the institution is set up, and what each decision does.', 'إزاي المؤسسة بتتركب، وكل قرار بيعمل إيه.'),
         guideGroups(GUIDE_ADMIN));
     }
-    if (role === 'Supervisor' || role === 'DeptHead') {
+    if (role === 'Supervisor') {
       return guideShell(ui('Instructions for the Supervisor', 'تعليمات السوبيرفايزر'),
-        ui('Reading, merging and following up.', 'القراءة والدمج والمتابعة.'),
-        (role === 'DeptHead'
-          ? '<p class="hnote">' + esc(ui('You are reading only: nothing here changes a record.',
-            'إنت بتقرا بس: مفيش حاجة هنا بتغيّر سجل.')) + '</p>'
-          : '') +
+        ui('Reading your department, and following up.', 'قراءة قسمك والمتابعة.'),
+        '<p class="hnote">' + esc(ui('You read the reports of the doctors in your department, and your own. The other departments stay with the Admin, and nothing here changes a record.',
+          'إنت بتقرا تقارير دكاترة قسمك، وتقاريرك انت كمان. باقي الأقسام مع الأدمن، ومفيش حاجة هنا بتغيّر سجل.')) + '</p>' +
         guideGroups(GUIDE_SUPERVISOR));
     }
     return renderHelp();
@@ -2399,11 +2458,11 @@
   /* lang: the language the rows were named in. A lecture's name is built when
      the rows are read, so a change of language has to read them again or the
      cards keep the old language. */
-  var dayRep = { day: '', rows: null, windows: [], err: '', busy: false, local: false, lang: '' };
+  var dayRep = { day: '', rows: null, windows: [], err: '', busy: false, local: false, lang: '', noDept: false };
 
   function dayRepLocalRows(day) {
     var rows = [];
-    db.sessions.forEach(function (s) {
+    sessionsInScope().forEach(function (s) {
       if (String(s.field_2 || '') !== day) return;
       var present = {};
       attendanceFor(s.Id).forEach(function (a) { present[String(a.field_1 || '').trim()] = a; });
@@ -2445,14 +2504,18 @@
     /* The self registration's windows for the day, unfiltered: the open one is
        the app's business, a closed one still explains the lecture. */
     dayRep.windows = [];
-    cloudGet('regstate').then(function (j) {
+    cloudGet('regstate', whoParam()).then(function (j) {
       var list = (j && (j.windows || (j.window ? [j.window] : []))) || [];
       dayRep.windows = list;
       if (route.name === 'day' && dayRep.rows) renderDayReports();
     }).catch(function () { });
-    cloudGet('attendance', 'date=' + encodeURIComponent(day)).then(function (j) {
+    cloudGet('attendance', whoParam() + '&date=' + encodeURIComponent(day)).then(function (j) {
       if (!j || !j.ok) throw new Error((j && j.error) || 'refused');
-      done(j.rows || [], false);
+      /* The sheet cuts a Supervisor's read to his own department already. The
+         same cut is made here as well, so a server that answered more than it
+         should still cannot put another department's lecture on his screen. */
+      dayRep.noDept = !!j.noDepartment;
+      done((j.rows || []).filter(rowInScope), false);
     }).catch(function (e) {
       dayRep.err = String((e && e.message) || '');
       done(dayRepLocalRows(day), true);
@@ -2563,7 +2626,7 @@
         '<div class="topbar">' +
           '<a class="back" data-nav="settings" href="#" aria-label="Back">' + ICON_BACK + '</a>' +
           '<div class="head-text"><h1>' + esc(ui('Reports by day', 'الكشوف باليوم')) + '</h1>' +
-            '<p>' + esc(ui('The day\u2019s lectures and how each one stands', 'محاضرات اليوم وحالة كل واحدة')) + '</p></div>' +
+            '<p>' + esc(deptScopeLine() || ui('The day\u2019s lectures and how each one stands', 'محاضرات اليوم وحالة كل واحدة')) + '</p></div>' +
         '</div>' +
         '<div class="dbar">' +
           '<button class="dbtn" id="dPrev" type="button" aria-label="previous day">\u2039</button>' +
@@ -2572,6 +2635,9 @@
           '<button class="dbtn primary" id="dToday" type="button">' + esc(ui('Today', 'النهاردة')) + '</button>' +
         '</div>' +
         '<div class="dwrap">' +
+        (dayRep.noDept
+          ? '<p class="dnote">' + esc(ui('Your row in the Doctors tab has no department yet, so there is nothing to report. Ask the admin to set it.',
+            'صفك في تاب الدكاترة مفيهوش قسم لسه، فمفيش حاجة تتعرض. اطلب من الأدمن يحدده.')) + '</p>' : '') +
         (dayRep.local && dayRep.rows
           ? '<p class="dnote">' + esc(ui('No connection to the sheet: this is the record on this phone.',
             'مفيش اتصال بالشيت: ده السجل اللي على الموبايل.')) + '</p>' : '') +
@@ -3304,7 +3370,7 @@
   /* Everything that is not the lecture he is running: the ones that ended, and
      the ones that were called off, each with its own final counts. */
   function renderArchive() {
-    var list = db.sessions.filter(function (s) { return isEnded(s) || isCancelled(s); });
+    var list = sessionsInScope().filter(function (s) { return isEnded(s) || isCancelled(s); });
     list.sort(function (a, b) { return String(b.field_2 + b.field_3).localeCompare(String(a.field_2 + a.field_3)); });
     var rows = list.map(function (s) {
       var expected = expectedIds(s);
@@ -3765,9 +3831,9 @@
     /* a roster with no lecture yet still belongs in the report */
     rostersMine().forEach(function (r) { group(String(r.id), r); });
     (db.sessions || []).forEach(function (s) {
-      /* A doctor's report is his own lectures; an Admin or a Supervisor reads
-         the whole device. */
-      if (!seesEveryDoctor() && !myLecture(s)) return;
+      /* One rule for every report: an Admin reads every department, a
+         Supervisor his own department, a Doctor his own lectures. */
+      if (!inScope(s)) return;
       var rid = String(s.rosterId || '');
       var roster = rid ? rosterById(rid) : null;
       if (rid && !roster) {
@@ -3844,7 +3910,7 @@
   }
   function accUniq(fn) {
     var seen = {}, out = [];
-    (db.sessions || []).forEach(function (s) {
+    sessionsInScope().forEach(function (s) {
       var v = fn(s);
       if (v && !seen[v]) { seen[v] = 1; out.push(v); }
     });
@@ -3856,7 +3922,7 @@
 
   function accCompute() {
     var rows = {}, cancelled = [], never = [], dates = [], heldCount = 0;
-    (db.sessions || []).forEach(function (s) {
+    sessionsInScope().forEach(function (s) {
       if (accFilter.month && accMonthKey(s) !== accFilter.month) return;
       var course = sessionCourse(s) || ui('No course', 'بدون كورس');
       if (accFilter.course && course !== accFilter.course) return;
@@ -4003,7 +4069,7 @@
 
   /* Every lecture on the device, as a register. */
   function registerDoc() {
-    var items = db.sessions.slice().sort(function (a, b) {
+    var items = sessionsInScope().sort(function (a, b) {
       if (a.field_2 !== b.field_2) return String(b.field_2 || '').localeCompare(String(a.field_2 || ''));
       return b.Id - a.Id;
     });
@@ -4094,7 +4160,7 @@
 
   /* Every student on the device, with the absence that the badge colours. */
   function studentsDoc() {
-    var heldList = (db.sessions || []).filter(sessionHeld);
+    var heldList = sessionsInScope().filter(sessionHeld);
     var per = {};
     heldList.forEach(function (s) {
       var there = {};
@@ -4161,7 +4227,7 @@
        one, then that student's practical total, next to the overall figure the
        activity table already carries. */
     var practicalDays = function () {
-      var list = (db.sessions || []).filter(function (s) { return sessionHeld(s) && activityKind(s) === 'practical'; });
+      var list = sessionsInScope().filter(function (s) { return sessionHeld(s) && activityKind(s) === 'practical'; });
       if (!list.length) return '';
       var rows = [];
       all.forEach(function (st) {
@@ -4335,7 +4401,7 @@
     return (sessionCourse(s) || ui('No course', 'بدون كورس')) === course;
   }
   function courseSessions(course) {
-    return (db.sessions || []).filter(function (s) { return inCourse(s, course); });
+    return sessionsInScope().filter(function (s) { return inCourse(s, course); });
   }
   function minutesOf(hm) {
     var p = String(hm || '').split(':');
@@ -4643,7 +4709,8 @@
         '<div class="topbar no-print">' +
           '<a class="back" data-nav="settings" href="#" aria-label="Back">' + ICON_BACK + '</a>' +
           '<div class="head-text"><h1>' + esc(ui('Accreditation report', 'تقرير الاعتماد')) + '</h1>' +
-            '<p>' + esc(ui('Attendance by course and level', 'الحضور حسب الكورس والفرقة')) + '</p></div>' +
+            '<p>' + esc(ui('Attendance by course and level', 'الحضور حسب الكورس والفرقة') +
+              (deptScopeLine() ? ' \u00b7 ' + deptScopeLine() : '')) + '</p></div>' +
         '</div>' +
         '<div class="accfilters no-print">' +
           '<div class="accf"><label>' + esc(ui('Period', 'الفترة')) + '</label><select id="accMonth">' +
@@ -4782,8 +4849,14 @@
           '<p class="cline">' + esc(seesEveryDoctor()
             ? ui('This view uses every lecture on this device, including the ones started from the device list with no roster. It has no term or year filter.',
                 'العرض ده بيستخدم كل محاضرة على الجهاز، بما فيها اللي بدأت من قائمة الجهاز من غير كشف. مفيش فلتر ترم أو سنة.')
-            : ui('This view uses your own lectures only, the ones this Doctor ID started on this device.',
-                'العرض ده بيستخدم محاضراتك انت بس، اللي بدأها رقم الدكتور ده على الجهاز.')) + '</p>' +
+            : (roleOf() === 'Supervisor'
+              ? (myDepartment()
+                ? ui('This view uses the lectures of the doctors in your department (' + myDepartment() + ') on this device, and your own.',
+                    'العرض ده بيستخدم محاضرات دكاترة قسمك (' + myDepartment() + ') على الجهاز، ومحاضراتك انت كمان.')
+                : ui('Your row in the Doctors tab has no department yet, so this report is empty. Ask the admin to set it.',
+                    'صفك في تاب الدكاترة مفيهوش قسم لسه، فالتقرير ده فاضي. اطلب من الأدمن يحدده.'))
+              : ui('This view uses your own lectures only, the ones this Doctor ID started on this device.',
+                'العرض ده بيستخدم محاضراتك انت بس، اللي بدأها رقم الدكتور ده على الجهاز.'))) + '</p>' +
           '<div class="cactions">' +
             '<button class="cbtn ghost" id="repExport" type="button">Download .xlsx</button>' +
             '<button class="cbtn primary" id="repPrint" data-print type="button">' +
@@ -4828,7 +4901,7 @@
   }
 
   function renderSheets() {
-    var items = db.sessions.slice().sort(function (a, b) {
+    var items = sessionsInScope().sort(function (a, b) {
       if (a.field_2 !== b.field_2) return String(b.field_2 || '').localeCompare(String(a.field_2 || ''));
       return b.Id - a.Id;
     });
@@ -6621,7 +6694,7 @@
   /* ---------------- settings screen ---------------- */
   var dangerConfirm = false;
   var switchConfirm = false;
-  var team = { loaded: false, loading: false, list: [], error: '', edit: '', busy: false };
+  var team = { loaded: false, loading: false, list: [], error: '', edit: '', editDept: '', busy: false };
   /* The team list starts closed: Settings stays short, and the names are one
      tap away. It stays open for the rest of the visit once opened. */
   var teamOpen = false;
@@ -6636,9 +6709,17 @@
       : (m.name ? 'No Doctor ID \u00b7 not verified' : 'Sign in with your Doctor ID');
 
     if (!confirming) {
+      /* A Supervisor's card says which department his reports cover, so he can
+         see the scope without opening a report to find it. */
+      var deptLine = (verified && roleOf() === 'Supervisor')
+        ? '<p class="cline">' + esc(myDepartment()
+            ? ui('Department: ' + myDepartment(), 'القسم: ' + myDepartment())
+            : ui('No department is set yet: ask the admin to fill it in.', 'مفيش قسم متحدد لسه: اطلب من الأدمن يكتبه.')) + '</p>'
+        : '';
       return '<section class="cloudcard doccard">' +
         '<p class="cstat' + (verified ? '' : ' off') + '">' + esc(who) + '</p>' +
         '<p class="cline">' + esc(line) + '</p>' +
+        deptLine +
         '<div class="dacts"><button class="cbtn ghost" id="switchDoctor" type="button">Switch doctor</button></div>' +
         '</section>';
     }
@@ -6674,7 +6755,7 @@
      the students list, each on its own sheet. */
   function downloadEverything() {
     var lec = [['Lecture', 'Date', 'Doctor', 'Start', 'End', 'Present', 'Students']];
-    db.sessions.slice().sort(function (a, b) {
+    sessionsInScope().sort(function (a, b) {
       if (a.field_2 !== b.field_2) return String(b.field_2 || '').localeCompare(String(a.field_2 || ''));
       return b.Id - a.Id;
     }).forEach(function (s) {
@@ -6684,8 +6765,13 @@
     });
 
     var att = [['Lecture', 'Date', 'Doctor', 'Session', 'ID', 'Name', 'Status', 'Time']];
+    /* Only the check-ins of the lectures this reader may see: the file is the
+       same scope as the screens it is exported from. */
+    var visible = {};
+    sessionsInScope().forEach(function (s) { visible[String(s.Id)] = 1; });
     db.attendance.slice().sort(function (a, b) { return (a.Id || 0) - (b.Id || 0); }).forEach(function (a) {
       var s = sessionById(sessionOfKey(a.SessionStudentKey)) || {};
+      if (!visible[String(s.Id)]) return;
       att.push([String(s.field_1 || ''), String(s.field_2 || ''), String(s.DoctorName || ''), String(s.Id || ''),
         String(a.field_1 || ''), String(a.field_2 || ''), String(a.field_4 || ''), clockCell(a.field_3)]);
     });
@@ -6705,7 +6791,7 @@
   }
 
   function downloadCard() {
-    var lec = db.sessions.length, stu = db.students.length;
+    var lec = sessionsInScope().length, stu = db.students.length;
     if (!lec && !stu) return '';
     return '<section class="cloudcard">' +
       '<p class="cstat">Keep a copy</p>' +
@@ -6812,6 +6898,86 @@
       toast((e && e.message) || 'Could not reach the sheet', 'err');
       renderSettings();
     });
+  }
+
+  /* The department a doctor belongs to. It is what a Supervisor's reports are
+     scoped by, so an Admin sets it here, in the Doctors tab's Department cell. */
+  function cloudSetDepartment(targetId, department) {
+    var u = cloudUrl();
+    if (!u) return Promise.reject(new Error('No link saved'));
+    var payload = { action: 'department', actorId: (db.me && db.me.id) || '', doctorId: targetId, department: department };
+    var body = JSON.stringify(payload);
+    var join = u.indexOf('?') < 0 ? '?' : '&';
+    return cloudFetch(u, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: body })
+      .then(looseJson)
+      .catch(function () {
+        return cloudFetch(u + join + 'action=department&id=' + encodeURIComponent((db.me && db.me.id) || '') +
+          '&doctorId=' + encodeURIComponent(targetId) + '&department=' + encodeURIComponent(department) +
+          '&data=' + encodeURIComponent(body), { method: 'GET' }).then(looseJson);
+      });
+  }
+
+  function setDepartment(id, department) {
+    if (team.busy) return;
+    team.busy = true;
+    cloudSetDepartment(id, department).then(function (j) {
+      team.busy = false;
+      if (j && j.ok && j.doctors) {
+        team.list = j.doctors;
+        team.editDept = '';
+        j.doctors.forEach(function (d) {
+          if (db.me && d.id === db.me.id) meSet(Object.assign({}, db.me, { department: d.department || '' }));
+        });
+        renderSettings();
+        toast(department ? 'Department saved: ' + department : 'Department cleared', 'ok');
+        return;
+      }
+      toast((j && j.error) || 'Could not save the department', 'err');
+      renderSettings();
+    }, function (e) {
+      team.busy = false;
+      toast((e && e.message) || 'Could not reach the sheet', 'err');
+      renderSettings();
+    });
+  }
+
+  /* Every department already written on the team list, so the same one is
+     picked instead of typed twice with a different spelling. */
+  function deptChoices() {
+    var seen = {}, out = [];
+    (team.list || []).forEach(function (d) {
+      var v = String(d.department || '').trim();
+      if (v && !seen[v.toLowerCase()]) { seen[v.toLowerCase()] = 1; out.push(v); }
+    });
+    return out.sort();
+  }
+
+  /* The department picker rides over the screen, like the degree one: the same
+     sheet, with the departments already in use and a box for a new one. */
+  function departmentSheet() {
+    if (!team.editDept) return '';
+    var list = (team.list || []).concat(team.doctors || []);
+    var who = '', cur = '';
+    for (var i = 0; i < list.length; i++) {
+      if (list[i] && list[i].id === team.editDept) { who = list[i].name || list[i].id; cur = list[i].department || ''; break; }
+    }
+    var choices = deptChoices();
+    return '<div class="sheetwrap" role="dialog" aria-modal="true" aria-label="Department">' +
+      '<div class="sheetbg" data-deptcancel="1"></div>' +
+      '<div class="sheetbox">' +
+        '<h2>' + esc(ui('Department', 'القسم')) + '</h2>' +
+        '<p class="sheetsub">' + esc(who || team.editDept) + '</p>' +
+        choices.map(function (v) {
+          return '<button class="sheetopt' + (cur === v ? ' on' : '') + '" data-setdept="' + esc(team.editDept) +
+            '" data-deptvalue="' + esc(v) + '" type="button"><span>' + esc(v) + '</span>' +
+            (cur === v ? '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.4 4.4L19 6.6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>' : '') +
+            '</button>';
+        }).join('') +
+        '<label class="deptlab" for="deptIn">' + esc(ui('Or type a department', 'أو اكتب القسم')) + '</label>' +
+        '<input class="deptin" id="deptIn" type="text" autocomplete="off" value="' + esc(cur) + '" placeholder="' + esc(ui('Department', 'القسم')) + '">' +
+        '<button class="cbtn primary" id="deptSave" type="button">' + esc(ui('Save', 'حفظ')) + '</button>' +
+        '<button class="sheetcancel" data-deptcancel="1" type="button">' + esc(ui('Cancel', 'إلغاء')) + '</button>' +
+      '</div></div>';
   }
 
   /* Which groups one doctor teaches. Written to the Groups tab by the script;
@@ -6981,7 +7147,9 @@
   }
 
   var TITLE_LIST = ['Professor', 'Assistant Professor', 'Lecturer', 'Assistant Lecturer', 'Teaching Assistant'];
-  var ROLE_LIST = ['Admin', 'Supervisor', 'DeptHead', 'Doctor', 'Student'];
+  /* One role for the head of a department: Supervisor. A sheet that still says
+     DeptHead is read as Supervisor, so the list here never offers both. */
+  var ROLE_LIST = ['Admin', 'Supervisor', 'Doctor', 'Student'];
 
   /* Everyone in the Doctors tab, and the role each one carries. The admin
      changes a role here instead of opening the sheet. */
@@ -7019,12 +7187,16 @@
           : '<button class="tlive' + (d.live ? ' on' : '') + '" data-live="' + esc(d.id) + '" data-liveon="' + (d.live ? '1' : '0') + '" type="button" aria-label="Live now for ' + esc(d.name) + '">Live now ' + (d.live ? 'Yes' : 'No') + '</button>';
         var degreeBtn = '<button class="tdegree' + (d.title ? ' on' : '') + '" data-degree="' + esc(d.id) + '" type="button" aria-label="Degree for ' + esc(d.name) + '">' +
           (d.title ? esc(d.title) : 'Degree') + '</button>';
+        /* The department a Supervisor's reports are cut by. It sits beside the
+           degree because both are set per doctor, and neither changes a role. */
+        var deptBtn = '<button class="tdept' + (d.department ? ' on' : '') + '" data-dept="' + esc(d.id) + '" type="button" aria-label="Department for ' + esc(d.name) + '">' +
+          (d.department ? esc(d.department) : 'Department') + '</button>';
         var frozen = String(d.status || '') === 'Frozen';
         var statusChip = frozen ? '<span class="tchip r-frozen">Frozen</span>' : '';
         var statusBtn = mine
           ? ''
           : '<button class="tstat' + (frozen ? ' on' : '') + '" data-status="' + esc(d.id) + '" data-frozen="' + (frozen ? '1' : '0') + '" type="button" aria-label="' + (frozen ? 'Restore' : 'Freeze') + ' ' + esc(d.name) + '">' + (frozen ? 'Restore' : 'Freeze') + '</button>';
-        return '<li class="teamrow">' + head + '<div class="tchips">' + chip + statusChip + degreeBtn + liveBtn + statusBtn + '</div></li>';
+        return '<li class="teamrow">' + head + '<div class="tchips">' + chip + statusChip + deptBtn + degreeBtn + liveBtn + statusBtn + '</div></li>';
       }
       return '<li class="teamrow editing">' + head +
         '<div class="troles">' + ROLE_LIST.map(function (r) {
@@ -7681,11 +7853,13 @@
             '<div class="txt"><h2>' + esc(guideLabel()) + '</h2><p>' + esc(guideSub()) + '</p></div>' + ICON_CHEV + '</a></li>' +
           '<li><a class="rowcard" data-nav="rosters" href="#"><span class="chip">' + ICON_DOC + '</span>' +
             '<div class="txt"><h2>Rosters</h2><p>A lecture uses its saved roster. With no roster, it uses the student list on this device.</p></div>' + ICON_CHEV + '</a></li>' +
-          '<li><a class="rowcard" data-nav="day" href="#"><span class="chip">' + ICON_DOC + '</span>' +
+          /* The day report reads the whole sheet for a day. A doctor's own day
+             is his lecture list, so the row is not offered to him. */
+          (canReport() ? '<li><a class="rowcard" data-nav="day" href="#"><span class="chip">' + ICON_DOC + '</span>' +
             '<div class="txt"><h2>' + esc(ui('Reports by day', 'الكشوف باليوم')) + '</h2><p>' +
               esc(ui('One day at a time: the lectures, who was in them, and the ratio.',
                 'يوم بيوم: المحاضرات ومين كان فيها والنسبة.')) +
-            '</p></div>' + ICON_CHEV + '</a></li>' +
+            '</p></div>' + ICON_CHEV + '</a></li>' : '') +
           '<li><a class="rowcard" data-nav="report" href="#"><span class="chip">' + ICON_DOC + '</span>' +
             '<div class="txt"><h2>Term report</h2><p>Compare recorded attendance by roster on this device. Cancelled and unrecorded lectures are listed separately. There is no date filter.</p></div>' + ICON_CHEV + '</a></li>' +
           '<li><a class="rowcard" data-nav="accredit" href="#"><span class="chip">' + ICON_DOC + '</span>' +
@@ -7706,6 +7880,7 @@
         '<p class="cnote">' + esc(PRODUCT.name || 'SigmaTrack') +
           (appVersion() ? ' ' + esc(appVersion()) : '') + '</p>' +
         degreeSheet() +
+        departmentSheet() +
       '</main>';
 
     var langAr = document.getElementById('langAr');
@@ -7806,6 +7981,25 @@
         team.editDegree = team.editDegree === id ? '' : id;
         renderSettings();
       });
+    });
+    [].slice.call(app.querySelectorAll('[data-dept]')).forEach(function (b) {
+      b.addEventListener('click', function () {
+        team.editDept = b.getAttribute('data-dept');
+        renderSettings();
+      });
+    });
+    [].slice.call(app.querySelectorAll('[data-setdept]')).forEach(function (b) {
+      b.addEventListener('click', function () {
+        setDepartment(b.getAttribute('data-setdept'), b.getAttribute('data-deptvalue'));
+      });
+    });
+    [].slice.call(app.querySelectorAll('[data-deptcancel]')).forEach(function (b) {
+      b.addEventListener('click', function () { team.editDept = ''; renderSettings(); });
+    });
+    var deptSave = document.getElementById('deptSave');
+    if (deptSave) deptSave.addEventListener('click', function () {
+      var inp = document.getElementById('deptIn');
+      setDepartment(team.editDept, inp ? String(inp.value || '').trim() : '');
     });
     [].slice.call(app.querySelectorAll('[data-settitle]')).forEach(function (b) {
       b.addEventListener('click', function () {
@@ -8100,6 +8294,9 @@
         role: doctor.role || '', admin: !!doctor.admin,
         live: !!doctor.live,
         title: doctor.title || '',
+        department: doctor.department || '',
+        colleagues: doctor.colleagues || [],
+        colleagueNames: doctor.colleagueNames || [],
         status: doctor.status || 'Active', statusNote: doctor.statusNote || '',
         anyAdmin: doctor.anyAdmin, legacy: !!doctor.legacy, at: Date.now()
       });
