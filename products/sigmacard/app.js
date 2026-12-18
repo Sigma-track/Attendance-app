@@ -8058,13 +8058,20 @@
     if (restoreFocus) document.getElementById(focusId).focus({ preventScroll: true });
   }
 
+  /* The mark says what the screen is showing, not what the last render was
+     told: the sun in the dark theme and the moon in the light one, decided by
+     the theme attribute, so it flips with the theme even when the bar around it
+     was drawn a moment earlier. */
   function themeBtn() {
-    var dark = document.documentElement.getAttribute('data-theme') === 'dark';
+    /* Read from the choice itself, not from the attribute: the bar can be drawn
+       before the theme attribute is set, and the label must match the icon. */
+    var choice = (I18N && I18N.theme) ? I18N.theme() : 'auto';
+    var dark = choice === 'dark' || (choice === 'auto' && window.matchMedia &&
+      window.matchMedia('(prefers-color-scheme: dark)').matches);
     return '<button class="themebtn" id="themeToggle" type="button" aria-label="' +
       (dark ? 'Switch to light' : 'Switch to dark') + '">' +
-      (dark
-        ? '<svg viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.6v2.2M12 19.2v2.2M2.6 12h2.2M19.2 12h2.2M5.4 5.4l1.6 1.6M17 17l1.6 1.6M5.4 18.6l1.6-1.6M17 7l1.6-1.6"/></g></svg>'
-        : '<svg viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20.4 14.6A8.6 8.6 0 0 1 9.4 3.6a8.6 8.6 0 1 0 11 11Z"/></g></svg>') +
+      '<span class="ico-moon"><svg viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20.4 14.6A8.6 8.6 0 0 1 9.4 3.6a8.6 8.6 0 1 0 11 11Z"/></g></svg></span>' +
+      '<span class="ico-sun"><svg viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.6v2.2M12 19.2v2.2M2.6 12h2.2M19.2 12h2.2M5.4 5.4l1.6 1.6M17 17l1.6 1.6M5.4 18.6l1.6-1.6M17 7l1.6-1.6"/></g></svg></span>' +
       '</button>';
   }
 
@@ -8978,6 +8985,9 @@
     if (th) th.addEventListener('click', function () {
       var dark = document.documentElement.getAttribute('data-theme') === 'dark';
       I18N.setTheme(dark ? 'light' : 'dark');
+      /* The bar is mounted once per screen; it is taken down here so the button
+         is built again for the theme that is now showing. */
+      if (box.parentNode) box.parentNode.removeChild(box);
       go(route);
     });
   }

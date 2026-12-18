@@ -1967,6 +1967,12 @@ html[data-theme="dark"] .prod-foot.plight { filter: brightness(1.15); }
 .langbtn span[lang="ar"] { font-family: 'El Messiri', sans-serif; }
 .langbtn:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
 .themebtn svg { width: calc(56 * var(--k)); height: calc(56 * var(--k)); }
+/* The moon in the light theme, the sun in the dark one: the mark follows the
+   theme attribute, so it is right on the first paint and on every flip. */
+.themebtn .ico-sun { display: none; }
+.themebtn .ico-moon { display: block; }
+html[data-theme="dark"] .themebtn .ico-sun { display: block; }
+html[data-theme="dark"] .themebtn .ico-moon { display: none; }
 
 /* RTL spacing: the section head packs a label and a link on one line. */
 html[dir="rtl"] .section-head { display: flex; align-items: center; gap: calc(12 * var(--k)); }
