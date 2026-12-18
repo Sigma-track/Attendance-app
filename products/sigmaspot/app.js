@@ -5697,8 +5697,8 @@
         '<section class="card">' +
           '<p class="cstat">' + esc(ui('Recorded', 'المسجّل')) + '</p>' +
           '<div class="typecounts">' + LEC_TYPES.map(function (t) {
-            return '<div class="tc"><b>' + Object.keys(doneByType[t.id] || {}).length + '</b>' +
-              '<span>' + esc(typeName(t.id)) + '</span></div>';
+            return '<div class="tc"><span>' + esc(typeName(t.id)) + '</span>' +
+              '<b>' + Object.keys(doneByType[t.id] || {}).length + '</b></div>';
           }).join('') + '</div>' +
           '<p class="cline">' + esc(ui('Recorded by you on this device.', 'مسجّلة باسمك على الجهاز ده.')) + '</p>' +
         '</section>' : '') +
@@ -5887,8 +5887,10 @@
     var present = 0, absent = 0;
     (list || []).forEach(function (l) { present += l.present; absent += l.absent; });
     var pctOf = function (n, d) { return d ? Math.round(n / d * 100) + '%' : '—'; };
+    /* The label sits over the figure: the card is read as "present: 7", the
+       name first and the number under it, both centred in the card. */
     var stat = function (n, label) {
-      return '<div class="dstat"><b>' + esc(String(n)) + '</b><span>' + esc(label) + '</span></div>';
+      return '<div class="dstat"><span>' + esc(label) + '</span><b>' + esc(String(n)) + '</b></div>';
     };
     var card = function (l) {
       var st = dayRepState(l);
@@ -5903,16 +5905,16 @@
         return String(a.time || '').localeCompare(String(b.time || ''));
       });
       return '<section class="dlect">' +
-        '<div class="dhead"><div class="dmain">' +
-          '<h2>' + esc(l.name) + '</h2>' +
+        '<div class="dhead">' +
+          '<div class="dtop"><h2>' + esc(l.name) + '</h2><div class="dchips">' +
+            '<span class="dchip ok">' + esc(ui('Present ', 'حاضر ')) + l.present + '</span>' +
+            '<span class="dchip bad">' + esc(ui('Absent ', 'غايب ')) + l.absent + '</span>' +
+            '<span class="dchip">' + pctOf(l.present, l.present + l.absent) + '</span>' +
+          '</div></div>' +
           '<p class="dmeta"><span class="dstate ' + st.cls + '">' + esc(st.label) + '</span>' +
             (l.doctor ? '<span>' + esc(l.doctor) + '</span>' : '') +
             (when ? '<span>' + esc(when) + '</span>' : '') + '</p>' +
-        '</div><div class="dchips">' +
-          '<span class="dchip ok">' + esc(ui('Present ', 'حاضر ')) + l.present + '</span>' +
-          '<span class="dchip bad">' + esc(ui('Absent ', 'غايب ')) + l.absent + '</span>' +
-          '<span class="dchip">' + pctOf(l.present, l.present + l.absent) + '</span>' +
-        '</div></div>' +
+        '</div>' +
         (rows.length
           ? '<table class="dtable"><thead><tr><th>' + esc(ui('Student', 'الطالب')) + '</th><th>' + esc(ui('ID', 'الرقم')) +
             '</th><th>' + esc(ui('Status', 'الحالة')) + '</th><th>' + esc(ui('Time', 'الوقت')) + '</th></tr></thead><tbody>' +

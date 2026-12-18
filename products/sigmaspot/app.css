@@ -852,10 +852,12 @@ body { display: block; background: #fff; overscroll-behavior-y: none; }
 html[data-theme="dark"] .lecseg button { background: #1B242A; border-color: #2A343B; color: #E7EDF0; }
 html[data-theme="dark"] .lecseg button[aria-pressed="true"] { background: #1F4E5F; border-color: #1F4E5F; color: #fff; }
 /* The four counts on the statistics screen: numbers only, no percentage. */
-.typecounts { display: flex; gap: calc(18 * var(--k)); flex-wrap: wrap; margin: calc(6 * var(--k)) 0 0; }
-.typecounts .tc { flex: 1 1 0; min-width: calc(120 * var(--k)); display: flex; flex-direction: column; gap: calc(2 * var(--k)); }
-.typecounts .tc b { font-size: calc(56 * var(--k)); font-weight: 700; color: var(--ink); line-height: 1.1; }
+.typecounts { display: flex; gap: max(10px, calc(18 * var(--k))); flex-wrap: wrap; margin: calc(6 * var(--k)) 0 0; }
+/* Each count reads label over figure, centred, the same way a report's figure
+   cards read. */
+.typecounts .tc { flex: 1 1 0; min-width: calc(120 * var(--k)); display: flex; flex-direction: column; align-items: center; text-align: center; gap: 2px; }
 .typecounts .tc span { font-size: max(12px, calc(26 * var(--k))); color: var(--muted); }
+.typecounts .tc b { font-size: max(22px, calc(56 * var(--k))); font-weight: 700; color: var(--ink); line-height: 1.1; }
 html[data-theme="dark"] .typecounts .tc b { color: #E7EDF0; }
 .lecbtn {
   width: 100%; height: calc(116 * var(--k)); border-radius: calc(30 * var(--k));
@@ -2052,7 +2054,16 @@ html[dir="rtl"] p,
 html[dir="rtl"] b,
 html[dir="rtl"] span,
 html[dir="rtl"] a,
-html[dir="rtl"] li { font-family: 'El Messiri', 'Inter', sans-serif; }
+html[dir="rtl"] li,
+/* The report documents and their tables: without these, the Arabic inside a
+   footer, a cell or a definition list fell back to the system's serif naskh and
+   the explanatory notes read in a different face from the rest of the screen. */
+html[dir="rtl"] footer,
+html[dir="rtl"] td,
+html[dir="rtl"] th,
+html[dir="rtl"] dt,
+html[dir="rtl"] dd,
+html[dir="rtl"] small { font-family: 'El Messiri', 'Inter', sans-serif; }
 
 /* Rosters and the term report. */
 .field { width: 100%; box-sizing: border-box; padding: calc(18 * var(--k)) calc(20 * var(--k));
@@ -2564,8 +2575,12 @@ html[data-theme="dark"] .accf select { background: #16202A; border-color: #26323
 .acc-meta { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: calc(10 * var(--k)) calc(20 * var(--k)); margin: 0 0 calc(14 * var(--k)); }
 .acc-meta dt { font-size: max(10px, calc(20 * var(--k))); text-transform: uppercase; letter-spacing: .07em; color: #6B7480; font-weight: 700; }
 .acc-meta dd { margin: calc(2 * var(--k)) 0 0; font-size: max(13px, calc(26 * var(--k))); font-weight: 600; color: #14202A; }
-.acc-denom { margin: 0; padding: calc(12 * var(--k)) calc(14 * var(--k)); background: #F2F6F7;
-  border-inline-start: 4px solid #1F4E5F; font-size: max(12px, calc(23 * var(--k))); line-height: 1.5; color: #26333C; }
+/* The explanatory notes in a report are read, not skimmed, so they carry the
+   app's own UI face (El Messiri for the Arabic, Inter for the Latin) and sit a
+   step smaller than the body text, on screen and on the printed page alike. */
+.acc-denom { margin: 0; padding: calc(10 * var(--k)) calc(14 * var(--k)); background: #F2F6F7;
+  border-inline-start: 4px solid #1F4E5F; font-family: 'Inter', 'El Messiri', 'Segoe UI', Tahoma, sans-serif;
+  font-size: max(10.5px, calc(19 * var(--k))); line-height: 1.45; color: #26333C; }
 .acc-sec { margin-top: calc(22 * var(--k)); }
 .acc-sec h2 { font-size: max(14px, calc(28 * var(--k))); margin: 0 0 calc(10 * var(--k)); color: #14202A; }
 .acc-table { width: 100%; border-collapse: collapse; font-size: max(11px, calc(22 * var(--k))); }
@@ -2575,11 +2590,13 @@ html[data-theme="dark"] .accf select { background: #16202A; border-color: #26323
 .acc-table .num { text-align: end; font-variant-numeric: tabular-nums; }
 .acc-table tr.total td { font-weight: 700; border-top: 2px solid #C7D1D7; background: #FAFCFC; }
 .acc-empty { color: #5A6672; font-style: italic; }
-.acc-note { margin: calc(10 * var(--k)) 0 calc(4 * var(--k)); font-size: max(12px, calc(23 * var(--k))); font-weight: 700; color: #26333C; }
+.acc-note { margin: calc(10 * var(--k)) 0 calc(4 * var(--k)); font-family: 'Inter', 'El Messiri', 'Segoe UI', Tahoma, sans-serif;
+  font-size: max(10.5px, calc(19 * var(--k))); font-weight: 700; color: #26333C; }
 .acc-list { margin: 0 0 calc(8 * var(--k)); padding-inline-start: calc(20 * var(--k)); font-size: max(11px, calc(22 * var(--k))); color: #3A4650; }
 .acc-list li { margin: calc(2 * var(--k)) 0; }
 .acc-foot { margin-top: calc(22 * var(--k)); padding-top: calc(12 * var(--k)); border-top: 1px solid #DCE2E6;
-  font-size: max(10px, calc(20 * var(--k))); line-height: 1.5; color: #5A6672; }
+  font-family: 'Inter', 'El Messiri', 'Segoe UI', Tahoma, sans-serif;
+  font-size: max(9.5px, calc(18 * var(--k))); line-height: 1.45; color: #5A6672; }
 
 /* printing: the document alone, on A4, with no screen chrome */
 @media print {
@@ -3027,6 +3044,10 @@ html[data-theme="dark"] .cancelreq .cancelwhy { color: #DCE5EA; }
 }
 
 /* ===== reports by day (December 2026) ===== */
+/* The wrap owns the page's side inset. Every card inside it starts at that
+   inset and runs to the far one; when the cards carried the same margin again
+   they lost 43px a side on a phone, so the page read as two wide empty bands
+   with narrow cards down the middle. */
 .screen.dayrep .dwrap { display: flex; flex-direction: column; padding-left: max(14px, calc(60 * var(--k))); padding-right: max(14px, calc(60 * var(--k))); }
 .dayrep .dbar, .dayrep .dstats, .dayrep .dlect, .dayrep .dempty, .dayrep .dnote { margin-left: 0; margin-right: 0; }
 .dayrep .dbar {
@@ -3047,17 +3068,28 @@ html[data-theme="dark"] .cancelreq .cancelwhy { color: #DCE5EA; }
   font: inherit; font-size: max(13px, calc(26 * var(--k))); font-weight: 700; cursor: pointer; white-space: nowrap;
 }
 .dayrep .dbtn.primary { background: var(--teal); border-color: var(--teal); color: #fff; }
-.dayrep .dnote { margin: 0 max(14px, calc(60 * var(--k))) calc(12 * var(--k)); font-size: max(12px, calc(24 * var(--k))); color: #8A5B00; }
-.dayrep .dstats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: calc(10 * var(--k));
-  margin: 0 max(14px, calc(60 * var(--k))) calc(16 * var(--k)); }
-.dayrep .dstat { min-width: 0; background: #fff; border: calc(2 * var(--k)) solid var(--track); border-radius: calc(24 * var(--k)); padding: calc(14 * var(--k)) calc(16 * var(--k)); text-align: center; }
-.dayrep .dstat b { display: block; font-size: max(20px, calc(40 * var(--k))); color: var(--teal); line-height: 1.2; }
-.dayrep .dstat span { display: block; font-size: max(11px, calc(23 * var(--k))); color: var(--muted); overflow-wrap: anywhere; }
-.dayrep .dlect { margin-left: max(14px, calc(60 * var(--k))); margin-right: max(14px, calc(60 * var(--k))); background: #fff; border: calc(2 * var(--k)) solid var(--track); border-radius: calc(28 * var(--k)); margin-bottom: calc(12 * var(--k)); overflow: hidden; }
-.dayrep .dhead { display: flex; gap: calc(12 * var(--k)); align-items: flex-start; justify-content: space-between; padding: calc(14 * var(--k)); flex-wrap: wrap; }
-.dayrep .dmain { flex: 1 1 auto; min-width: 0; }
-.dayrep .dmain h2 { margin: 0 0 calc(4 * var(--k)); font-size: max(15px, calc(30 * var(--k))); color: var(--teal); overflow-wrap: anywhere; }
-.dayrep .dmeta { display: flex; gap: calc(10 * var(--k)); flex-wrap: wrap; align-items: center; font-size: max(12px, calc(24 * var(--k))); color: var(--muted); }
+.dayrep .dnote { margin: 0 0 calc(12 * var(--k)); font-size: max(12px, calc(24 * var(--k))); color: #8A5B00; }
+.dayrep .dstats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: max(8px, calc(10 * var(--k)));
+  margin: 0 0 max(10px, calc(16 * var(--k))); }
+/* The figure cards: the label over the number, both centred, and the card only
+   as tall as those two lines. */
+.dayrep .dstat { min-width: 0; background: #fff; border: calc(2 * var(--k)) solid var(--track); border-radius: calc(24 * var(--k));
+  padding: max(8px, calc(12 * var(--k))) max(8px, calc(14 * var(--k))); text-align: center;
+  display: flex; flex-direction: column; justify-content: center; gap: 2px; }
+.dayrep .dstat span { display: block; font-size: max(11px, calc(23 * var(--k))); line-height: 1.25; color: var(--muted); overflow-wrap: anywhere; }
+.dayrep .dstat b { display: block; font-size: max(20px, calc(40 * var(--k))); color: var(--teal); line-height: 1.15; }
+.dayrep .dlect { margin-left: 0; margin-right: 0; background: #fff; border: calc(2 * var(--k)) solid var(--track); border-radius: calc(28 * var(--k)); margin-bottom: calc(12 * var(--k)); overflow: hidden; }
+/* The card's head is two lines: the lecture's name and its chips on the first,
+   the state pill, the doctor and the time on the second. As one wrapping row
+   the chips moved to a line of their own and left a hole under the name. */
+.dayrep .dhead { display: flex; flex-direction: column; gap: max(4px, calc(8 * var(--k))); padding: calc(14 * var(--k)); }
+.dayrep .dtop { display: flex; align-items: center; justify-content: space-between; gap: max(8px, calc(12 * var(--k))); flex-wrap: wrap; }
+.dayrep .dtop h2 { margin: 0; font-size: max(15px, calc(30 * var(--k))); color: var(--teal); overflow-wrap: anywhere; }
+/* The state pill and the doctor's name sit side by side. At the card's own
+   scale the row gap alone left them 3.6px apart and the pill's edge ran into
+   the name, so the two read as one doubled word. The column gap is a floor in
+   pixels, not a scale factor, so the name always has air beside the pill. */
+.dayrep .dmeta { display: flex; gap: calc(10 * var(--k)) max(10px, calc(26 * var(--k))); flex-wrap: wrap; align-items: center; margin: max(4px, calc(8 * var(--k))) 0 0; font-size: max(12px, calc(24 * var(--k))); color: var(--muted); }
 .dayrep .dstate { font-size: max(11px, calc(22 * var(--k))); font-weight: 700; padding: calc(4 * var(--k)) calc(10 * var(--k)); border-radius: 999px; white-space: nowrap; }
 .dayrep .dstate.open { background: #E4F4FA; color: #0A7C9B; }
 .dayrep .dstate.closed { background: #EDEEF0; color: var(--muted); }
@@ -3072,7 +3104,7 @@ html[data-theme="dark"] .cancelreq .cancelwhy { color: #DCE5EA; }
 .dayrep .dtable tbody tr:first-child td { border-top: none; }
 .dayrep .dname { overflow-wrap: anywhere; }
 .dayrep .dnum { color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
-.dayrep .dempty { margin: 0 max(14px, calc(60 * var(--k))); background: #fff; border: calc(2 * var(--k)) dashed var(--track); border-radius: calc(28 * var(--k)); padding: calc(28 * var(--k)) calc(18 * var(--k)); text-align: center; color: var(--muted); font-size: max(13px, calc(26 * var(--k))); }
+.dayrep .dempty { margin: 0; background: #fff; border: calc(2 * var(--k)) dashed var(--track); border-radius: calc(28 * var(--k)); padding: calc(28 * var(--k)) calc(18 * var(--k)); text-align: center; color: var(--muted); font-size: max(13px, calc(26 * var(--k))); }
 @media (min-width: 900px) { .dayrep .dstats { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 html[data-theme="dark"] .dayrep .dbar, html[data-theme="dark"] .dayrep .dstat,
 html[data-theme="dark"] .dayrep .dlect, html[data-theme="dark"] .dayrep .dempty { background: #151E24; border-color: #22303A; }
@@ -3080,7 +3112,7 @@ html[data-theme="dark"] .dayrep .dbar input[type="date"],
 html[data-theme="dark"] .dayrep .dtable th { background: #101A20; border-color: #22303A; color: #E8EEF2; }
 html[data-theme="dark"] .dayrep .dbtn { background: #151E24; border-color: #22303A; color: #8FD3E8; }
 html[data-theme="dark"] .dayrep .dbtn.primary { background: #8FD3E8; border-color: #8FD3E8; color: #0E1418; }
-html[data-theme="dark"] .dayrep .dstat b, html[data-theme="dark"] .dayrep .dmain h2 { color: #8FD3E8; }
+html[data-theme="dark"] .dayrep .dstat b, html[data-theme="dark"] .dayrep .dtop h2 { color: #8FD3E8; }
 html[data-theme="dark"] .dayrep .dtable td { border-color: #22303A; color: #E8EEF2; }
 html[data-theme="dark"] .dayrep .dchip { background: #1B2A33; color: #8FD3E8; }
 html[data-theme="dark"] .dayrep .dchip.ok { background: rgba(99,197,107,.16); color: #63C56B; }
@@ -3096,9 +3128,13 @@ html[data-theme="dark"] .dayrep .dstate.closed, html[data-theme="dark"] .dayrep 
   #dnav, .demobar, .topbar, .dbar, .no-print { display: none !important; }
   .screen.dayrep { display: block !important; height: auto !important; min-height: 0 !important;
     max-width: none !important; overflow: visible !important; background: #fff !important; padding: 0 !important; }
-  #app { height: auto !important; overflow: visible !important; }
+  #app { height: auto !important; min-height: 0 !important; overflow: visible !important; }
   .screen.dayrep { height: auto !important; }
-  .screen.dayrep .dwrap { display: flex !important; padding-left: 0 !important; padding-right: 0 !important; }
+  .screen.dayrep .dwrap { display: block !important; padding-left: 0 !important; padding-right: 0 !important; }
+  /* Four figures across the top of the sheet instead of two rows of two: on
+     paper that is the difference between the day's lectures starting on the
+     first page and being pushed to a second one. */
+  .dayrep .dstats { grid-template-columns: repeat(4, minmax(0, 1fr)) !important; gap: 6px !important; margin-bottom: 8px !important; }
   .dayrep, .dayrep * { color: #14202A !important; }
   .dayrep .dstat, .dayrep .dlect { background: #fff !important; border-color: #D5DBE0 !important; }
   .dayrep .dtable thead th { background: #EEF2F4 !important; }
