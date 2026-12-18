@@ -471,6 +471,16 @@
     return hh + ':' + pad(m) + ':' + pad(sec) + ' ' + ap;
   }
   function fmtHM(hm) { return fmtClock(hm); }
+  /* A time cell in a spreadsheet is written the way the screen writes it. A
+     value that is already written that way is left alone, so re-exporting an
+     imported file never turns 4:19 PM into 4:19 AM. */
+  function clockCell(v) {
+    var s = String(v == null ? '' : v).trim();
+    if (!s) return '';
+    if (/[AP]M|\u0645|\u0635/.test(s)) return s;
+    return fmtClock(s) || s;
+  }
+
   var DAYS = ['SUNDAY', 'MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY'];
   var MONTHS = ['JANUARY', 'FEBRUARY', 'MARCH', 'APRIL', 'MAY', 'JUNE', 'JULY', 'AUGUST', 'SEPTEMBER', 'OCTOBER', 'NOVEMBER', 'DECEMBER'];
   var MSHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -6268,7 +6278,7 @@
       rows.push([
         String(s.field_1 || ''), String(s.courseCode || ''), String(s.courseName || sessionCourse(s) || ''),
         String(sessionDept(s)), String(s.field_2 || ''), String(s.DoctorName || ''), String(s.Title || ''),
-        String(st.field_1), String(st.Title), a ? 'Present' : 'Absent', a ? String(a.field_3 || '') : ''
+        String(st.field_1), String(st.Title), a ? 'Present' : 'Absent', a ? clockCell(a.field_3) : ''
       ]);
     });
     var file = String(s.field_1 || 'sheet').replace(/[^a-z0-9]+/gi, '-') + '_' + (s.field_2 || '') + '_' + (s.Title || '') + '.xlsx';
@@ -6923,7 +6933,7 @@
       store.forEach(function (s) {
         s.items.forEach(function (i) {
           rows.push([String(s.lecture || ''), String(s.date || ''), String(s.doctor || ''), String(s.session || ''),
-            String(i.id || ''), String(i.name || ''), String(i.status || ''), String(i.time || '')]);
+            String(i.id || ''), String(i.name || ''), String(i.status || ''), clockCell(i.time)]);
         });
       });
       downloadXlsx(rows, 'Merged attendance', 'attendance-merged.xlsx');
@@ -7595,14 +7605,14 @@
     }).forEach(function (s) {
       var ids = expectedIds(s);
       lec.push([String(s.field_1 || ''), String(s.field_2 || ''), String(s.DoctorName || ''),
-        String(s.field_3 || ''), String(s.field_4 || ''), presentCount(attendanceFor(s.Id), ids), ids.length]);
+        clockCell(s.field_3), clockCell(s.field_4), presentCount(attendanceFor(s.Id), ids), ids.length]);
     });
 
     var att = [['Lecture', 'Date', 'Doctor', 'Session', 'ID', 'Name', 'Status', 'Time']];
     db.attendance.slice().sort(function (a, b) { return (a.Id || 0) - (b.Id || 0); }).forEach(function (a) {
       var s = sessionById(sessionOfKey(a.SessionStudentKey)) || {};
       att.push([String(s.field_1 || ''), String(s.field_2 || ''), String(s.DoctorName || ''), String(s.Id || ''),
-        String(a.field_1 || ''), String(a.field_2 || ''), String(a.field_4 || ''), String(a.field_3 || '')]);
+        String(a.field_1 || ''), String(a.field_2 || ''), String(a.field_4 || ''), clockCell(a.field_3)]);
     });
 
     var stu = [['ID', 'Name', 'QR code']];
