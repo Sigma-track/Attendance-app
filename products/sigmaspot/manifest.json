@@ -1,6 +1,6 @@
 {
-  "name": "SigmaSpot",
-  "short_name": "SigmaSpot",
+  "name": "Sigma Track",
+  "short_name": "Sigma Track",
   "description": "SigmaSpot - Attendance by place, by SigmaTrack.",
   "id": "./",
   "start_url": "./index.html",

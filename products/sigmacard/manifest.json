@@ -1,6 +1,6 @@
 {
-  "name": "SigmaCard",
-  "short_name": "SigmaCard",
+  "name": "Sigma Track",
+  "short_name": "Sigma Track",
   "description": "SigmaCard - Attendance by card, by SigmaTrack.",
   "id": "./",
   "start_url": "./index.html",

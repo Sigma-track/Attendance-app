@@ -1,6 +1,6 @@
 {
-  "name": "SigmaSpot · SigmaTrack",
-  "short_name": "SigmaSpot",
+  "name": "Sigma Track",
+  "short_name": "Sigma Track",
   "id": "/Attendance-app/products/sigmaspot/student/",
   "start_url": "./",
   "scope": "./",
