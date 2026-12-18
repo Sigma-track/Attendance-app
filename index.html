@@ -25,6 +25,11 @@
 <link rel="stylesheet" href="brand/fonts/el-messiri.css">
 <link rel="stylesheet" href="brand/inter.css">
 <link rel="stylesheet" href="hub.css?v=2">
+<link rel="manifest" href="hub.webmanifest">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="سيجما تراك">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
 </head>
 <body>
 
@@ -59,5 +64,16 @@
 
 <script src="systems.config.js?v=4"></script>
 <script src="hub.js?v=4"></script>
+<script>
+/* The page that lists the systems opens from the home screen on its own, with
+   its own name and mark: the manifest gives it the name and the icon, and this
+   worker lets it open with no connection. The systems under products/ keep
+   their own workers and their own caches. */
+if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
+  window.addEventListener('load', function () {
+    navigator.serviceWorker.register('./hub-sw.js', { scope: './' }).catch(function () { });
+  });
+}
+</script>
 </body>
 </html>
