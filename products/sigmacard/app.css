@@ -1886,6 +1886,67 @@ html[dir="rtl"] .home .homerow { --home-action-gap: calc(10 * var(--k)); }
 html[dir="rtl"] .chev, html[dir="rtl"] .back svg { transform: scaleX(-1); }
 html[dir="rtl"] .topbar { direction: rtl; }
 
+/* ===== reports by day (December 2026) ===== */
+.screen.dayrep .dwrap { display: flex; flex-direction: column; padding-left: max(14px, calc(60 * var(--k))); padding-right: max(14px, calc(60 * var(--k))); }
+.dayrep .dbar, .dayrep .dstats, .dayrep .dlect, .dayrep .dempty, .dayrep .dnote { margin-left: 0; margin-right: 0; }
+.dayrep .dbar {
+  margin-left: max(14px, calc(60 * var(--k))); margin-right: max(14px, calc(60 * var(--k)));
+  display: flex; align-items: center; gap: calc(10 * var(--k)); flex-wrap: wrap;
+  margin: 0 max(14px, calc(60 * var(--k))) calc(14 * var(--k)); padding: calc(10 * var(--k)); background: #fff;
+  border: calc(2 * var(--k)) solid var(--track); border-radius: calc(28 * var(--k));
+}
+.dayrep .dbar input[type="date"] {
+  flex: 1 1 60px; width: auto; max-width: none; min-width: 0; border: calc(2 * var(--k)) solid var(--track);
+  border-radius: calc(18 * var(--k)); padding: calc(16 * var(--k)) calc(20 * var(--k));
+  font: inherit; font-size: max(14px, calc(28 * var(--k))); color: var(--ink); background: #F7F9FA;
+}
+.dayrep .dbtn {
+  flex: 0 0 auto;
+  border: calc(2 * var(--k)) solid var(--track); background: #fff; color: var(--teal);
+  border-radius: calc(18 * var(--k)); padding: calc(14 * var(--k)) calc(22 * var(--k));
+  font: inherit; font-size: max(13px, calc(26 * var(--k))); font-weight: 700; cursor: pointer; white-space: nowrap;
+}
+.dayrep .dbtn.primary { background: var(--teal); border-color: var(--teal); color: #fff; }
+.dayrep .dnote { margin: 0 max(14px, calc(60 * var(--k))) calc(12 * var(--k)); font-size: max(12px, calc(24 * var(--k))); color: #8A5B00; }
+.dayrep .dstats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: calc(10 * var(--k));
+  margin: 0 max(14px, calc(60 * var(--k))) calc(16 * var(--k)); }
+.dayrep .dstat { min-width: 0; background: #fff; border: calc(2 * var(--k)) solid var(--track); border-radius: calc(24 * var(--k)); padding: calc(14 * var(--k)) calc(16 * var(--k)); text-align: center; }
+.dayrep .dstat b { display: block; font-size: max(20px, calc(40 * var(--k))); color: var(--teal); line-height: 1.2; }
+.dayrep .dstat span { display: block; font-size: max(11px, calc(23 * var(--k))); color: var(--muted); overflow-wrap: anywhere; }
+.dayrep .dlect { margin-left: max(14px, calc(60 * var(--k))); margin-right: max(14px, calc(60 * var(--k))); background: #fff; border: calc(2 * var(--k)) solid var(--track); border-radius: calc(28 * var(--k)); margin-bottom: calc(12 * var(--k)); overflow: hidden; }
+.dayrep .dhead { display: flex; gap: calc(12 * var(--k)); align-items: flex-start; justify-content: space-between; padding: calc(14 * var(--k)); flex-wrap: wrap; }
+.dayrep .dmain { flex: 1 1 auto; min-width: 0; }
+.dayrep .dmain h2 { margin: 0 0 calc(4 * var(--k)); font-size: max(15px, calc(30 * var(--k))); color: var(--teal); overflow-wrap: anywhere; }
+.dayrep .dmeta { display: flex; gap: calc(10 * var(--k)); flex-wrap: wrap; align-items: center; font-size: max(12px, calc(24 * var(--k))); color: var(--muted); }
+.dayrep .dstate { font-size: max(11px, calc(22 * var(--k))); font-weight: 700; padding: calc(4 * var(--k)) calc(10 * var(--k)); border-radius: 999px; white-space: nowrap; }
+.dayrep .dstate.open { background: #E4F4FA; color: #0A7C9B; }
+.dayrep .dstate.closed { background: #EDEEF0; color: var(--muted); }
+.dayrep .dstate.none { background: #F0F1F3; color: #8A939C; }
+.dayrep .dchips { display: flex; gap: calc(6 * var(--k)); flex-wrap: wrap; }
+.dayrep .dchip { font-size: max(11px, calc(23 * var(--k))); padding: calc(4 * var(--k)) calc(10 * var(--k)); border-radius: 999px; background: #EAF4F8; color: var(--teal); white-space: nowrap; }
+.dayrep .dchip.ok { background: #E7F3E7; color: #2E7D32; }
+.dayrep .dchip.bad { background: #FCEBEC; color: #C0392B; }
+.dayrep .dtable { width: 100%; border-collapse: collapse; font-size: max(12px, calc(25 * var(--k))); }
+.dayrep .dtable th { text-align: start; font-weight: 600; color: var(--muted); font-size: max(11px, calc(22 * var(--k))); padding: calc(8 * var(--k)) calc(14 * var(--k)); background: #F7F9FA; border-top: calc(2 * var(--k)) solid var(--track); }
+.dayrep .dtable td { padding: calc(9 * var(--k)) calc(14 * var(--k)); border-top: calc(2 * var(--k)) solid var(--track); vertical-align: top; }
+.dayrep .dtable tbody tr:first-child td { border-top: none; }
+.dayrep .dname { overflow-wrap: anywhere; }
+.dayrep .dnum { color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.dayrep .dempty { margin: 0 max(14px, calc(60 * var(--k))); background: #fff; border: calc(2 * var(--k)) dashed var(--track); border-radius: calc(28 * var(--k)); padding: calc(28 * var(--k)) calc(18 * var(--k)); text-align: center; color: var(--muted); font-size: max(13px, calc(26 * var(--k))); }
+@media (min-width: 900px) { .dayrep .dstats { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+html[data-theme="dark"] .dayrep .dbar, html[data-theme="dark"] .dayrep .dstat,
+html[data-theme="dark"] .dayrep .dlect, html[data-theme="dark"] .dayrep .dempty { background: #151E24; border-color: #22303A; }
+html[data-theme="dark"] .dayrep .dbar input[type="date"],
+html[data-theme="dark"] .dayrep .dtable th { background: #101A20; border-color: #22303A; color: #E8EEF2; }
+html[data-theme="dark"] .dayrep .dbtn { background: #151E24; border-color: #22303A; color: #8FD3E8; }
+html[data-theme="dark"] .dayrep .dbtn.primary { background: #8FD3E8; border-color: #8FD3E8; color: #0E1418; }
+html[data-theme="dark"] .dayrep .dstat b, html[data-theme="dark"] .dayrep .dmain h2 { color: #8FD3E8; }
+html[data-theme="dark"] .dayrep .dtable td { border-color: #22303A; color: #E8EEF2; }
+html[data-theme="dark"] .dayrep .dchip { background: #1B2A33; color: #8FD3E8; }
+html[data-theme="dark"] .dayrep .dchip.ok { background: rgba(99,197,107,.16); color: #63C56B; }
+html[data-theme="dark"] .dayrep .dchip.bad { background: rgba(255,107,122,.16); color: #FF6B7A; }
+html[data-theme="dark"] .dayrep .dstate.open { background: rgba(53,194,234,.16); color: #35C2EA; }
+html[data-theme="dark"] .dayrep .dstate.closed, html[data-theme="dark"] .dayrep .dstate.none { background: #1B2A33; color: #9FB0BC; }
 /* The bell, the language and the theme sit in the header of every screen that
    has one, in the same order and the same size as on Home. */
 .topbar .top-actions { display: flex; align-items: center; gap: calc(8 * var(--k)); flex: 0 0 auto; }
@@ -3006,6 +3067,61 @@ html[data-theme="dark"] .cancelreq .cancelwhy { color: #DCE5EA; }
   line-height: 1.6; text-align: center; vertical-align: middle; font-weight: 700;
 }
 
+/* =====================================================================
+   SigmaCard review, December 2026 · four fixes, no change of system.
+   1. the trial bar takes its room from the screen instead of covering it
+   2. a guide's title wraps instead of ending in an ellipsis
+   3. a report table wider than the phone scrolls inside its section
+   4. the print button is the same button as the rest of the app
+   ===================================================================== */
+
+/* 1 · the trial bar sits fixed at the foot of the page, so the screen gives
+   up the height it needs. Nothing ends up behind it: not the platform's
+   lockup, not the last control on the lecture. */
+body.has-demo { padding-bottom: 0; }
+body.has-demo .screen { padding-bottom: calc(46px + var(--sab)); }
+
+/* 2 · "Instructions for the Supervisor" is a phrase, not a lecture number.
+   It wraps, and the bar under it grows with it. */
+.live .topbar, .sheets .topbar, .sheet .topbar { align-items: flex-start; }
+.live .topbar .head-text h1, .sheets .topbar .head-text h1, .sheet .topbar .head-text h1 {
+  white-space: normal; overflow: visible; text-overflow: clip;
+  overflow-wrap: anywhere; line-height: 1.2;
+}
+
+/* 2b · on a 320px phone the three header buttons and the LIVE pill leave the
+   title a column three characters wide. Below 380px the title takes a line of
+   its own under them, and reads as a title again. */
+@media (max-width: 380px) {
+  .live .topbar { flex-wrap: wrap; row-gap: calc(6 * var(--k)); }
+  .live .topbar .head-text { flex: 1 1 100%; order: 9; }
+}
+
+/* 3 · the accreditation and the pack tables carry eight columns; on a phone
+   they are wider than the screen, and the first column used to be cut. The
+   section scrolls sideways, and the cells give up some padding first. */
+.acc-sec { overflow-x: auto; overflow-y: visible; -webkit-overflow-scrolling: touch; }
+@media (max-width: 480px) {
+  .acc-table { font-size: max(9px, calc(20 * var(--k))); }
+  .acc-table thead th { font-size: max(9px, calc(18 * var(--k))); letter-spacing: .02em; }
+  .acc-table th, .acc-table td { padding-left: calc(4 * var(--k)); padding-right: calc(4 * var(--k)); }
+}
+@media print { .acc-sec { overflow: visible !important; } }
+
+/* 3b · the day report is taller than a small phone. It scrolls, like every
+   other list in the app, instead of losing its last rows. */
+.screen.dayrep { overflow-y: auto; -webkit-overflow-scrolling: touch; }
+.screen.dayrep .dwrap { flex: 1 1 auto; min-height: 0; }
+
+/* 4 · one button, everywhere: the print control takes the height, the corner
+   and the type of the app's other buttons. */
+.docbar .cbtn,
+.accactions .cbtn,
+.docscren .cactions .cbtn {
+  height: calc(128 * var(--k)); min-height: 44px;
+  border-radius: calc(38 * var(--k)); padding: 0 calc(34 * var(--k));
+  font-size: max(13px, calc(32 * var(--k)));
+}
 /* The icon's square sits inside the Start button the same distance from every
    side it meets. The vertical gap is the measure, and it is the same number the
    button already gives the square above and below: (button height - square) / 2,
