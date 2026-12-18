@@ -8266,13 +8266,15 @@
     if (restoreFocus) document.getElementById(focusId).focus({ preventScroll: true });
   }
 
+  /* Both icons sit in the button and the page's own theme decides which one is
+     seen. Drawing one icon in JavaScript meant a cold start, with the theme
+     already dark from the last visit, could paint the moon and leave it there:
+     the header is built before the theme reaches the page. */
   function themeBtn() {
-    var dark = document.documentElement.getAttribute('data-theme') === 'dark';
-    return '<button class="themebtn" id="themeToggle" type="button" aria-label="' +
-      (dark ? 'Switch to light' : 'Switch to dark') + '">' +
-      (dark
-        ? '<svg viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.6v2.2M12 19.2v2.2M2.6 12h2.2M19.2 12h2.2M5.4 5.4l1.6 1.6M17 17l1.6 1.6M5.4 18.6l1.6-1.6M17 7l1.6-1.6"/></g></svg>'
-        : '<svg viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20.4 14.6A8.6 8.6 0 0 1 9.4 3.6a8.6 8.6 0 1 0 11 11Z"/></g></svg>') +
+    return '<button class="themebtn" id="themeToggle" type="button" data-noi18n aria-label="' +
+      esc(ui('Switch the theme', 'بدّل الوضع')) + '">' +
+      '<span class="themebtn-icon themebtn-sun"><svg viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.6v2.2M12 19.2v2.2M2.6 12h2.2M19.2 12h2.2M5.4 5.4l1.6 1.6M17 17l1.6 1.6M5.4 18.6l1.6-1.6M17 7l1.6-1.6"/></g></svg></span>' +
+      '<span class="themebtn-icon themebtn-moon"><svg viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20.4 14.6A8.6 8.6 0 0 1 9.4 3.6a8.6 8.6 0 1 0 11 11Z"/></g></svg></span>' +
       '</button>';
   }
 

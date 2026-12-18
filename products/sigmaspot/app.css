@@ -1971,6 +1971,12 @@ html[data-theme="dark"] .prod-foot.plight { filter: brightness(1.15); }
 .langbtn span[lang="ar"] { font-family: 'El Messiri', sans-serif; }
 .langbtn:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
 .themebtn svg { width: calc(56 * var(--k)); height: calc(56 * var(--k)); }
+/* Dark shows a sun (the way out of the dark), light shows a moon. Both are in
+   the button, and the theme the page is showing picks one, so the icon can
+   never disagree with the screen it sits on. */
+.themebtn-icon { display: flex; }
+html[data-theme="dark"] .themebtn-moon { display: none; }
+html[data-theme="light"] .themebtn-sun { display: none; }
 
 /* RTL spacing: the section head packs a label and a link on one line. */
 html[dir="rtl"] .section-head { display: flex; align-items: center; gap: calc(12 * var(--k)); }
