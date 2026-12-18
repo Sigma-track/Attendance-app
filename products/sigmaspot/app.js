@@ -447,14 +447,30 @@
   function pad(n) { return (n < 10 ? '0' : '') + n; }
   function todayISO(d) { d = d || new Date(); return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); }
   function nowHM(d) { d = d || new Date(); return pad(d.getHours()) + ':' + pad(d.getMinutes()); }
-  function fmtHM(hm) {
-    if (!hm) return '';
-    var p = String(hm).split(':');
-    var h = parseInt(p[0], 10), m = p[1] || '00';
-    var ap = I18N.lang() === 'ar' ? (h >= 12 ? 'م' : 'ص') : (h >= 12 ? 'PM' : 'AM');
-    h = h % 12; if (h === 0) h = 12;
-    return h + ':' + m + ' ' + ap;
+  /* One clock for the whole app: twelve hours, seconds on the end, and the
+     Arabic marker in Arabic. What is stored keeps its own shape (a lecture's
+     start is "16:14", a registration window carries a full ISO stamp), so this
+     only decides how a time is written, never what is kept. */
+  function fmtClock(v) {
+    if (!v) return '';
+    var str = String(v).trim();
+    var h, m, sec;
+    if (str.indexOf('T') > 0 || /^\d{4}-\d{2}-\d{2}/.test(str)) {
+      var d = new Date(str);
+      if (isNaN(d.getTime())) return '';
+      h = d.getHours(); m = d.getMinutes(); sec = d.getSeconds();
+    } else {
+      var q = str.split(':');
+      h = parseInt(q[0], 10); m = parseInt(q[1] || '0', 10); sec = parseInt(q[2] || '0', 10);
+      if (isNaN(h)) return '';
+      if (isNaN(m)) m = 0;
+      if (isNaN(sec)) sec = 0;
+    }
+    var ap = I18N.lang() === 'ar' ? (h >= 12 ? '\u0645' : '\u0635') : (h >= 12 ? 'PM' : 'AM');
+    var hh = h % 12; if (hh === 0) hh = 12;
+    return hh + ':' + pad(m) + ':' + pad(sec) + ' ' + ap;
   }
+  function fmtHM(hm) { return fmtClock(hm); }
   var DAYS = ['SUNDAY', 'MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY'];
   var MONTHS = ['JANUARY', 'FEBRUARY', 'MARCH', 'APRIL', 'MAY', 'JUNE', 'JULY', 'AUGUST', 'SEPTEMBER', 'OCTOBER', 'NOVEMBER', 'DECEMBER'];
   var MSHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -3933,14 +3949,7 @@
   function spotStudentUrl() { return location.href.split('#')[0].replace(/[^/]*$/, '') + 'student/'; }
   /* The times the spot screen shows come from the sheet as full timestamps,
      not as the "HH:MM" clock the local record keeps, so they are read here. */
-  function spotClock(iso) {
-    var d = new Date(iso);
-    if (isNaN(d.getTime())) return '';
-    var h = d.getHours(), m = d.getMinutes();
-    var ap = I18N.lang() === 'ar' ? (h >= 12 ? '\u0645' : '\u0635') : (h >= 12 ? 'PM' : 'AM');
-    h = h % 12; if (h === 0) h = 12;
-    return h + ':' + (m < 10 ? '0' : '') + m + ' ' + ap;
-  }
+  function spotClock(iso) { return fmtClock(iso); }
 
   /* What the server knows about this lecture's registration: the window the
      doctor opened for it, and the names inside it. Nothing is kept on the
