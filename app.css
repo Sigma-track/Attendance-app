@@ -1939,7 +1939,7 @@ html[data-theme="dark"] .cancelreq .cancelwhy { color: #DCE5EA; }
 .dayrep .dnote { margin: 0 max(14px, calc(60 * var(--k))) calc(12 * var(--k)); font-size: max(12px, calc(24 * var(--k))); color: #8A5B00; }
 .dayrep .dstats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: calc(10 * var(--k));
   margin: 0 max(14px, calc(60 * var(--k))) calc(16 * var(--k)); }
-.dayrep .dstat { min-width: 0; background: #fff; border: calc(2 * var(--k)) solid var(--track); border-radius: calc(24 * var(--k)); padding: calc(14 * var(--k)) calc(16 * var(--k)); }
+.dayrep .dstat { min-width: 0; background: #fff; border: calc(2 * var(--k)) solid var(--track); border-radius: calc(24 * var(--k)); padding: calc(14 * var(--k)) calc(16 * var(--k)); text-align: center; }
 .dayrep .dstat b { display: block; font-size: max(20px, calc(40 * var(--k))); color: var(--teal); line-height: 1.2; }
 .dayrep .dstat span { display: block; font-size: max(11px, calc(23 * var(--k))); color: var(--muted); overflow-wrap: anywhere; }
 .dayrep .dlect { margin-left: max(14px, calc(60 * var(--k))); margin-right: max(14px, calc(60 * var(--k))); background: #fff; border: calc(2 * var(--k)) solid var(--track); border-radius: calc(28 * var(--k)); margin-bottom: calc(12 * var(--k)); overflow: hidden; }
