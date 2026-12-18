@@ -2344,9 +2344,8 @@
   /* The server the app was set up to talk to, and the one it falls back to.
      The fallback is the deployment this build used before: if the new server
      cannot be reached at all, the app goes back to the old one rather than
-     leaving the doctor with nothing. A refusal is never retried there: a wrong
-     key or a refused write is the server answering, and asking the other one
-     the same question would be a second, different answer. */
+     leaving the doctor with nothing. What counts as "cannot be reached", and
+     how long the app stays there, is set out at cloudFetch below. */
   function cloudFallbackUrl() {
     return String((PROFILE.cloud && PROFILE.cloud.fallback) || (BRAND.cloud && BRAND.cloud.fallback) || '').trim();
   }
@@ -2358,24 +2357,40 @@
     return to + url.slice(from.length);
   }
 
-  /* Once the fallback has answered, the rest of the session goes to it first:
-     a doctor who is already waiting through one timeout should not wait through
-     one on every screen. A reload starts again from the configured server. */
-  var cloudFallbackActive = false;
+  /* The fallback is a rescue, not a mirror, and it is rationed.
+     It is used only when the main server cannot be reached at all: no network,
+     the timeout fired, or the server itself answered 5xx. A 4xx, a BAD_KEY, a
+     NO_DOCTOR or any other refusal is the server doing its job, so it goes
+     straight back to the caller and the fallback is never touched: asking the
+     other server the same question would only produce a second, different
+     answer.
+     After a rescue the app stays on the fallback for a minute before it tries
+     the main server again, so one bad minute does not cost a twelve-second
+     timeout on every screen. The first request after that minute goes to the
+     main server, and one answer from it puts the app back on it for good. The
+     fallback is also the older deployment, so every request that lands there
+     is a request the Google account has to serve: the cooldown is what keeps
+     that rare. */
+  var FALLBACK_COOL_MS = 60000;
+  var fallbackCoolingUntil = 0;
+
+  function fallbackCooling() { return Date.now() < fallbackCoolingUntil; }
+  /* A server that answered is a server that works, whatever it answered. Only
+     "cannot be reached" and "the server itself broke" are reasons to leave. */
+  function serverUnreachable(res) { return !!res && res.status >= 500; }
 
   function cloudFetch(url, opts) {
     var alt = swapToFallback(url);
-    var first = cloudFallbackActive && alt ? alt : url;
-    var second = first === url ? alt : url;
-    return cloudFetchOnce(withKey(first), opts).then(function (res) {
-      if (first !== url) cloudFallbackActive = true;
-      return res;
+    if (!alt) return cloudFetchOnce(withKey(url), opts);
+    if (fallbackCooling()) return cloudFetchOnce(withKey(alt), opts);
+    return cloudFetchOnce(withKey(url), opts).then(function (res) {
+      if (!serverUnreachable(res)) return res;
+      fallbackCoolingUntil = Date.now() + FALLBACK_COOL_MS;
+      return cloudFetchOnce(withKey(alt), opts);
     }, function (e) {
-      if (!second) throw e;
-      return cloudFetchOnce(withKey(second), opts).then(function (res) {
-        cloudFallbackActive = second !== url;
-        return res;
-      }, function () { throw e; });
+      fallbackCoolingUntil = Date.now() + FALLBACK_COOL_MS;
+      return cloudFetchOnce(withKey(alt), opts).then(function (res) { return res; },
+        function () { throw e; });
     });
   }
 
