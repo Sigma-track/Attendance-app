@@ -2422,6 +2422,13 @@
           name: (st && st.Title) || '', status: 'present', time: a && a.field_3 ? String(a.field_3) : '' });
       });
     });
+    /* The doctor reads this list to see who came, so the present sit on top and
+       the absent follow, each group in the roster's own order. */
+    rows.sort(function (x, y) {
+      var px = x.status === 'present' ? 0 : 1, py = y.status === 'present' ? 0 : 1;
+      if (px !== py) return px - py;
+      return String(x.studentId).localeCompare(String(y.studentId), undefined, { numeric: true });
+    });
     return rows;
   }
 
@@ -2512,7 +2519,15 @@
     var card = function (l) {
       var st = dayRepState(l);
       var when = l.win ? (dayRepHM(l.win.opensAt) + (l.win.closesAt ? ' – ' + dayRepHM(l.win.closesAt) : '')) : '';
-      var rows = l.rows.slice().sort(function (a, b) { return String(a.time || '').localeCompare(String(b.time || '')); });
+      /* Present above absent: this list is read to see who came. Inside each group
+       the check-in time orders the row, and an absent row has no time at all,
+       which is why sorting by time alone put the absent on top. */
+      var rows = l.rows.slice().sort(function (a, b) {
+        var pa = String(a.status).toLowerCase() === 'present' ? 0 : 1;
+        var pb = String(b.status).toLowerCase() === 'present' ? 0 : 1;
+        if (pa !== pb) return pa - pb;
+        return String(a.time || '').localeCompare(String(b.time || ''));
+      });
       return '<section class="dlect">' +
         '<div class="dhead"><div class="dmain">' +
           '<h2>' + esc(l.name) + '</h2>' +
