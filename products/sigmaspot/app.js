@@ -8273,8 +8273,8 @@
   function themeBtn() {
     return '<button class="themebtn" id="themeToggle" type="button" data-noi18n aria-label="' +
       esc(ui('Switch the theme', 'بدّل الوضع')) + '">' +
-      '<span class="themebtn-icon themebtn-sun"><svg viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.6v2.2M12 19.2v2.2M2.6 12h2.2M19.2 12h2.2M5.4 5.4l1.6 1.6M17 17l1.6 1.6M5.4 18.6l1.6-1.6M17 7l1.6-1.6"/></g></svg></span>' +
-      '<span class="themebtn-icon themebtn-moon"><svg viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20.4 14.6A8.6 8.6 0 0 1 9.4 3.6a8.6 8.6 0 1 0 11 11Z"/></g></svg></span>' +
+      '<span class="themebtn-icon themebtn-sun"><svg viewBox="2.6 2.6 18.8 18.8" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.41" stroke-linecap="round"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.6v2.2M12 19.2v2.2M2.6 12h2.2M19.2 12h2.2M5.4 5.4l1.6 1.6M17 17l1.6 1.6M5.4 18.6l1.6-1.6M17 7l1.6-1.6"/></g></svg></span>' +
+      '<span class="themebtn-icon themebtn-moon"><svg viewBox="3.7 3.6 16.7 16.7" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"><path d="M20.4 14.6A8.6 8.6 0 0 1 9.4 3.6a8.6 8.6 0 1 0 11 11Z"/></g></svg></span>' +
       '</button>';
   }
 
