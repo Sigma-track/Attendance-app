@@ -17,7 +17,7 @@
       themeDark: 'الوضع الليلي',
       themeLight: 'الوضع النهاري',
       langAria: 'Switch to English',
-      title: 'سيجما تراك — الأنظمة',
+      title: 'Sigma Track',
       desc: 'سيجما تراك نظام لإدارة حضور المحاضرات. أنظمته سيجما كارد وسيجما سبوت.'
     },
     en: {
@@ -30,7 +30,7 @@
       themeDark: 'Dark mode',
       themeLight: 'Light mode',
       langAria: 'التبديل إلى العربية',
-      title: 'SigmaTrack — the systems',
+      title: 'Sigma Track',
       desc: 'SigmaTrack is a lecture attendance system. Its systems are SigmaCard and SigmaSpot.'
     }
   };

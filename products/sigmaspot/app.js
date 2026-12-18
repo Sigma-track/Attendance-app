@@ -308,7 +308,9 @@
     r.setProperty('--ink', C.text);
     r.setProperty('--muted', C.muted);
     r.setProperty('--label', C.label);
-    document.title = (PRODUCT_SPEC ? productName() : 'Attendance Sheet') + (PROFILE.short ? ' \u00b7 ' + PROFILE.short : '');
+    /* Chrome names a home-screen shortcut after the page title, not after the
+       manifest, so the title is the product's one fixed name. */
+    document.title = 'Sigma Track';
   }
 
   /* The same artwork rules serve profile cards, sign-in and the footer.

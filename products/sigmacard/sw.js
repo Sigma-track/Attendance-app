@@ -1,6 +1,6 @@
 /* SigmaCard - offline shell. Network first, so an update lands on the
    next reload and the app still opens with no connection. */
-var CACHE = 'attendance-sigmacard-v7';
+var CACHE = 'attendance-sigmacard-v8';
 var SHELL = [
   "./index.html",
   "./app.css",
