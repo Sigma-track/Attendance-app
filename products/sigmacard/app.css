@@ -2641,6 +2641,9 @@ html[data-theme="dark"] .accf select { background: #16202A; border-color: #26323
 .acc-list li { margin: calc(2 * var(--k)) 0; }
 .acc-foot { margin-top: calc(22 * var(--k)); padding-top: calc(12 * var(--k)); border-top: 1px solid #DCE2E6;
   font-size: max(10px, calc(20 * var(--k))); line-height: 1.5; color: #5A6672; }
+/* The footnote is set small because it belongs to the printed page. On screen
+   that floor is smaller than a phone can read, so the screen gets its own. */
+@media screen { .acc-foot { font-size: max(12px, calc(20 * var(--k))); } }
 
 /* printing: the document alone, on A4, with no screen chrome */
 @media print {
@@ -2969,7 +2972,8 @@ html[data-theme="dark"] .absmark.red { color: #FF9AA2; background: #241315; bord
 .screen.home .lcc.no { background: #FDECEC; border-color: #F3CFCF; }
 .screen.home .lcc.no b { color: #CE0B21; }
 .screen.home .lc-open {
-  display: block; text-align: center; text-decoration: none; font-weight: 700;
+  display: flex; align-items: center; justify-content: center; min-height: 44px;
+  text-decoration: none; font-weight: 700;
   background: var(--teal); color: #fff; border-radius: calc(22 * var(--k));
   padding: calc(14 * var(--k)) 0; font-size: max(13px, calc(30 * var(--k)));
 }
