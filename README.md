@@ -8,9 +8,9 @@ only thing that sends data, and it sends only the student list and check-ins.
 
 ## Where things live
 
-`/` is the company page now, not the app. The app's own page moved to the
-archive at `products/sigmadraft/index.html`, and each institution's
-build keeps its own folder (`sigma/`, `sigma-student/`). The root page
+`/` is the hub that opens the systems, and `company/` is the company page. The
+old Sigma Draft page (`products/sigmadraft/`) is gone from the site, and each
+institution's build keeps its own folder (`sigma/`, `sigma-student/`). The root page
 carries no app: it clears the old service worker and the cached app shell from
 a device that used the old address, then hands over to `company/`, so an old
 link lands on the company page instead of a stale copy of the app.
@@ -300,12 +300,12 @@ Script for the optional Google Sheets link; it is not part of the site),
 this repository: a build that runs for one fills its own identity into its own
 config, and every mark here is SigmaTrack's.
 
-`index.html` at the root is the hand-over page described above, not the app.
-The app's page is `products/sigmadraft/index.html`: it keeps the old
-page word for word, and reads this folder's engine (`app.js`, `app.css`,
-`i18n.js`, `brand.config.js`) through `<base href="../../">`, so the engine
-stays where the institution builds expect it. `tools/build-faculties.mjs`
-builds each institution's folder from those shared files.
+`index.html` at the root is the hub described above, not the app. The root
+engine (`app.js`, `app.css`, `i18n.js`, `brand.config.js`) stays where the
+institution builds expect it; the page that used to read it through
+`<base href="../../">` was `products/sigmadraft/index.html`, which is no
+longer published. `tools/build-faculties.mjs` builds each institution's
+folder from those shared files.
 
 All paths are relative, so the folder can be served from any subpath.
 

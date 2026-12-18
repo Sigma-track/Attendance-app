@@ -148,6 +148,13 @@ window.BRAND = {
      Google Sheets; this is only the address a fresh install starts with. With
      exec empty the app runs on the device alone and the sheets screen asks for
      a link.
+
+     Nothing published reads this value any more. The SigmaTrack page that used
+     to (products/sigmadraft/) is gone, and every build that is still live
+     (sigma/, sigma-student/, products/sigmacard/, products/sigmaspot/) carries
+     its own cloud.exec in its own config. The one page left that loads this
+     file is the developer page tools/student-spot/page.html. The address is
+     kept so that page still has a default; empty it if that page is retired.
      ========================================================================= */
   cloud: {
     exec: 'https://script.google.com/macros/s/AKfycbzjbX0gB9SGhqzJdix-k-Qo82JYZMqsc5aWC8I0EsxXx5Ne4lW4LoBA62M1RpXBIKhyjA/exec',

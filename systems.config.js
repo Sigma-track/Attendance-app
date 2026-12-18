@@ -16,8 +16,8 @@ window.ST_SYSTEMS = {
       ar: {
         name: 'سيجما تراك',
         tag: 'نظام إدارة حضور المحاضرات',
-        body: 'سيجما تراك نظام لإدارة حضور المحاضرات في المؤسسات التعليمية. أنظمته سيجما كارد وسيجما سبوت، وكل نظام منتج مستقل: ليه شيته وتسجيله والمؤسسة اللي بيتركّب عندها.',
-        points: ['أنظمته: سيجما كارد وسيجما سبوت', 'كل نظام ليه شيته وتسجيله', 'عربي وإنجليزي، وبيشتغل بدون إنترنت']
+        body: 'سيجما تراك نظام لإدارة حضور المحاضرات في المؤسسات التعليمية. أنظمته سيجما كارد وسيجما سبوت، وكل نظام منتج مستقل: له شيتّه وتسجيله، والمؤسسة التي يُركَّب عندها.',
+        points: ['أنظمته: سيجما كارد وسيجما سبوت', 'لكل نظام شيتّه وتسجيله', 'بالعربية والإنجليزية، ويعمل دون إنترنت']
       },
       en: {
         name: 'SigmaTrack',
@@ -32,8 +32,8 @@ window.ST_SYSTEMS = {
       ar: {
         name: 'سيجما كارد',
         tag: 'الحضور بمسح الكارت',
-        body: 'الدكتور بيفتح المحاضرة، والطالب بيمرّر كارت الورق المطبوع قدام الكاميرا. مفيش موبايل في إيد الطالب، ومفيش حساب، ومفيش تطبيق يتركّب. التسجيل بالاسم والرقم والوقت في شيت المؤسسة.',
-        points: ['مفيش موبايل ولا حساب للطالب', 'كارت ورق مطبوع لكل طالب', 'شيت المؤسسة اللي النظام بيتركّب عندها']
+        body: 'يفتح الدكتور المحاضرة، ويمرّر الطالب كارت الورق المطبوع أمام الكاميرا. لا هاتف في يد الطالب، ولا حساب، ولا تطبيق يُثبَّت. يُسجَّل الاسم والرقم والوقت في شيت المؤسسة.',
+        points: ['لا هاتف ولا حساب للطالب', 'كارت ورق مطبوع لكل طالب', 'شيت المؤسسة التي يُركَّب عندها النظام']
       },
       en: {
         name: 'SigmaCard',
@@ -54,14 +54,14 @@ window.ST_SYSTEMS = {
       ar: {
         name: 'سيجما سبوت',
         tag: 'الحضور من موبايل الطالب داخل القاعة',
-        body: 'الدكتور بيفتح المحاضرة، والطالب بيسجل من موبايله وهو جوه نطاق القاعة. بيشتغل مع الشبكة ومن غيرها، والتسجيلات بتتزامن أول ما النت يرجع. وفيه صفحة الطالب اللي بيسجل منها.',
-        points: ['صفحة طالب واحدة بزرار واحد', 'بيشتغل بدون إنترنت', 'شيت المؤسسة اللي النظام بيتركّب عندها']
+        body: 'يفتح الدكتور المحاضرة، ويسجّل الطالب من هاتفه وهو داخل نطاق القاعة. يعمل مع الشبكة ودونها، وتتزامن التسجيلات بمجرد عودة الشبكة. وفيه صفحة الطالب التي يسجّل منها، وشاشة «الكشوف باليوم» تجمع حضور اليوم كله، وكل وقت فيها بالساعة اثنتَي عشرة.',
+        points: ['صفحة طالب واحدة بزر واحد', 'يعمل دون إنترنت، و«الكشوف باليوم» في شاشة واحدة', 'شيت المؤسسة التي يُركَّب عندها النظام']
       },
       en: {
         name: 'SigmaSpot',
         tag: 'Check-in from the student’s phone in the hall',
-        body: 'The doctor opens the lecture, and the student registers from his own phone inside the radius. It runs with or without a connection, and the check-ins sync as soon as the network is back. It carries the student page the check-in is taken from.',
-        points: ['One student page with one button', 'Runs with no connection', 'The sheet of the institution it is set up for']
+        body: 'The doctor opens the lecture, and the student registers from his own phone inside the radius. It runs with or without a connection, and the check-ins sync as soon as the network is back. It carries the student page the check-in is taken from, and a Reports by day screen that gathers the day in one place, every time on a twelve-hour clock.',
+        points: ['One student page with one button', 'Runs with no connection, with Reports by day on one screen', 'The sheet of the institution it is set up for']
       }
     }
   ]

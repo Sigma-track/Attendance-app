@@ -133,8 +133,7 @@ html[data-theme="dark"] .brand-lockup--dark { display: block; }
 .nav-links a { color: var(--muted); white-space: nowrap; }
 .nav-links a:hover { color: var(--teal); }
 
-.nav-actions { display: flex; align-items: center; gap: calc(14 * var(--k)); margin-inline-start: auto; }
-.nav-links + .nav-actions { margin-inline-start: 0; }
+.nav-actions { display: flex; align-items: center; gap: calc(24 * var(--k)); margin-inline-start: auto; }
 
 .icon-btn, .lang {
   appearance: none;
@@ -197,7 +196,14 @@ html[data-theme="dark"] .btn-primary { background: #1F4E5F; border-color: #1F4E5
 /* ------------------------------------------------------------- the first screen */
 .hero { padding: calc(46 * var(--k)) 0 calc(34 * var(--k)); }
 .hero-bg { display: none; }
-.hero-grid { display: grid; gap: calc(30 * var(--k)); }
+.hero-grid {
+  display: grid;
+  /* minmax(0, 1fr) rather than the default auto column: the panel's labels are
+     nowrap, and an auto column takes their whole width as its minimum, which
+     made the first screen wider than a 320 phone. */
+  grid-template-columns: minmax(0, 1fr);
+  gap: calc(30 * var(--k));
+}
 .hero-copy { min-width: 0; }
 
 .eyebrow {
@@ -278,6 +284,10 @@ h1 .hl { color: var(--teal); }
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  /* A nowrap label in a flex row keeps its whole width as its minimum, and that
+     pushed the whole first screen wider than a 320 phone. Zero lets it shrink
+     and cut with the ellipsis, which is what the two rules above are for. */
+  min-width: 0;
 }
 .panel-arrow { width: calc(30 * var(--k)); height: calc(30 * var(--k)); color: var(--teal); margin-inline-start: auto; flex: 0 0 auto; }
 .panel-foot {
@@ -610,6 +620,10 @@ html[data-theme="dark"] .doc-get { border-color: #26323C; color: #8AD6E9; }
    until there is room for all of it. */
 @media (min-width: 1100px) {
   .nav-links { display: flex; }
+  /* With the links in the bar they carry the auto margin, and the actions sit
+     right after them; below this width the links are in the burger, so the
+     actions keep the margin and stay at the far end, clear of the logo. */
+  .nav-links + .nav-actions { margin-inline-start: 0; }
   .nav-cta { display: inline-flex; }
   .burger { display: none; }
 }
