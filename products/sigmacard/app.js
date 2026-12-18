@@ -506,6 +506,18 @@
     }
     return pad(h) + ':' + pad(m) + ':' + pad(sec);
   }
+  /* A file name a phone can save and a person can read. Arabic stays; only the
+     characters a file system refuses come out. */
+  function safeFile(name, ext) {
+    var s = String(name == null ? '' : name)
+      .replace(/[\\/:*?"<>|\u0000-\u001f]+/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .replace(/^[.\s]+/, '')
+      .slice(0, 80)
+      .trim();
+    return (s || 'attendance') + '.' + ext;
+  }
   var DAYS = ['SUNDAY', 'MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY'];
   var MONTHS = ['JANUARY', 'FEBRUARY', 'MARCH', 'APRIL', 'MAY', 'JUNE', 'JULY', 'AUGUST', 'SEPTEMBER', 'OCTOBER', 'NOVEMBER', 'DECEMBER'];
   var MSHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -5244,7 +5256,8 @@
         out.push([String(st.field_1 || ''), String(st.Title || ''), studentLevel(st),
           String(st.group || ''), String(st.QRCode || st.field_2 || '')]);
       });
-      downloadXlsx(out, 'Students', 'students-' + (levelFilter && levelFilter !== '~none' ? levelFilter.replace(/[^a-z0-9]+/gi, '-') + '-' : '') + 'sigmatrack.xlsx');
+      var lvl = levelFilter && levelFilter !== '~none' ? String(levelFilter).trim() : '';
+      downloadXlsx(out, 'Students', safeFile((lvl ? lvl + ' - ' : '') + 'students sigmatrack', 'xlsx'));
     });
     bindPrint();
   }
@@ -5375,7 +5388,14 @@
         a ? clock12(a.field_3) : '', a ? clock24(a.field_3) : ''
       ]);
     });
-    var file = String(s.field_1 || 'sheet').replace(/[^a-z0-9]+/gi, '-') + '_' + (s.field_2 || '') + '_' + (s.Title || '') + '.xlsx';
+    /* The name says what the file is and whose lecture it was. The lecture's
+       own line already carries its course, so it is not repeated; the date
+       comes last. Arabic is kept as written. */
+    var parts = [];
+    var lectureName = String(sessionName(s) || s.Title || s.field_1 || '').trim();
+    if (lectureName) parts.push(lectureName);
+    if (s.field_2) parts.push(String(s.field_2));
+    var file = safeFile(parts.join(' - '), 'xlsx');
     downloadXlsx(rows, s.field_1 || 'Attendance', file);
     toast('Sheet exported', 'ok');
   }
