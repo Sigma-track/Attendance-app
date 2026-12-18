@@ -405,6 +405,10 @@
      from the app itself whether the phone took the new version. */
   var BUILD_VERSION = 'V95';
   function appVersion() { return BUILD_VERSION; }
+  /* The release a printed report names. Ali named the current release 365;
+     BUILD_VERSION stays the internal build counter the app shows in Settings,
+     so a report a reviewer keeps says one fixed thing. */
+  function releaseLabel() { return ui('Release 365', 'الإصدار ٣٦٥'); }
   function productMarkup(cls) {
     return PRODUCT.show && PRODUCT.logo ? themedLogo(PRODUCT, cls, PRODUCT.name || '') : '';
   }
@@ -4924,9 +4928,11 @@
     return '<header class="acc-head">' +
       '<div class="acc-brand">' + brandMark +
         '<div class="acc-names"><b>' + esc(instName) + '</b>' +
-          (String(PRODUCT.name || '').trim() && String(PRODUCT.name).trim() !== facultyName()
-            ? '<span>' + esc(PRODUCT.name) + (appVersion() ? ' ' + esc(appVersion()) : '')
-            : (appVersion() ? '<span>' + esc(appVersion()) + '</span>' : '')) +
+          /* The report's head names the release, not the build number: the
+             product's own name belongs in the app, and a build number that
+             changes with every deploy is no use on a document a reviewer
+             keeps. */
+          '<span>' + esc(releaseLabel()) + '</span>' +
         '</div>' +
       '</div>' +
       '<h1>' + esc(o.title) + '</h1>' +
