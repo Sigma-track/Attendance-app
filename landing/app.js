@@ -19,7 +19,7 @@
     'hero.h1a': 'Attendance recorded',
     'hero.h1b': 'with one scan',
     'hero.h1c': 'in a second.',
-    'hero.lead': 'SigmaTrack is Egyptian education software. We build systems that record and manage lecture attendance: SigmaCard scans a card in front of the camera, and SigmaSpot registers the student from his phone inside the hall. The record is kept in a Google Sheet, without paper and without student accounts.',
+    'hero.lead': 'SigmaTrack is an Egyptian education software company. We build two systems that record and manage lecture attendance: SigmaCard scans a card in front of the camera, and SigmaSpot registers the student from their phone inside the hall. The record is kept in a Google Sheet, without paper and without student accounts.',
     'hero.cta1': 'Request a demo',
     'hero.cta2': 'See the app',
     'hero.chip1': 'Works with no internet in the hall',
@@ -75,7 +75,7 @@
 
     'f1.k': 'Recording',
     'f1.h': 'The card in front of the camera, and the record writes itself',
-    'f1.p': 'The doctor presses nothing. The code is read as soon as it appears, the check-in is confirmed by sound and vibration, and the counter goes up in front of him.',
+    'f1.p': 'The doctor presses nothing. The code is read as soon as it appears, the check-in is confirmed by sound and vibration, and the counter goes up in front of them.',
     'f1.l1': 'Automatic scanning with no shutter button, and a code has to be read more than once before it registers.',
     'f1.l2': 'A different tone when the student is already recorded, so nobody is counted twice in one lecture.',
     'f1.l3': 'Manual entry by university ID for a student without a card, under the same rules.',
@@ -97,7 +97,7 @@
     'f2.alt': 'Home screen: today\u2019s lectures and the day\u2019s total',
 
     'f3.k': 'Reports',
-    'f3.h': 'Percentages and absence come out of the record, not out of someone\u2019s evening',
+    'f3.h': 'Percentages and absence come from the record, not from manual work.',
     'f3.p': 'A cancelled lecture and a lecture that was never recorded each get their own line and stay out of the denominator, so no student is shown absent from a lecture that did not take place.',
     'f3.l1': 'Term report: recorded against expected for every roster.',
     'f3.l2': 'Accreditation report: attendance per level and course, in counts and percentages, on one page ready to print.',
@@ -224,7 +224,7 @@
     document.title = TITLES[lang];
     if (desc) {
       desc.setAttribute('content', lang === 'en'
-        ? 'SigmaTrack: two products for taking lecture attendance \u2014 SigmaCard scans a card, and SigmaSpot registers the student from his phone inside the hall. The record lands in a Google Sheet, and reports are ready to print.'
+        ? 'SigmaTrack: two products for taking lecture attendance \u2014 SigmaCard scans a card, and SigmaSpot registers the student from their phone inside the hall. The record lands in a Google Sheet, and reports are ready to print.'
         : 'سيجما تراك: منتجان لتسجيل حضور المحاضرات — سيجما كارد بمسح الكارت، وسيجما سبوت بتسجيل الطالب من موبايله جوه القاعة. السجل في شيت جوجل، وتقارير جاهزة للطباعة.');
     }
     if (langBtn) {

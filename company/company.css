@@ -599,6 +599,7 @@ html[data-theme="dark"] .doc-get { border-color: #26323C; color: #8AD6E9; }
   .duo { grid-template-columns: 1fr 1fr; }
   .systems { grid-template-columns: 1fr 1fr; }
   .contact-grid { grid-template-columns: 1fr 1fr; }
+  .contact-card--mail { grid-column: 1 / -1; }
   .doc-list { grid-template-columns: 1fr 1fr; }
   .footer-grid { grid-template-columns: 1.4fr 1fr 1fr; }
 }

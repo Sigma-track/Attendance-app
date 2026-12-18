@@ -15,8 +15,8 @@ window.ST_SYSTEMS = {
       hub: true,
       ar: {
         name: 'سيجما تراك',
-        tag: 'سيستم إدارة حضور المحاضرات',
-        body: 'سيجما تراك سيستم لإدارة حضور المحاضرات في المؤسسات التعليمية. أنظمته سيجما كارد وسيجما سبوت، وكل نظام منتج مستقل: ليه شيته وتسجيله والمؤسسة اللي بيتركّب عندها.',
+        tag: 'نظام إدارة حضور المحاضرات',
+        body: 'سيجما تراك نظام لإدارة حضور المحاضرات في المؤسسات التعليمية. أنظمته سيجما كارد وسيجما سبوت، وكل نظام منتج مستقل: ليه شيته وتسجيله والمؤسسة اللي بيتركّب عندها.',
         points: ['أنظمته: سيجما كارد وسيجما سبوت', 'كل نظام ليه شيته وتسجيله', 'عربي وإنجليزي، وبيشتغل بدون إنترنت']
       },
       en: {
@@ -24,24 +24,6 @@ window.ST_SYSTEMS = {
         tag: 'Lecture attendance system',
         body: 'SigmaTrack is a lecture attendance system for teaching institutions. Its systems are SigmaCard and SigmaSpot, and each one is a product of its own: its own sheet, its own records, and the institution it is set up for.',
         points: ['Its systems: SigmaCard and SigmaSpot', 'Each system has its own sheet and records', 'Arabic and English, and it runs with no connection']
-      }
-    },
-    {
-      id: 'draft',
-      path: 'products/sigmadraft/',
-      /* On the hub, not in the systems section of the SigmaTrack page. */
-      page: false,
-      ar: {
-        name: 'سيجما درافت',
-        tag: 'نسخة التطبيق الأولى',
-        body: 'النسخة الأولى من تطبيق الحضور، زي ما هي.',
-        points: []
-      },
-      en: {
-        name: 'Sigma Draft',
-        tag: 'The first build of the app',
-        body: 'The first version of the attendance app, as it is.',
-        points: []
       }
     },
     {

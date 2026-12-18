@@ -10,7 +10,7 @@ window.ST_PRODUCTS = {
     "من تليفون الدكتور",
     "في ثانية."
    ],
-   "lead": "سيجما تراك برمجيات تعليمية مصرية. ننتج أنظمة لتسجيل حضور المحاضرات وإدارتها: سيجما كارد بمسح الكارت قدام الكاميرا، وسيجما سبوت بتسجيل الطالب من موبايله جوه القاعة. السجل بيتحفظ في شيت جوجل، دون ورق ودون حاجة إلى حسابات للطلاب.",
+   "lead": "سيجما تراك شركة برمجيات تعليمية مصرية. ننتج نظامين لتسجيل حضور المحاضرات وإدارتها: سيجما كارد بمسح الكارت أمام الكاميرا، وسيجما سبوت بتسجيل الطالب من هاتفه داخل القاعة. يُحفظ السجل في شيت جوجل، دون ورق ودون حاجة إلى حسابات للطلاب.",
    "chips": [
     "بيشتغل بدون إنترنت في القاعة",
     "مفيش موبايلات ولا حسابات للطلبة",
@@ -30,20 +30,20 @@ window.ST_PRODUCTS = {
    "fc3": "بدون إنترنت",
    "feat": {
     "eyebrow": "المميزات",
-    "h2": "شوف التطبيق نفسه، مش وصف ليه.",
-    "lead": "اللقطات دي من التطبيق الحالي: محاضرة شغالة، رئيسية اليوم، وتقرير الاعتماد.",
+    "h2": "شاهد التطبيق نفسه، لا وصفًا له.",
+    "lead": "هذه اللقطات من التطبيق الحالي: محاضرة جارية، وشاشة اليوم الرئيسية، وتقرير الاعتماد.",
     "items": [
      {
       "tag": "التسجيل",
-      "title": "الكارت قدام الكاميرا، والسجل بيكتب نفسه",
-      "body": "الدكتور مش بيدوس زرار. الكود بيتقري أول ما يبان، والتسجيل بيتأكد بصوت واهتزاز، والعدّاد بيزيد قدامه.",
+      "title": "الكارت أمام الكاميرا، والسجل يكتب نفسه",
+      "body": "لا يضغط الدكتور أي زر. يُقرأ الكود بمجرد ظهوره، ويُؤكَّد التسجيل بصوت واهتزاز، ويزيد العدّاد أمامه.",
       "bullets": [
-       "مسح تلقائي من غير زرار تصوير، والكود بيتأكد من كذا قراءة قبل ما يتسجل.",
-       "نغمة مختلفة لو الطالب متسجل قبل كده، فمفيش تكرار في نفس المحاضرة.",
-       "إدخال يدوي بالرقم الجامعي للطالب اللي نسي كارته، بنفس القواعد.",
-       "الطالب اللي مش في كشف المحاضرة بيترفض على الشاشة.",
+       "مسح تلقائي دون زر تصوير، ويُؤكَّد الكود من عدة قراءات قبل تسجيله.",
+       "نغمة مختلفة إذا كان الطالب مسجلًا سابقًا، فلا تكرار في المحاضرة نفسها.",
+       "إدخال يدوي بالرقم الجامعي للطالب الذي نسي كارته، بالقواعد نفسها.",
+       "الطالب غير الموجود في كشف المحاضرة يُرفض على الشاشة.",
        "عدّاد وقائمة بالأسماء والأرقام ووقت كل تسجيل.",
-       "بيكمل شغل بدون إنترنت، والتسجيلات بتتزامن لوحدها لما الشبكة ترجع."
+       "يعمل دون إنترنت، وتتزامن التسجيلات تلقائيًا عند عودة الشبكة."
       ],
       "cap": "محاضرة شغالة: 22 حاضر من 24 في الكشف، وكل تسجيل بوقته.",
       "img": "assets/screens/ar-lecture.webp",
@@ -51,12 +51,12 @@ window.ST_PRODUCTS = {
      },
      {
       "tag": "المحاضرات والكشوف",
-      "title": "كل محاضرة مربوطة بكشفها، وكل كشف بعدده",
-      "body": "النسبة بتتحسب على عدد الكشف، مش على عدد اللي حضروا. محاضرة فيها 24 في الكشف و22 حاضر معناها 92%، مش 100%.",
+      "title": "كل محاضرة مربوطة بكشفها، ولكل كشف عدده",
+      "body": "تُحسب النسبة على عدد الكشف، لا على عدد الحاضرين. محاضرة فيها 24 في الكشف و22 حاضرًا تعني 92%، لا 100%.",
       "bullets": [
        "بدء وإنهاء، والمحاضرة المنتهية بتتحول للقراءة فقط.",
-       "أنواع الجلسات: محاضرة، سيكشن، معمل، عملي — كل نوع مرقّم ومش ممكن يتكرر.",
-       "إلغاء محاضرة بسبب مكتوب، والملغية مش بتدخل في أي نسبة.",
+       "أنواع الجلسات: محاضرة، سيكشن، معمل، عملي — كل نوع مرقّم ولا يمكن تكراره.",
+       "إلغاء محاضرة بسبب مكتوب، والملغية لا تدخل في أي نسبة.",
        "كشوف بالمادة والفرقة والمجموعة.",
        "حذف واسترجاع، وكل حذف بيتسجل في سجل التغييرات."
       ],
@@ -66,14 +66,14 @@ window.ST_PRODUCTS = {
      },
      {
       "tag": "التقارير",
-      "title": "النسبة والغياب بيطلعوا من السجل، مش من شغل يدوي",
-      "body": "المحاضرة اللي ما حصلتش والملغية ليهم سطر لوحدهم، ومش بيدخلوا في المقام، فمفيش طالب بيظهر غايب من محاضرة ما اتسجلتش.",
+      "title": "النسبة والغياب يصدران من السجل، لا من عمل يدوي",
+      "body": "المحاضرة التي لم تُعقد والملغاة لهما سطر مستقل، ولا تدخلان في المقام، فلا يظهر طالب غائبًا عن محاضرة لم تُسجَّل.",
       "bullets": [
        "تقرير الترم: المسجّل مقابل المتوقع لكل كشف.",
        "تقرير الاعتماد: الحضور لكل فرقة ومادة بالعدد والنسبة، في صفحة واحدة جاهزة للطباعة.",
        "ستة تقارير جاهزة، منهم سجل التغييرات والطلبة القريبين من حد الغياب.",
        "تصدير Excel و PDF من التطبيق، والشيت نفسه متاح في أي وقت.",
-       "سجل تغييرات بيقول مين حذف ومين غيّر وامتى."
+       "سجل تغييرات يوضح من حذف ومن غيّر ومتى."
       ],
       "cap": "تقرير الاعتماد: الحضور لكل فرقة ومادة، متوقع ومسجّل، في مستند واحد.",
       "img": "assets/screens/ar-report.webp",
@@ -89,7 +89,7 @@ window.ST_PRODUCTS = {
     "from the doctor’s phone",
     "in a second."
    ],
-   "lead": "SigmaTrack is Egyptian education software. We build systems that record and manage lecture attendance: SigmaCard scans a card in front of the camera, and SigmaSpot registers the student from his phone inside the hall. The record is kept in a Google Sheet, without paper and without student accounts.",
+   "lead": "SigmaTrack is an Egyptian education software company. We build two systems that record and manage lecture attendance: SigmaCard scans a card in front of the camera, and SigmaSpot registers the student from their phone inside the hall. The record is kept in a Google Sheet, without paper and without student accounts.",
    "chips": [
     "Works with no internet in the hall",
     "No student phones, no accounts",
@@ -115,7 +115,7 @@ window.ST_PRODUCTS = {
      {
       "tag": "Recording",
       "title": "The card in front of the camera, and the record writes itself",
-      "body": "The doctor presses nothing. The code is read as soon as it appears, the check-in is confirmed by sound and vibration, and the counter goes up in front of him.",
+      "body": "The doctor presses nothing. The code is read as soon as it appears, the check-in is confirmed by sound and vibration, and the counter goes up in front of them.",
       "bullets": [
        "Automatic scanning with no shutter button, and a code has to be read more than once before it registers.",
        "A different tone when the student is already recorded, so nobody is counted twice in one lecture.",
@@ -145,7 +145,7 @@ window.ST_PRODUCTS = {
      },
      {
       "tag": "Reports",
-      "title": "Percentages and absence come out of the record, not out of someone’s evening",
+      "title": "Percentages and absence come from the record, not from manual work.",
       "body": "A cancelled lecture and a lecture that was never recorded each get their own line and stay out of the denominator, so no student is shown absent from a lecture that did not take place.",
       "bullets": [
        "Term report: recorded against expected for every roster.",
@@ -486,7 +486,7 @@ window.ST_PRODUCTS = {
   var T = P.track;
   T.ar.eyebrow = 'سيجما تراك — برمجيات تعليمية مصرية';
   T.ar.h1 = ['أنظمة حضور وإدارة محاضرات', 'للمؤسسات التعليمية', 'في مصر والمنطقة.'];
-  T.ar.lead = 'سيجما تراك برمجيات تعليمية مصرية. ننتج أنظمة لتسجيل حضور المحاضرات وإدارتها: سيجما كارد بمسح الكارت قدام الكاميرا، وسيجما سبوت بتسجيل الطالب من موبايله جوه القاعة. السجل بيتحفظ في شيت جوجل، دون ورق ودون حاجة إلى حسابات للطلاب.';
+  T.ar.lead = 'سيجما تراك شركة برمجيات تعليمية مصرية. ننتج نظامين لتسجيل حضور المحاضرات وإدارتها: سيجما كارد بمسح الكارت أمام الكاميرا، وسيجما سبوت بتسجيل الطالب من هاتفه داخل القاعة. يُحفظ السجل في شيت جوجل، دون ورق ودون حاجة إلى حسابات للطلاب.';
   T.ar.chips = ['منتجان يغطيان طريقتَي تسجيل الحضور', 'البيانات في حساب المؤسسة', 'الواجهة والتقارير بالعربية والإنجليزية'];
   T.ar.nav = [
     { href: '#company', label: 'نبذة' },
@@ -525,7 +525,7 @@ window.ST_PRODUCTS = {
 
   T.en.eyebrow = 'SigmaTrack — Egyptian education software';
   T.en.h1 = ['Attendance and lecture management', 'for teaching institutions', 'in Egypt and the region.'];
-  T.en.lead = 'SigmaTrack is Egyptian education software. We build systems that record and manage lecture attendance: SigmaCard scans a card in front of the camera, and SigmaSpot registers the student from his phone inside the hall. The record is kept in a Google Sheet, without paper and without student accounts.';
+  T.en.lead = 'SigmaTrack is an Egyptian education software company. We build two systems that record and manage lecture attendance: SigmaCard scans a card in front of the camera, and SigmaSpot registers the student from their phone inside the hall. The record is kept in a Google Sheet, without paper and without student accounts.';
   T.en.chips = ['Two products covering both ways of taking attendance', 'The record stays in the institution\'s account', 'Interface and reports in Arabic and English'];
   T.en.nav = [
     { href: '#company', label: 'About' },
@@ -598,13 +598,17 @@ window.ST_PRODUCTS = {
       'co.eyebrow': 'نبذة',
       'hero.cta2.co': 'تعرّف علينا',
       'hero.cta2.app': 'شوف التطبيق',
-      'cta.callNote': 'كلّمنا على الرقم ده وهنرد عليك.',
+      'cta.callNote': 'اتصل على هذا الرقم وسنعاود الاتصال بك.',
+      'cta.wa': 'واتساب',
+      'cta.mailLabel': 'البريد الإلكتروني:',
     },
     en: {
       'co.eyebrow': 'About',
       'hero.cta2.co': 'About us',
       'hero.cta2.app': 'See the app',
       'cta.callNote': 'Call us on this number and we will get back to you.',
+      'cta.wa': 'WhatsApp',
+      'cta.mailLabel': 'Email:',
     }
   };
 })();
