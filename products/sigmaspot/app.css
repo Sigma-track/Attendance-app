@@ -3025,3 +3025,82 @@ html[data-theme="dark"] .cancelreq .cancelwhy { color: #DCE5EA; }
   border-radius: 999px; background: #C0392B; color: #fff; font-size: max(11px, calc(22 * var(--k)));
   line-height: 1.6; text-align: center; vertical-align: middle; font-weight: 700;
 }
+
+/* ===== reports by day (December 2026) ===== */
+.screen.dayrep .dwrap { display: flex; flex-direction: column; padding-left: max(14px, calc(60 * var(--k))); padding-right: max(14px, calc(60 * var(--k))); }
+.dayrep .dbar, .dayrep .dstats, .dayrep .dlect, .dayrep .dempty, .dayrep .dnote { margin-left: 0; margin-right: 0; }
+.dayrep .dbar {
+  margin-left: max(14px, calc(60 * var(--k))); margin-right: max(14px, calc(60 * var(--k)));
+  display: flex; align-items: center; gap: calc(10 * var(--k)); flex-wrap: wrap;
+  margin: 0 max(14px, calc(60 * var(--k))) calc(14 * var(--k)); padding: calc(10 * var(--k)); background: #fff;
+  border: calc(2 * var(--k)) solid var(--track); border-radius: calc(28 * var(--k));
+}
+.dayrep .dbar input[type="date"] {
+  flex: 1 1 60px; width: auto; max-width: none; min-width: 0; border: calc(2 * var(--k)) solid var(--track);
+  border-radius: calc(18 * var(--k)); padding: calc(16 * var(--k)) calc(20 * var(--k));
+  font: inherit; font-size: max(14px, calc(28 * var(--k))); color: var(--ink); background: #F7F9FA;
+}
+.dayrep .dbtn {
+  flex: 0 0 auto;
+  border: calc(2 * var(--k)) solid var(--track); background: #fff; color: var(--teal);
+  border-radius: calc(18 * var(--k)); padding: calc(14 * var(--k)) calc(22 * var(--k));
+  font: inherit; font-size: max(13px, calc(26 * var(--k))); font-weight: 700; cursor: pointer; white-space: nowrap;
+}
+.dayrep .dbtn.primary { background: var(--teal); border-color: var(--teal); color: #fff; }
+.dayrep .dnote { margin: 0 max(14px, calc(60 * var(--k))) calc(12 * var(--k)); font-size: max(12px, calc(24 * var(--k))); color: #8A5B00; }
+.dayrep .dstats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: calc(10 * var(--k));
+  margin: 0 max(14px, calc(60 * var(--k))) calc(16 * var(--k)); }
+.dayrep .dstat { min-width: 0; background: #fff; border: calc(2 * var(--k)) solid var(--track); border-radius: calc(24 * var(--k)); padding: calc(14 * var(--k)) calc(16 * var(--k)); text-align: center; }
+.dayrep .dstat b { display: block; font-size: max(20px, calc(40 * var(--k))); color: var(--teal); line-height: 1.2; }
+.dayrep .dstat span { display: block; font-size: max(11px, calc(23 * var(--k))); color: var(--muted); overflow-wrap: anywhere; }
+.dayrep .dlect { margin-left: max(14px, calc(60 * var(--k))); margin-right: max(14px, calc(60 * var(--k))); background: #fff; border: calc(2 * var(--k)) solid var(--track); border-radius: calc(28 * var(--k)); margin-bottom: calc(12 * var(--k)); overflow: hidden; }
+.dayrep .dhead { display: flex; gap: calc(12 * var(--k)); align-items: flex-start; justify-content: space-between; padding: calc(14 * var(--k)); flex-wrap: wrap; }
+.dayrep .dmain { flex: 1 1 auto; min-width: 0; }
+.dayrep .dmain h2 { margin: 0 0 calc(4 * var(--k)); font-size: max(15px, calc(30 * var(--k))); color: var(--teal); overflow-wrap: anywhere; }
+.dayrep .dmeta { display: flex; gap: calc(10 * var(--k)); flex-wrap: wrap; align-items: center; font-size: max(12px, calc(24 * var(--k))); color: var(--muted); }
+.dayrep .dstate { font-size: max(11px, calc(22 * var(--k))); font-weight: 700; padding: calc(4 * var(--k)) calc(10 * var(--k)); border-radius: 999px; white-space: nowrap; }
+.dayrep .dstate.open { background: #E4F4FA; color: #0A7C9B; }
+.dayrep .dstate.closed { background: #EDEEF0; color: var(--muted); }
+.dayrep .dstate.none { background: #F0F1F3; color: #8A939C; }
+.dayrep .dchips { display: flex; gap: calc(6 * var(--k)); flex-wrap: wrap; }
+.dayrep .dchip { font-size: max(11px, calc(23 * var(--k))); padding: calc(4 * var(--k)) calc(10 * var(--k)); border-radius: 999px; background: #EAF4F8; color: var(--teal); white-space: nowrap; }
+.dayrep .dchip.ok { background: #E7F3E7; color: #2E7D32; }
+.dayrep .dchip.bad { background: #FCEBEC; color: #C0392B; }
+.dayrep .dtable { width: 100%; border-collapse: collapse; font-size: max(12px, calc(25 * var(--k))); }
+.dayrep .dtable th { text-align: start; font-weight: 600; color: var(--muted); font-size: max(11px, calc(22 * var(--k))); padding: calc(8 * var(--k)) calc(14 * var(--k)); background: #F7F9FA; border-top: calc(2 * var(--k)) solid var(--track); }
+.dayrep .dtable td { padding: calc(9 * var(--k)) calc(14 * var(--k)); border-top: calc(2 * var(--k)) solid var(--track); vertical-align: top; }
+.dayrep .dtable tbody tr:first-child td { border-top: none; }
+.dayrep .dname { overflow-wrap: anywhere; }
+.dayrep .dnum { color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.dayrep .dempty { margin: 0 max(14px, calc(60 * var(--k))); background: #fff; border: calc(2 * var(--k)) dashed var(--track); border-radius: calc(28 * var(--k)); padding: calc(28 * var(--k)) calc(18 * var(--k)); text-align: center; color: var(--muted); font-size: max(13px, calc(26 * var(--k))); }
+@media (min-width: 900px) { .dayrep .dstats { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+html[data-theme="dark"] .dayrep .dbar, html[data-theme="dark"] .dayrep .dstat,
+html[data-theme="dark"] .dayrep .dlect, html[data-theme="dark"] .dayrep .dempty { background: #151E24; border-color: #22303A; }
+html[data-theme="dark"] .dayrep .dbar input[type="date"],
+html[data-theme="dark"] .dayrep .dtable th { background: #101A20; border-color: #22303A; color: #E8EEF2; }
+html[data-theme="dark"] .dayrep .dbtn { background: #151E24; border-color: #22303A; color: #8FD3E8; }
+html[data-theme="dark"] .dayrep .dbtn.primary { background: #8FD3E8; border-color: #8FD3E8; color: #0E1418; }
+html[data-theme="dark"] .dayrep .dstat b, html[data-theme="dark"] .dayrep .dmain h2 { color: #8FD3E8; }
+html[data-theme="dark"] .dayrep .dtable td { border-color: #22303A; color: #E8EEF2; }
+html[data-theme="dark"] .dayrep .dchip { background: #1B2A33; color: #8FD3E8; }
+html[data-theme="dark"] .dayrep .dchip.ok { background: rgba(99,197,107,.16); color: #63C56B; }
+html[data-theme="dark"] .dayrep .dchip.bad { background: rgba(255,107,122,.16); color: #FF6B7A; }
+html[data-theme="dark"] .dayrep .dstate.open { background: rgba(53,194,234,.16); color: #35C2EA; }
+html[data-theme="dark"] .dayrep .dstate.closed, html[data-theme="dark"] .dayrep .dstate.none { background: #1B2A33; color: #9FB0BC; }
+
+/* The day report on paper: the screen's frame and its controls stay on the
+   screen, and the figures and the table print on white. */
+@media print {
+  @page { size: A4 portrait; margin: 12mm; }
+  html, body { background: #fff !important; height: auto !important; }
+  #dnav, .demobar, .topbar, .dbar, .no-print { display: none !important; }
+  .screen.dayrep { display: block !important; height: auto !important; min-height: 0 !important;
+    max-width: none !important; overflow: visible !important; background: #fff !important; padding: 0 !important; }
+  #app { height: auto !important; overflow: visible !important; }
+  .screen.dayrep { height: auto !important; }
+  .screen.dayrep .dwrap { display: flex !important; padding-left: 0 !important; padding-right: 0 !important; }
+  .dayrep, .dayrep * { color: #14202A !important; }
+  .dayrep .dstat, .dayrep .dlect { background: #fff !important; border-color: #D5DBE0 !important; }
+  .dayrep .dtable thead th { background: #EEF2F4 !important; }
+  .dayrep .dlect, .dayrep .dtable tr { page-break-inside: avoid; }
+}

@@ -1251,6 +1251,10 @@
     } : null;
     if (action === 'student_open') return Promise.resolve({ ok: true, windows: win ? [win] : [] });
     if (action === 'regstate') return Promise.resolve({ ok: true, window: win });
+    if (action === 'attendance') {
+      var dm = /date=([0-9-]+)/.exec(String(extra || ''));
+      return Promise.resolve({ ok: true, rows: dayRepLocalRows(dm ? dm[1] : todayISO()) });
+    }
     if (action === 'lecturestate') {
       var students = ids.map(function (id) {
         var st = null;
@@ -2476,6 +2480,10 @@
     } : null;
     if (action === 'student_open') return Promise.resolve({ ok: true, windows: win ? [win] : [] });
     if (action === 'regstate') return Promise.resolve({ ok: true, window: win });
+    if (action === 'attendance') {
+      var dm = /date=([0-9-]+)/.exec(String(extra || ''));
+      return Promise.resolve({ ok: true, rows: dayRepLocalRows(dm ? dm[1] : todayISO()) });
+    }
     if (action === 'lecturestate') {
       var students = ids.map(function (id) {
         var st = null;
@@ -5754,6 +5762,215 @@
     return String(s.dept || s.deptAr || '');
   }
 
+  var dayRep = { day: '', rows: null, windows: [], err: '', busy: false, local: false };
+
+  function dayRepLocalRows(day) {
+    var rows = [];
+    db.sessions.forEach(function (s) {
+      if (String(s.field_2 || '') !== day) return;
+      var present = {};
+      attendanceFor(s.Id).forEach(function (a) { present[String(a.field_1 || '').trim()] = a; });
+      var ids = expectedIds(s);
+      if (!ids.length) ids = Object.keys(present);
+      ids.forEach(function (id) {
+        var a = present[String(id)];
+        var st = studentById(id);
+        rows.push({
+          lecture: sessionName(s), doctor: ((db.me && db.me.name) || ''), studentId: String(id),
+          name: (st && st.Title) || '', status: a ? 'present' : 'absent',
+          time: a && a.field_3 ? String(a.field_3) : ''
+        });
+      });
+      Object.keys(present).forEach(function (id) {
+        if (ids.indexOf(id) >= 0) return;
+        var a = present[id], st = studentById(id);
+        rows.push({ lecture: sessionName(s), doctor: ((db.me && db.me.name) || ''), studentId: String(id),
+          name: (st && st.Title) || '', status: 'present', time: a && a.field_3 ? String(a.field_3) : '' });
+      });
+    });
+    /* The doctor reads this list to see who came, so the present sit on top and
+       the absent follow, each group in the roster's own order. */
+    rows.sort(function (x, y) {
+      var px = x.status === 'present' ? 0 : 1, py = y.status === 'present' ? 0 : 1;
+      if (px !== py) return px - py;
+      return String(x.studentId).localeCompare(String(y.studentId), undefined, { numeric: true });
+    });
+    return rows;
+  }
+
+  function dayRepLoad(day, after) {
+    dayRep.day = day; dayRep.err = ''; dayRep.busy = true;
+    if (after) after();
+    var done = function (rows, local) {
+      dayRep.rows = rows; dayRep.local = local; dayRep.busy = false;
+      if (after) after();
+    };
+    /* The self registration's windows for the day, unfiltered: the open one is
+       the app's business, a closed one still explains the lecture. */
+    dayRep.windows = [];
+    cloudGet('regstate').then(function (j) {
+      var list = (j && (j.windows || (j.window ? [j.window] : []))) || [];
+      dayRep.windows = list;
+      if (route.name === 'day' && dayRep.rows) renderDayReports();
+    }).catch(function () { });
+    cloudGet('attendance', 'date=' + encodeURIComponent(day)).then(function (j) {
+      if (!j || !j.ok) throw new Error((j && j.error) || 'refused');
+      done(j.rows || [], false);
+    }).catch(function (e) {
+      dayRep.err = String((e && e.message) || '');
+      done(dayRepLocalRows(day), true);
+    });
+  }
+
+  /* The rows of one day, grouped into lectures, with the self registration's
+     own window beside each one. */
+  function dayRepLectures(day) {
+    var rows = dayRep.rows || [];
+    var by = {};
+    var order = [];
+    rows.forEach(function (r) {
+      var k = String(r.lecture || '').toLowerCase();
+      if (!by[k]) { by[k] = { name: r.lecture || '', doctor: r.doctor || '', rows: [] }; order.push(k); }
+      by[k].rows.push(r);
+    });
+    var windows = (dayRep.windows || []);
+    var out = order.map(function (k) {
+      var l = by[k];
+      var win = null;
+      for (var i = 0; i < windows.length; i++) {
+        var w = windows[i];
+        if (String(w.course || '').toLowerCase() === String(l.name || '').toLowerCase() && String(w.date || '') === day) { win = w; break; }
+      }
+      var present = l.rows.filter(function (r) { return String(r.status).toLowerCase() === 'present'; }).length;
+      return { name: l.name, doctor: l.doctor, rows: l.rows, win: win, present: present, absent: l.rows.length - present };
+    });
+    /* Opened and nobody registered: the lecture belongs to the day with a zero. */
+    windows.forEach(function (w) {
+      if (String(w.date || '') !== day) return;
+      var name = String(w.course || '');
+      /* A window that carries no rows of its own is only worth a card when the
+         day has nothing else: otherwise the same lecture is already in the list
+         under the name this device gave it, and a second empty card appears. */
+      if (!name || out.length) return;
+      for (var i = 0; i < out.length; i++) {
+        if (String(out[i].name || '').toLowerCase() === name.toLowerCase()) return;
+      }
+      out.push({ name: name, doctor: w.doctor || '', rows: [], win: w, present: 0, absent: 0 });
+    });
+    out.sort(function (a, b) {
+      var wa = (a.win && a.win.opensAt) || '', wb = (b.win && b.win.opensAt) || '';
+      if (wa !== wb) return String(wa).localeCompare(String(wb));
+      return String(a.name).localeCompare(String(b.name));
+    });
+    return out;
+  }
+
+  function dayRepState(l) {
+    if (!l.win) return { cls: 'none', label: ui('Doctor check-in', 'تسجيل من الدكتور') };
+    var now = Date.now();
+    var o = Date.parse(l.win.opensAt || ''), c = Date.parse(l.win.closesAt || '');
+    if (o && c && now >= o && now < c) return { cls: 'open', label: ui('Open now', 'مفتوحة الآن') };
+    return { cls: 'closed', label: ui('Closed', 'مقفلة') };
+  }
+
+  function renderDayReports() {
+    if (!canReport()) {
+      toast(ui('The day reports are for an Admin or a Supervisor', 'كشوف اليوم للأدمن أو السوبيرفايزر'), 'err');
+      return renderSettings();
+    }
+    var day = dayRep.day || todayISO();
+    var list = dayRep.rows ? dayRepLectures(day) : null;
+    var present = 0, absent = 0;
+    (list || []).forEach(function (l) { present += l.present; absent += l.absent; });
+    var pctOf = function (n, d) { return d ? Math.round(n / d * 100) + '%' : '—'; };
+    var stat = function (n, label) {
+      return '<div class="dstat"><b>' + esc(String(n)) + '</b><span>' + esc(label) + '</span></div>';
+    };
+    var card = function (l) {
+      var st = dayRepState(l);
+      var when = l.win ? (fmtClock(l.win.opensAt) + (l.win.closesAt ? ' – ' + fmtClock(l.win.closesAt) : '')) : '';
+      /* Present above absent: this list is read to see who came. Inside each group
+       the check-in time orders the row, and an absent row has no time at all,
+       which is why sorting by time alone put the absent on top. */
+      var rows = l.rows.slice().sort(function (a, b) {
+        var pa = String(a.status).toLowerCase() === 'present' ? 0 : 1;
+        var pb = String(b.status).toLowerCase() === 'present' ? 0 : 1;
+        if (pa !== pb) return pa - pb;
+        return String(a.time || '').localeCompare(String(b.time || ''));
+      });
+      return '<section class="dlect">' +
+        '<div class="dhead"><div class="dmain">' +
+          '<h2>' + esc(l.name) + '</h2>' +
+          '<p class="dmeta"><span class="dstate ' + st.cls + '">' + esc(st.label) + '</span>' +
+            (l.doctor ? '<span>' + esc(l.doctor) + '</span>' : '') +
+            (when ? '<span>' + esc(when) + '</span>' : '') + '</p>' +
+        '</div><div class="dchips">' +
+          '<span class="dchip ok">' + esc(ui('Present ', 'حاضر ')) + l.present + '</span>' +
+          '<span class="dchip bad">' + esc(ui('Absent ', 'غايب ')) + l.absent + '</span>' +
+          '<span class="dchip">' + pctOf(l.present, l.present + l.absent) + '</span>' +
+        '</div></div>' +
+        (rows.length
+          ? '<table class="dtable"><thead><tr><th>' + esc(ui('Student', 'الطالب')) + '</th><th>' + esc(ui('ID', 'الرقم')) +
+            '</th><th>' + esc(ui('Status', 'الحالة')) + '</th><th>' + esc(ui('Time', 'الوقت')) + '</th></tr></thead><tbody>' +
+            rows.map(function (r) {
+              return '<tr><td class="dname">' + esc(r.name || '—') + '</td><td class="dnum">' + esc(r.studentId) +
+                '</td><td>' + esc(String(r.status).toLowerCase() === 'present' ? ui('Present', 'حاضر') : ui('Absent', 'غايب')) +
+                '</td><td class="dnum">' + esc(fmtClock(r.time || '')) + '</td></tr>';
+            }).join('') + '</tbody></table>'
+          : '') +
+        '</section>';
+    };
+    app.innerHTML =
+      '<main class="screen sheets dayrep">' +
+        '<div class="topbar">' +
+          '<a class="back" data-nav="settings" href="#" aria-label="Back">' + ICON_BACK + '</a>' +
+          '<div class="head-text"><h1>' + esc(ui('Reports by day', 'الكشوف باليوم')) + '</h1>' +
+            '<p>' + esc(ui('The day\u2019s lectures and how each one stands', 'محاضرات اليوم وحالة كل واحدة')) + '</p></div>' +
+        '</div>' +
+        '<div class="dbar">' +
+          '<button class="dbtn" id="dPrev" type="button" aria-label="previous day">\u2039</button>' +
+          '<input type="date" id="dDate" value="' + esc(day) + '">' +
+          '<button class="dbtn" id="dNext" type="button" aria-label="next day">\u203a</button>' +
+          '<button class="dbtn primary" id="dToday" type="button">' + esc(ui('Today', 'النهاردة')) + '</button>' +
+        '</div>' +
+        '<div class="dwrap">' +
+        (dayRep.local && dayRep.rows
+          ? '<p class="dnote">' + esc(ui('No connection to the sheet: this is the record on this phone.',
+            'مفيش اتصال بالشيت: ده السجل اللي على الموبايل.')) + '</p>' : '') +
+        (list
+          ? '<div class="dstats">' + stat(list.length, list.length === 1 ? ui('Lecture', 'محاضرة') : ui('Lectures', 'محاضرات')) + stat(present, ui('Present', 'حاضر')) +
+            stat(absent, ui('Absent', 'غايب')) + stat(pctOf(present, present + absent), ui('Attendance', 'نسبة الحضور')) + '</div>' +
+            (list.length ? list.map(card).join('')
+              : '<div class="dempty">' + esc(ui('No lectures on this day', 'مفيش محاضرات في اليوم ده')) + '</div>')
+          : '<div class="dempty">' + esc(ui('Reading the day\u2026', 'بيقرا اليوم…')) + '</div>') +
+        printBar('dayPrint') +
+        '</div>' +
+      '</main>';
+    var go = function (d) { dayRepLoad(d, function () { renderDayReports(); }); };
+    var pv = document.getElementById('dPrev');
+    if (pv) pv.addEventListener('click', function () { go(dayRepShift(dayRep.day || day, -1)); });
+    var nx = document.getElementById('dNext');
+    if (nx) nx.addEventListener('click', function () { go(dayRepShift(dayRep.day || day, 1)); });
+    var td = document.getElementById('dToday');
+    if (td) td.addEventListener('click', function () { go(todayISO()); });
+    var dt = document.getElementById('dDate');
+    if (dt) dt.addEventListener('change', function () { if (dt.value) go(dt.value); });
+    if (!dayRep.rows && !dayRep.busy) go(day);
+    bindPrint();
+    /* The header's bell, language and theme are mounted by go(); this screen
+       draws itself again when the day arrives, so it mounts them again. */
+    mountTopActions();
+  }
+
+  function dayRepShift(day, n) {
+    var d = new Date(String(day) + 'T12:00:00');
+    if (isNaN(d.getTime())) return todayISO();
+    d.setDate(d.getDate() + n);
+    var m = d.getMonth() + 1, dd = d.getDate();
+    return d.getFullYear() + '-' + (m < 10 ? '0' : '') + m + '-' + (dd < 10 ? '0' : '') + dd;
+  }
+
+
   function renderSheets() {
     var items = db.sessions.slice().sort(function (a, b) {
       if (a.field_2 !== b.field_2) return String(b.field_2 || '').localeCompare(String(a.field_2 || ''));
@@ -8606,6 +8823,9 @@
         '<ul class="setlist">' +
           '<li><a class="rowcard" data-nav="rosters" href="#"><span class="chip">' + ICON_DOC + '</span>' +
             '<div class="txt"><h2>Rosters</h2><p>A lecture uses its saved roster. With no roster, it uses the student list on this device.</p></div>' + ICON_CHEV + '</a></li>' +
+          '<li><a class="rowcard" data-nav="day" href="#"><span class="chip">' + ICON_DOC + '</span>' +
+            '<div class="txt"><h2>' + esc(ui('Reports by day', 'الكشوف باليوم')) + '</h2>' +
+            '<p>' + esc(ui('Every lecture on a day, and how each one stands', 'محاضرات اليوم وحالة كل واحدة')) + '</p></div></a></li>' +
           '<li><a class="rowcard" data-nav="report" href="#"><span class="chip">' + ICON_DOC + '</span>' +
             '<div class="txt"><h2>Term report</h2><p>Compare recorded attendance by roster on this device. Cancelled and unrecorded lectures are listed separately. There is no date filter.</p></div>' + ICON_CHEV + '</a></li>' +
           '<li><a class="rowcard" data-nav="accredit" href="#"><span class="chip">' + ICON_DOC + '</span>' +
@@ -9232,6 +9452,7 @@
     if (r.name === 'rosters') return renderRosters();
     if (r.name === 'roster') return renderRoster(r.id);
     if (r.name === 'report') return renderReport();
+    if (r.name === 'day') return renderDayReports();
     if (r.name === 'accredit') return renderAccredit();
     if (r.name === 'packs') return renderPacks();
     if (r.name === 'admin') {
