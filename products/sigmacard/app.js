@@ -2095,7 +2095,7 @@
     app.innerHTML =
       '<main class="screen home">' +
         frozenNote() +
-        '<div class="homerow">' + instMarkup() + '<div class="home-actions">' + msgBell() + '</div></div>' +
+        '<div class="homerow">' + instMarkup() + '<div class="home-actions">' + languageBtn() + msgBell() + '</div></div>' +
         '<section class="hero">' +
           '<div class="hero-body">' +
             '<p class="eyebrow">' + fmtDateLong() + '</p>' +
@@ -2166,8 +2166,12 @@
     [].forEach.call(document.querySelectorAll('.screen.home .lcc'), function (b) {
       b.addEventListener('click', function () { openNames(b.getAttribute('data-count')); });
     });
-    /* Language and theme live in Settings only: one control for each, on a
-       screen a doctor opens on purpose, not two controls on Home. */
+    /* The language has a shortcut here and the full control in Settings. The
+       theme has one control, in Settings. */
+    var langToggle = document.getElementById('langToggle');
+    if (langToggle) langToggle.addEventListener('click', function () {
+      changeLanguage(I18N.lang() === 'ar' ? 'en' : 'ar', renderHome, 'langToggle', langToggle);
+    });
     bindCancelButtons(renderHome);
     bindPrint();
     cloudBindNote();
@@ -6811,7 +6815,7 @@
         '</div>' +
         doctorCard(switchConfirm) +
         '<section class="cloudcard"><p class="cstat">Language</p>' +
-          '<p class="cline">' + esc(ui('Switch here. Names and lecture titles stay the same.', 'غيّر اللغة من هنا. أسماء الطلاب وعناوين المحاضرات بتفضل زي ما هي.')) + '</p>' +
+          '<p class="cline">' + esc(ui('Switch here, or use EN / ع on Home. Names and lecture titles stay the same.', 'غيّر اللغة من هنا أو من زر EN / ع في الرئيسية. أسماء الطلاب وعناوين المحاضرات بتفضل زي ما هي.')) + '</p>' +
           '<div class="cactions">' +
             '<button class="cbtn ' + (I18N.lang() === 'ar' ? 'primary' : 'ghost') + '" id="langAr" type="button" lang="ar" aria-pressed="' + (I18N.lang() === 'ar') + '">\u0627\u0644\u0639\u0631\u0628\u064a\u0629</button>' +
             '<button class="cbtn ' + (I18N.lang() === 'en' ? 'primary' : 'ghost') + '" id="langEn" type="button" lang="en" aria-pressed="' + (I18N.lang() === 'en') + '">English</button>' +
