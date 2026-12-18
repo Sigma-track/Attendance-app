@@ -2548,6 +2548,7 @@
           '<button class="dbtn" id="dNext" type="button" aria-label="next day">\u203a</button>' +
           '<button class="dbtn primary" id="dToday" type="button">' + esc(ui('Today', 'النهاردة')) + '</button>' +
         '</div>' +
+        '<div class="dwrap">' +
         (dayRep.local && dayRep.rows
           ? '<p class="dnote">' + esc(ui('No connection to the sheet: this is the record on this phone.',
             'مفيش اتصال بالشيت: ده السجل اللي على الموبايل.')) + '</p>' : '') +
@@ -2557,6 +2558,7 @@
             (list.length ? list.map(card).join('')
               : '<div class="dempty">' + esc(ui('No lectures on this day', 'مفيش محاضرات في اليوم ده')) + '</div>')
           : '<div class="dempty">' + esc(ui('Reading the day\u2026', 'بيقرا اليوم…')) + '</div>') +
+        '</div>' +
       '</main>';
     var go = function (d) { dayRepLoad(d, function () { renderDayReports(); }); };
     var pv = document.getElementById('dPrev');

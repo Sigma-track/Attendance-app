@@ -1916,7 +1916,7 @@ html[data-theme="dark"] .cancelreq .cancelwhy { color: #DCE5EA; }
 }
 
 /* ===== reports by day (December 2026) ===== */
-.screen.dayrep { padding-left: max(14px, calc(60 * var(--k))); padding-right: max(14px, calc(60 * var(--k))); }
+.screen.dayrep .dwrap { display: flex; flex-direction: column; padding-left: max(14px, calc(60 * var(--k))); padding-right: max(14px, calc(60 * var(--k))); }
 .dayrep .dbar, .dayrep .dstats, .dayrep .dlect, .dayrep .dempty, .dayrep .dnote { margin-left: 0; margin-right: 0; }
 .dayrep .dbar {
   margin-left: max(14px, calc(60 * var(--k))); margin-right: max(14px, calc(60 * var(--k)));
@@ -1925,11 +1925,12 @@ html[data-theme="dark"] .cancelreq .cancelwhy { color: #DCE5EA; }
   border: calc(2 * var(--k)) solid var(--track); border-radius: calc(28 * var(--k));
 }
 .dayrep .dbar input[type="date"] {
-  flex: 1 1 auto; min-width: calc(150 * var(--k)); border: calc(2 * var(--k)) solid var(--track);
+  flex: 1 1 60px; width: auto; max-width: none; min-width: 0; border: calc(2 * var(--k)) solid var(--track);
   border-radius: calc(18 * var(--k)); padding: calc(16 * var(--k)) calc(20 * var(--k));
   font: inherit; font-size: max(14px, calc(28 * var(--k))); color: var(--ink); background: #F7F9FA;
 }
 .dayrep .dbtn {
+  flex: 0 0 auto;
   border: calc(2 * var(--k)) solid var(--track); background: #fff; color: var(--teal);
   border-radius: calc(18 * var(--k)); padding: calc(14 * var(--k)) calc(22 * var(--k));
   font: inherit; font-size: max(13px, calc(26 * var(--k))); font-weight: 700; cursor: pointer; white-space: nowrap;
