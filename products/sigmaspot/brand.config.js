@@ -37,7 +37,12 @@ window.BRAND = {
       uniLogo: '',
       uniLogoDark: '',
       cloud: {
-        exec: 'https://script.google.com/macros/s/AKfycbxWwTs4qIm3aTNJAuif2cYAjAfFu24j9af83rEAFohhL2IxlX-45Ct4DchayIt4FQQzBw/exec'
+        exec: 'https://sigmaspot-preview.sigmatrack.workers.dev/exec',
+        /* Where the app goes if that server does not answer at all: the
+           deployment this build used before, kept as a way back rather than a
+           way forward. A refusal (a wrong key, a refused write) is never
+           retried there; only a server that cannot be reached is. */
+        fallback: 'https://script.google.com/macros/s/AKfycbxWwTs4qIm3aTNJAuif2cYAjAfFu24j9af83rEAFohhL2IxlX-45Ct4DchayIt4FQQzBw/exec'
       }
     }
   },
@@ -49,7 +54,8 @@ window.BRAND = {
     version: 'V.01'
   },
   cloud: {
-    exec: 'https://script.google.com/macros/s/AKfycbxWwTs4qIm3aTNJAuif2cYAjAfFu24j9af83rEAFohhL2IxlX-45Ct4DchayIt4FQQzBw/exec',
+    exec: 'https://sigmaspot-preview.sigmatrack.workers.dev/exec',
+    fallback: 'https://script.google.com/macros/s/AKfycbxWwTs4qIm3aTNJAuif2cYAjAfFu24j9af83rEAFohhL2IxlX-45Ct4DchayIt4FQQzBw/exec',
     key: ''
   },
   /* the app's palette, unchanged: both products wear the app's own colours,
@@ -85,6 +91,8 @@ window.STUDENT_BRAND = {
   badgeDark: '../assets/sigmatrack-badge-dark.png',
   crest: '',
   crestDark: '',
-  api: 'https://script.google.com/macros/s/AKfycbxWwTs4qIm3aTNJAuif2cYAjAfFu24j9af83rEAFohhL2IxlX-45Ct4DchayIt4FQQzBw/exec',
+  api: 'https://sigmaspot-preview.sigmatrack.workers.dev/exec',
+  /* The same way back for the student's page. */
+  apiFallback: 'https://script.google.com/macros/s/AKfycbxWwTs4qIm3aTNJAuif2cYAjAfFu24j9af83rEAFohhL2IxlX-45Ct4DchayIt4FQQzBw/exec',
   cache: 'attendance-sigmaspot'
 };

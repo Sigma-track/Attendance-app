@@ -2341,8 +2341,45 @@
 
   /* One request helper for both directions. Apps Script answers a POST with a
      redirect to googleusercontent; fetch follows it and reads the JSON. */
+  /* The server the app was set up to talk to, and the one it falls back to.
+     The fallback is the deployment this build used before: if the new server
+     cannot be reached at all, the app goes back to the old one rather than
+     leaving the doctor with nothing. A refusal is never retried there: a wrong
+     key or a refused write is the server answering, and asking the other one
+     the same question would be a second, different answer. */
+  function cloudFallbackUrl() {
+    return String((PROFILE.cloud && PROFILE.cloud.fallback) || (BRAND.cloud && BRAND.cloud.fallback) || '').trim();
+  }
+  function swapToFallback(url) {
+    var from = cloudUrl();
+    var to = cloudFallbackUrl();
+    if (!from || !to || from === to) return '';
+    if (url.indexOf(from) !== 0) return '';
+    return to + url.slice(from.length);
+  }
+
+  /* Once the fallback has answered, the rest of the session goes to it first:
+     a doctor who is already waiting through one timeout should not wait through
+     one on every screen. A reload starts again from the configured server. */
+  var cloudFallbackActive = false;
+
   function cloudFetch(url, opts) {
-    url = withKey(url);
+    var alt = swapToFallback(url);
+    var first = cloudFallbackActive && alt ? alt : url;
+    var second = first === url ? alt : url;
+    return cloudFetchOnce(withKey(first), opts).then(function (res) {
+      if (first !== url) cloudFallbackActive = true;
+      return res;
+    }, function (e) {
+      if (!second) throw e;
+      return cloudFetchOnce(withKey(second), opts).then(function (res) {
+        cloudFallbackActive = second !== url;
+        return res;
+      }, function () { throw e; });
+    });
+  }
+
+  function cloudFetchOnce(url, opts) {
     var ctl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
     var timer = setTimeout(function () { if (ctl) { try { ctl.abort(); } catch (e) { } } }, CLOUD_TIMEOUT);
     opts = opts || {};
