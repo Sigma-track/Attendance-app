@@ -410,7 +410,7 @@
   /* The release a printed report names. Ali named the current release 365;
      BUILD_VERSION stays the internal build counter the app shows in Settings,
      so a report a reviewer keeps says one fixed thing. */
-  function releaseLabel() { return ui('Release 365', 'الإصدار ٣٦٥'); }
+  function releaseLabel() { return ui('Release 365', 'الإصدار 365'); }
   function productMarkup(cls) {
     return PRODUCT.show && PRODUCT.logo ? themedLogo(PRODUCT, cls, PRODUCT.name || '') : '';
   }
@@ -3129,7 +3129,11 @@
     if (!cloudOn() || !canSeeNow()) return;
     nowState.loading = true;
     nowState.at = Date.now();
-    cloudGet('attendance').then(function (j) {
+    /* The sheet reads this action as an Admin, or as a Supervisor whose own
+       department is the answer, and it knows which by the Doctor ID on the
+       call. Sent without one it refuses the read, so the screen says the sheet
+       did not answer. */
+    cloudGet('attendance', whoParam()).then(function (j) {
       nowState.loading = false;
       nowState.error = '';
       nowState.rows = (j && j.rows) || [];
@@ -3527,7 +3531,7 @@
           'For example: the hall was taken by another exam',
           'مثلاً: القاعة كانت محجوزة لامتحان تاني')) + '"></textarea>' +
         '<p class="hint" id="cancelHint">' + esc(ui('At least 10 characters: it is what the Admin decides on.',
-          '١٠ حروف على الأقل: ده اللي الأدمن بيقرر على أساسه.')) + '</p>' +
+          '10 حروف على الأقل: ده اللي الأدمن بيقرر على أساسه.')) + '</p>' +
         '<div class="actions">' +
           '<button class="ghost" id="cancelNo" type="button">' + esc(ui('Keep lecture', 'سيبها')) + '</button>' +
           '<button class="primary" id="cancelYes" type="button" disabled>' + esc(ui('Send the request', 'ابعت الطلب')) + '</button>' +
@@ -4223,7 +4227,7 @@
         (open
           ? '<button class="spbtn" type="button" data-spot="close">' + esc(ui('Close registration', 'اقفل التسجيل')) + '</button>'
           : '<button class="spbtn" type="button" data-spot="confirm">' + esc(ui('Add to attendance', 'نزّل الحضور')) + '</button>') +
-        '<button class="spbtn ghost" type="button" data-spot="draw">' + esc(ui('Draw 10 students', 'اسحب ١٠ طلاب')) + '</button>' +
+        '<button class="spbtn ghost" type="button" data-spot="draw">' + esc(ui('Draw 10 students', 'اسحب 10 طلاب')) + '</button>' +
         '<button class="spbtn ghost" type="button" data-spot="refresh">' + esc(ui('Refresh', 'تحديث')) + '</button>' +
         '</div>'
       : '';
