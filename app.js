@@ -2412,14 +2412,14 @@
         rows.push({
           lecture: sessionName(s), doctor: ((db.me && db.me.name) || ''), studentId: String(id),
           name: (st && st.Title) || '', status: a ? 'present' : 'absent',
-          time: a && a.field_4 ? String(a.field_4) : ''
+          time: a && a.field_3 ? String(a.field_3) : ''
         });
       });
       Object.keys(present).forEach(function (id) {
         if (ids.indexOf(id) >= 0) return;
         var a = present[id], st = studentById(id);
         rows.push({ lecture: sessionName(s), doctor: ((db.me && db.me.name) || ''), studentId: String(id),
-          name: (st && st.Title) || '', status: 'present', time: a && a.field_4 ? String(a.field_4) : '' });
+          name: (st && st.Title) || '', status: 'present', time: a && a.field_3 ? String(a.field_3) : '' });
       });
     });
     return rows;
