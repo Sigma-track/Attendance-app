@@ -1,0 +1,166 @@
+--- app.js
++++ app.js
+@@ -2062,8 +2123,8 @@
+     { name: ui('What you can do', 'اللي تقدر تعمله'), cards: [
+       { t: ui('Reading and following up', 'القراءة والمتابعة'),
+         items: [
+-          ui('The reports, the lecture sheets, the live lectures, and the messages to the team.',
+-            'التقارير وكشوف المحاضرات والمحاضرات الشغالة والرسايل للفريق.'),
++          ui('The reports of your own department, the lecture sheets, the live lectures, and the messages to the team.',
++            'تقارير قسمك، وكشوف المحاضرات، والمحاضرات الشغالة، والرسايل للفريق.'),
+           ui('You merge the sheets that came in and check the numbers before they go up.',
+             'إنت بتدمج الكشوف اللي وصلت وبتتأكد من الأرقام قبل ما تطلع.')
+         ] },
+@@ -2096,13 +2157,13 @@
+   function guideLabel() {
+     var r = String(roleOf() || '');
+     if (r === 'Admin') return ui('Instructions for the Admin', 'تعليمات الأدمن');
+-    if (r === 'Supervisor' || r === 'DeptHead') return ui('Instructions for the Supervisor', 'تعليمات السوبيرفايزر');
++    if (r === 'Supervisor') return ui('Instructions for the Supervisor', 'تعليمات السوبيرفايزر');
+     return ui('Before the lecture and after it', 'قبل المحاضرة وبعدها');
+   }
+   function guideSub() {
+     var r = String(roleOf() || '');
+     if (r === 'Admin') return ui('Setting the institution up, the roles, and every decision.', 'تركيب المؤسسة والأدوار وكل قرار.');
+-    if (r === 'Supervisor' || r === 'DeptHead') return ui('Reading the reports, and what stays with the Admin.', 'قراءة التقارير، واللي بيفضل مع الأدمن.');
++    if (r === 'Supervisor') return ui('Reading your department\u2019s reports, and what stays with the Admin.', 'قراءة تقارير قسمك، واللي بيفضل مع الأدمن.');
+     return ui('The steps before, during and after a lecture.', 'الخطوات قبل وأثناء وبعد المحاضرة.');
+   }
+ 
+@@ -2113,13 +2174,11 @@
+         ui('How the institution is set up, and what each decision does.', 'إزاي المؤسسة بتتركب، وكل قرار بيعمل إيه.'),
+         guideGroups(GUIDE_ADMIN));
+     }
+-    if (role === 'Supervisor' || role === 'DeptHead') {
++    if (role === 'Supervisor') {
+       return guideShell(ui('Instructions for the Supervisor', 'تعليمات السوبيرفايزر'),
+-        ui('Reading, merging and following up.', 'القراءة والدمج والمتابعة.'),
+-        (role === 'DeptHead'
+-          ? '<p class="hnote">' + esc(ui('You are reading only: nothing here changes a record.',
+-            'إنت بتقرا بس: مفيش حاجة هنا بتغيّر سجل.')) + '</p>'
+-          : '') +
++        ui('Reading your department, and following up.', 'قراءة قسمك والمتابعة.'),
++        '<p class="hnote">' + esc(ui('You read the reports of the doctors in your department, and your own. The other departments stay with the Admin, and nothing here changes a record.',
++          'إنت بتقرا تقارير دكاترة قسمك، وتقاريرك انت كمان. باقي الأقسام مع الأدمن، ومفيش حاجة هنا بتغيّر سجل.')) + '</p>' +
+         guideGroups(GUIDE_SUPERVISOR));
+     }
+     return renderHelp();
+@@ -3372,7 +3438,7 @@
+   /* Everything that is not the lecture he is running: the ones that ended, and
+      the ones that were called off, each with its own final counts. */
+   function renderArchive() {
+-    var list = db.sessions.filter(function (s) { return isEnded(s) || isCancelled(s); });
++    var list = sessionsInScope().filter(function (s) { return isEnded(s) || isCancelled(s); });
+     list.sort(function (a, b) { return String(b.field_2 + b.field_3).localeCompare(String(a.field_2 + a.field_3)); });
+     var rows = list.map(function (s) {
+       var expected = expectedIds(s);
+@@ -3833,9 +3899,9 @@
+     /* a roster with no lecture yet still belongs in the report */
+     rostersMine().forEach(function (r) { group(String(r.id), r); });
+     (db.sessions || []).forEach(function (s) {
+-      /* A doctor's report is his own lectures; an Admin or a Supervisor reads
+-         the whole device. */
+-      if (!seesEveryDoctor() && !myLecture(s)) return;
++      /* One rule for every report: an Admin reads every department, a
++         Supervisor his own department, a Doctor his own lectures. */
++      if (!inScope(s)) return;
+       var rid = String(s.rosterId || '');
+       var roster = rid ? rosterById(rid) : null;
+       if (rid && !roster) {
+@@ -3924,7 +3990,7 @@
+ 
+   function accCompute() {
+     var rows = {}, cancelled = [], never = [], dates = [], heldCount = 0;
+-    (db.sessions || []).forEach(function (s) {
++    sessionsInScope().forEach(function (s) {
+       if (accFilter.month && accMonthKey(s) !== accFilter.month) return;
+       var course = sessionCourse(s) || ui('No course', 'بدون كورس');
+       if (accFilter.course && course !== accFilter.course) return;
+@@ -4071,7 +4137,7 @@
+ 
+   /* Every lecture on the device, as a register. */
+   function registerDoc() {
+-    var items = db.sessions.slice().sort(function (a, b) {
++    var items = sessionsInScope().sort(function (a, b) {
+       if (a.field_2 !== b.field_2) return String(b.field_2 || '').localeCompare(String(a.field_2 || ''));
+       return b.Id - a.Id;
+     });
+@@ -4162,7 +4228,7 @@
+ 
+   /* Every student on the device, with the absence that the badge colours. */
+   function studentsDoc() {
+-    var heldList = (db.sessions || []).filter(sessionHeld);
++    var heldList = sessionsInScope().filter(sessionHeld);
+     var per = {};
+     heldList.forEach(function (s) {
+       var there = {};
+@@ -4229,7 +4295,7 @@
+        one, then that student's practical total, next to the overall figure the
+        activity table already carries. */
+     var practicalDays = function () {
+-      var list = (db.sessions || []).filter(function (s) { return sessionHeld(s) && activityKind(s) === 'practical'; });
++      var list = sessionsInScope().filter(function (s) { return sessionHeld(s) && activityKind(s) === 'practical'; });
+       if (!list.length) return '';
+       var rows = [];
+       all.forEach(function (st) {
+@@ -4403,7 +4469,7 @@
+     return (sessionCourse(s) || ui('No course', 'بدون كورس')) === course;
+   }
+   function courseSessions(course) {
+-    return (db.sessions || []).filter(function (s) { return inCourse(s, course); });
++    return sessionsInScope().filter(function (s) { return inCourse(s, course); });
+   }
+   function minutesOf(hm) {
+     var p = String(hm || '').split(':');
+@@ -4711,7 +4777,8 @@
+         '<div class="topbar no-print">' +
+           '<a class="back" data-nav="settings" href="#" aria-label="Back">' + ICON_BACK + '</a>' +
+           '<div class="head-text"><h1>' + esc(ui('Accreditation report', 'تقرير الاعتماد')) + '</h1>' +
+-            '<p>' + esc(ui('Attendance by course and level', 'الحضور حسب الكورس والفرقة')) + '</p></div>' +
++            '<p>' + esc(ui('Attendance by course and level', 'الحضور حسب الكورس والفرقة') +
++              (deptScopeLine() ? ' \u00b7 ' + deptScopeLine() : '')) + '</p></div>' +
+         '</div>' +
+         '<div class="accfilters no-print">' +
+           '<div class="accf"><label>' + esc(ui('Period', 'الفترة')) + '</label><select id="accMonth">' +
+@@ -4850,8 +4917,14 @@
+           '<p class="cline">' + esc(seesEveryDoctor()
+             ? ui('This view uses every lecture on this device, including the ones started from the device list with no roster. It has no term or year filter.',
+                 'العرض ده بيستخدم كل محاضرة على الجهاز، بما فيها اللي بدأت من قائمة الجهاز من غير كشف. مفيش فلتر ترم أو سنة.')
+-            : ui('This view uses your own lectures only, the ones this Doctor ID started on this device.',
+-                'العرض ده بيستخدم محاضراتك انت بس، اللي بدأها رقم الدكتور ده على الجهاز.')) + '</p>' +
++            : (roleOf() === 'Supervisor'
++              ? (myDepartment()
++                ? ui('This view uses the lectures of the doctors in your department (' + myDepartment() + ') on this device, and your own.',
++                    'العرض ده بيستخدم محاضرات دكاترة قسمك (' + myDepartment() + ') على الجهاز، ومحاضراتك انت كمان.')
++                : ui('Your row in the Doctors tab has no department yet, so this report is empty. Ask the admin to set it.',
++                    'صفك في تاب الدكاترة مفيهوش قسم لسه، فالتقرير ده فاضي. اطلب من الأدمن يحدده.'))
++              : ui('This view uses your own lectures only, the ones this Doctor ID started on this device.',
++                'العرض ده بيستخدم محاضراتك انت بس، اللي بدأها رقم الدكتور ده على الجهاز.'))) + '</p>' +
+           '<div class="cactions">' +
+             '<button class="cbtn ghost" id="repExport" type="button">Download .xlsx</button>' +
+             '<button class="cbtn primary" id="repPrint" data-print type="button">' +
+@@ -4896,7 +4969,7 @@
+   }
+ 
+   function renderSheets() {
+-    var items = db.sessions.slice().sort(function (a, b) {
++    var items = sessionsInScope().sort(function (a, b) {
+       if (a.field_2 !== b.field_2) return String(b.field_2 || '').localeCompare(String(a.field_2 || ''));
+       return b.Id - a.Id;
+     });
+@@ -7848,11 +8020,13 @@
+             '<div class="txt"><h2>' + esc(guideLabel()) + '</h2><p>' + esc(guideSub()) + '</p></div>' + ICON_CHEV + '</a></li>' +
+           '<li><a class="rowcard" data-nav="rosters" href="#"><span class="chip">' + ICON_DOC + '</span>' +
+             '<div class="txt"><h2>Rosters</h2><p>A lecture uses its saved roster. With no roster, it uses the student list on this device.</p></div>' + ICON_CHEV + '</a></li>' +
+-          '<li><a class="rowcard" data-nav="day" href="#"><span class="chip">' + ICON_DOC + '</span>' +
++          /* The day report reads the whole sheet for a day. A doctor's own day
++             is his lecture list, so the row is not offered to him. */
++          (canReport() ? '<li><a class="rowcard" data-nav="day" href="#"><span class="chip">' + ICON_DOC + '</span>' +
+             '<div class="txt"><h2>' + esc(ui('Reports by day', 'الكشوف باليوم')) + '</h2><p>' +
+               esc(ui('One day at a time: the lectures, who was in them, and the ratio.',
+                 'يوم بيوم: المحاضرات ومين كان فيها والنسبة.')) +
+-            '</p></div>' + ICON_CHEV + '</a></li>' +
++            '</p></div>' + ICON_CHEV + '</a></li>' : '') +
+           '<li><a class="rowcard" data-nav="report" href="#"><span class="chip">' + ICON_DOC + '</span>' +
+             '<div class="txt"><h2>Term report</h2><p>Compare recorded attendance by roster on this device. Cancelled and unrecorded lectures are listed separately. There is no date filter.</p></div>' + ICON_CHEV + '</a></li>' +
+           '<li><a class="rowcard" data-nav="accredit" href="#"><span class="chip">' + ICON_DOC + '</span>' +

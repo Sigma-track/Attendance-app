@@ -1,6 +1,6 @@
 /* SigmaSpot - offline shell. Network first, so an update lands on the
    next reload and the app still opens with no connection. */
-var CACHE = 'attendance-sigmaspot-v15';
+var CACHE = 'attendance-sigmaspot-v16';
 var SHELL = [
   "./index.html",
   "./app.css",
