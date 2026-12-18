@@ -8492,17 +8492,20 @@
     return messages().filter(function (m) { return !m.read; }).length;
   }
   /* Light / dark, next to the messages bell. A tap overrides the phone. */
+  /* The button names the language it switches to in Latin capitals, the same on
+     both sides: a lone Arabic letter at this size read as a currency sign. */
   function languageBtn() {
     var other = I18N.lang() === 'ar' ? 'en' : 'ar';
     return '<button class="langbtn" id="langToggle" type="button" data-noi18n aria-label="' +
-      ui('Switch to Arabic', 'غيّر اللغة للإنجليزية') + '"><span lang="' + other + '" dir="' +
-      (other === 'en' ? 'ltr">EN' : 'rtl">ع') + '</span></button>';
+      ui('Switch to Arabic', 'غيّر اللغة للإنجليزية') + '"><span lang="en" dir="ltr">' +
+      (other === 'en' ? 'EN' : 'AR') + '</span></button>';
   }
 
   function changeLanguage(next, render, focusId, previousButton) {
     var restoreFocus = document.activeElement === previousButton;
     I18N.setLang(next);
     render();
+    if (demoOn()) mountDemoBar();
     if (restoreFocus) document.getElementById(focusId).focus({ preventScroll: true });
   }
 
@@ -9141,6 +9144,10 @@
 
   /* The trial says so on every screen it is in, and carries the way out. */
   function mountDemoBar() {
+    /* It is built once at boot, so a language change would leave it in the old
+       one: it is taken down and built again instead. */
+    var old = document.getElementById('demoBar');
+    if (old && old.parentNode) old.parentNode.removeChild(old);
     var bar = document.createElement('div');
     bar.className = 'demobar';
     bar.id = 'demoBar';
