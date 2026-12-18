@@ -2848,6 +2848,27 @@ html[data-theme="dark"] .docscren .cactions .cbtn.primary { background: #1F4E5F;
   .screen.settings > section, .screen.admin > section, .screen.identity > section { min-width: 0; margin: 0; }
   .screen.settings .cloudcard, .screen.admin .card, .screen.identity .card { margin: 0; }
   .screen.settings .topbar, .screen.admin .topbar, .screen.identity .topbar, .screen.docscren .topbar { margin-bottom: 4px; }
+
+  /* On a phone the list scrolls inside the screen and the actions sit at the
+     bottom edge, which is what the thumb reaches. A wide window has the room,
+     so the list ends where its rows end and the buttons follow it: otherwise a
+     full-height list left a hand's width of white between the last row and the
+     button under it. */
+  .sheet .list, .sheets .list { flex: 0 1 auto; overflow: visible; }
+  /* A button that fills a 975px row with one short label reads as an empty bar.
+     On a wide window the print and download actions take their own width. */
+  .home .docbar { justify-content: flex-start; }
+  .home .docbar .cbtn { width: auto; min-width: 220px; }
+  .screen.studentslist .cactions { justify-content: flex-start; }
+  .screen.studentslist .cactions .cbtn { width: auto; min-width: 260px; }
+  /* The two help tiles were built as tall square-ish blocks for a phone. In a
+     wide column they were two empty rectangles with a line of text in the
+     middle, so they become one row each, mark beside the words. */
+  .home .helptile {
+    min-height: 0; flex-direction: row; justify-content: flex-start; gap: 12px;
+    padding: 14px 18px; text-align: start;
+  }
+  .home .helptile svg { width: 22px; height: 22px; }
 }
 
 /* fixes inside the wide query */
