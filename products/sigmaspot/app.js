@@ -5762,7 +5762,10 @@
     return String(s.dept || s.deptAr || '');
   }
 
-  var dayRep = { day: '', rows: null, windows: [], err: '', busy: false, local: false };
+  /* lang: the language the rows were named in. A lecture's name is built when
+     the rows are read, so a change of language has to read them again or the
+     cards keep the old language. */
+  var dayRep = { day: '', rows: null, windows: [], err: '', busy: false, local: false, lang: '' };
 
   function dayRepLocalRows(day) {
     var rows = [];
@@ -5802,7 +5805,7 @@
     dayRep.day = day; dayRep.err = ''; dayRep.busy = true;
     if (after) after();
     var done = function (rows, local) {
-      dayRep.rows = rows; dayRep.local = local; dayRep.busy = false;
+      dayRep.rows = rows; dayRep.local = local; dayRep.busy = false; dayRep.lang = I18N.lang();
       if (after) after();
     };
     /* The self registration's windows for the day, unfiltered: the open one is
@@ -5874,6 +5877,7 @@
   }
 
   function renderDayReports() {
+    if (dayRep.rows && dayRep.lang && dayRep.lang !== I18N.lang()) { dayRep.rows = null; }
     if (!canReport()) {
       toast(ui('The day reports are for an Admin or a Supervisor', 'كشوف اليوم للأدمن أو السوبيرفايزر'), 'err');
       return renderSettings();
