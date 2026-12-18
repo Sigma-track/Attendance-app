@@ -6375,7 +6375,8 @@
         out.push([String(st.field_1 || ''), String(st.Title || ''), studentLevel(st),
           String(st.group || ''), String(st.QRCode || st.field_2 || '')]);
       });
-      downloadXlsx(out, 'Students', 'students-' + (levelFilter && levelFilter !== '~none' ? levelFilter.replace(/[^a-z0-9]+/gi, '-') + '-' : '') + 'sigmatrack.xlsx');
+      var lvl = fileSafeName(levelFilter && levelFilter !== '~none' ? levelFilter : '');
+      downloadXlsx(out, 'Students', 'students-' + (lvl ? lvl + '-' : '') + 'sigmatrack.xlsx');
     });
     bindPrint();
   }
@@ -6424,6 +6425,18 @@
 
   function sheetNameFor(v) {
     return String(v || 'Sheet1').replace(/[\\\/\?\*\[\]:]/g, ' ').slice(0, 31) || 'Sheet1';
+  }
+
+  /* A file name the browser keeps whole: the Arabic (or any other script) stays
+     as it is written, and only what a file system refuses becomes a dash. */
+  function fileSafeName(v) {
+    return String(v == null ? '' : v)
+      .replace(/[\\\/:*?"<>|\u0000-\u001f]+/g, '-')
+      .replace(/\s*-\s*/g, '-')
+      .replace(/\s+/g, ' ')
+      .replace(/-{2,}/g, '-')
+      .replace(/^[\s.\-]+|[\s.\-]+$/g, '')
+      .slice(0, 80);
   }
 
   /* Several sheets in one file: used by "Download everything first". */
@@ -6502,7 +6515,8 @@
         String(st.field_1), String(st.Title), a ? 'Present' : 'Absent', a ? clockCell(a.field_3) : ''
       ]);
     });
-    var file = String(s.field_1 || 'sheet').replace(/[^a-z0-9]+/gi, '-') + '_' + (s.field_2 || '') + '_' + (s.Title || '') + '.xlsx';
+    var named = [s.field_1, s.field_2, s.Title].map(fileSafeName).filter(function (x) { return x; });
+    var file = (named.join('_') || 'attendance') + '.xlsx';
     downloadXlsx(rows, s.field_1 || 'Attendance', file);
     toast('Sheet exported', 'ok');
   }
