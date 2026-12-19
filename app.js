@@ -405,6 +405,10 @@
      from the app itself whether the phone took the new version. */
   var BUILD_VERSION = 'V95';
   function appVersion() { return BUILD_VERSION; }
+  /* The release a printed report names. Ali named the current release 365;
+     BUILD_VERSION stays the internal build counter the app shows in Settings,
+     so a report a reviewer keeps says one fixed thing. */
+  function releaseLabel() { return ui('Release 365', 'الإصدار 365'); }
   function productMarkup(cls) {
     return PRODUCT.show && PRODUCT.logo ? themedLogo(PRODUCT, cls, PRODUCT.name || '') : '';
   }
@@ -454,6 +458,18 @@
     var ap = I18N.lang() === 'ar' ? (h >= 12 ? 'م' : 'ص') : (h >= 12 ? 'PM' : 'AM');
     h = h % 12; if (h === 0) h = 12;
     return h + ':' + m + ' ' + ap;
+  }
+  /* A file name a phone can save and a person can read. Arabic stays; only the
+     characters a file system refuses come out. */
+  function safeFile(name, ext) {
+    var s = String(name == null ? '' : name)
+      .replace(/[\\/:*?"<>|\u0000-\u001f]+/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .replace(/^[.\s]+/, '')
+      .slice(0, 80)
+      .trim();
+    return (s || 'attendance') + '.' + ext;
   }
   var DAYS = ['SUNDAY', 'MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY'];
   var MONTHS = ['JANUARY', 'FEBRUARY', 'MARCH', 'APRIL', 'MAY', 'JUNE', 'JULY', 'AUGUST', 'SEPTEMBER', 'OCTOBER', 'NOVEMBER', 'DECEMBER'];
@@ -2378,7 +2394,7 @@
           'For example: the hall was taken by another exam',
           'مثلاً: القاعة كانت محجوزة لامتحان تاني')) + '"></textarea>' +
         '<p class="hint" id="cancelHint">' + esc(ui('At least 10 characters: it is what the Admin decides on.',
-          '١٠ حروف على الأقل: ده اللي الأدمن بيقرر على أساسه.')) + '</p>' +
+          '10 حروف على الأقل: ده اللي الأدمن بيقرر على أساسه.')) + '</p>' +
         '<div class="actions">' +
           '<button class="ghost" id="cancelNo" type="button">' + esc(ui('Keep lecture', 'سيبها')) + '</button>' +
           '<button class="primary" id="cancelYes" type="button" disabled>' + esc(ui('Send the request', 'ابعت الطلب')) + '</button>' +
@@ -3300,7 +3316,7 @@
         (open
           ? '<button class="spbtn" type="button" data-spot="close">' + esc(ui('Close registration', 'اقفل التسجيل')) + '</button>'
           : '<button class="spbtn" type="button" data-spot="confirm">' + esc(ui('Add to attendance', 'نزّل الحضور')) + '</button>') +
-        '<button class="spbtn ghost" type="button" data-spot="draw">' + esc(ui('Draw 10 students', 'اسحب ١٠ طلاب')) + '</button>' +
+        '<button class="spbtn ghost" type="button" data-spot="draw">' + esc(ui('Draw 10 students', 'اسحب 10 طلاب')) + '</button>' +
         '<button class="spbtn ghost" type="button" data-spot="refresh">' + esc(ui('Refresh', 'تحديث')) + '</button>' +
         '</div>'
       : '';
@@ -3986,9 +4002,10 @@
     return '<header class="acc-head">' +
       '<div class="acc-brand">' + brandMark +
         '<div class="acc-names"><b>' + esc(instName) + '</b>' +
-          (String(PRODUCT.name || '').trim() && String(PRODUCT.name).trim() !== facultyName()
-            ? '<span>' + esc(PRODUCT.name) + (appVersion() ? ' ' + esc(appVersion()) : '')
-            : (appVersion() ? '<span>' + esc(appVersion()) + '</span>' : '')) +
+          /* The report's head names the release, not the build number: a
+             build number that changes with every deploy is no use on a
+             document a reviewer keeps. */
+          '<span>' + esc(releaseLabel()) + '</span>' +
         '</div>' +
       '</div>' +
       '<h1>' + esc(o.title) + '</h1>' +
@@ -5302,7 +5319,8 @@
         out.push([String(st.field_1 || ''), String(st.Title || ''), studentLevel(st),
           String(st.group || ''), String(st.QRCode || st.field_2 || '')]);
       });
-      downloadXlsx(out, 'Students', 'students-' + (levelFilter && levelFilter !== '~none' ? levelFilter.replace(/[^a-z0-9]+/gi, '-') + '-' : '') + 'sigmatrack.xlsx');
+      var lvl = levelFilter && levelFilter !== '~none' ? String(levelFilter).trim() : '';
+      downloadXlsx(out, 'Students', safeFile((lvl ? lvl + ' - ' : '') + 'students sigmatrack', 'xlsx'));
     });
     bindPrint();
   }
@@ -5429,7 +5447,14 @@
         String(st.field_1), String(st.Title), a ? 'Present' : 'Absent', a ? clockCell(a.field_3) : ''
       ]);
     });
-    var file = String(s.field_1 || 'sheet').replace(/[^a-z0-9]+/gi, '-') + '_' + (s.field_2 || '') + '_' + (s.Title || '') + '.xlsx';
+    /* The name says what the file is and whose lecture it was. The lecture's
+       own line already carries its course, so it is not repeated; the date
+       comes last. Arabic is kept as written. */
+    var parts = [];
+    var lectureName = String(sessionName(s) || s.Title || s.field_1 || '').trim();
+    if (lectureName) parts.push(lectureName);
+    if (s.field_2) parts.push(String(s.field_2));
+    var file = safeFile(parts.join(' - '), 'xlsx');
     downloadXlsx(rows, s.field_1 || 'Attendance', file);
     toast('Sheet exported', 'ok');
   }
@@ -7528,6 +7553,7 @@
   function changeLanguage(next, render, focusId, previousButton) {
     var restoreFocus = document.activeElement === previousButton;
     I18N.setLang(next);
+    demoRelabel();
     render();
     if (restoreFocus) document.getElementById(focusId).focus({ preventScroll: true });
   }
@@ -8190,6 +8216,30 @@
   }
 
   /* The trial says so on every screen it is in, and carries the way out. */
+  /* The trial's own names are written in the language it was opened in, and
+     the switch changes the app's words, not the record. These three are the
+     app's words too, so they follow it, in both directions. */
+  var DEMO_WORDS = [
+    ['Demo doctor', '\u062f. \u062a\u062c\u0631\u064a\u0628\u0629'],
+    ['Demo lecture', '\u0645\u062d\u0627\u0636\u0631\u0629 \u062a\u062c\u0631\u064a\u0628\u064a\u0629'],
+    ['Demo lecture (yesterday)', '\u0645\u062d\u0627\u0636\u0631\u0629 \u062a\u062c\u0631\u064a\u0628\u064a\u0629 (\u0623\u0645\u0633)']
+  ];
+  function demoRelabel() {
+    if (!demoOn()) return;
+    var want = function (v) {
+      var str = String(v == null ? '' : v);
+      for (var i = 0; i < DEMO_WORDS.length; i++) {
+        if (str === DEMO_WORDS[i][0] || str === DEMO_WORDS[i][1]) return ui(DEMO_WORDS[i][0], DEMO_WORDS[i][1]);
+      }
+      return v;
+    };
+    (db.sessions || []).forEach(function (s) {
+      s.field_1 = want(s.field_1);
+      s.DoctorName = want(s.DoctorName);
+    });
+    if (db.me) db.me.name = want(db.me.name);
+  }
+
   function mountDemoBar() {
     var bar = document.createElement('div');
     bar.className = 'demobar';
@@ -8726,6 +8776,8 @@
     app.innerHTML = '<main class="screen home"><p style="padding:40px;font:16px system-ui;color:var(--secondary-readable)">Loading…</p></main>';
     loadAll().then(function () {
       db.me = meGet();
+      /* The trial's sample names follow the app's language. */
+      demoRelabel();
       /* A device that already carried a doctor's name keeps working: it becomes
          a not-verified identity instead of being sent back to the door. */
       if (!db.me && String(db.doctor || '').trim()) {

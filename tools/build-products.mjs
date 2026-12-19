@@ -40,7 +40,9 @@ const SHARED = ['app.js', 'app.css', 'i18n.js', 'jsQR.js',
   'sigmatrack-lockup-navy.png', 'sigmatrack-mark.png',
   /* Another institution's crest. A product is SigmaTrack's own identity, so it
      never ships it; the institution puts its name in its own build. */
-  'icon-192.png', 'icon-512.png', 'icon-maskable-512.png', 'apple-touch-icon.png'];
+  'icon-192.png', 'icon-512.png', 'apple-touch-icon.png'];
+/* The maskable icon is the product's own, not the root's: it is the one the
+   phone draws the app's shape from, and the products carry theirs. */
 const DIRS = ['fonts', 'assets'];
 
 /* The app's page lives in the archive now: the root opens the hub. The archived
@@ -48,7 +50,12 @@ const DIRS = ['fonts', 'assets'];
    registers no service worker so it can never answer for a live page. A product
    folder is a real installed app, so it ships the page without the <base>, with
    the manifest link and the service worker registration back in place. */
-const PAGE = path.join(ROOT, 'products', 'sigmadraft', 'index.html');
+/* The page every product ships. It used to be read from a draft product
+   folder that no longer exists, which made the build fail before it wrote
+   anything. The template is the product page itself: the archive's <base>,
+   its manifest note and its "no service worker" note are put back in, and the
+   build takes them out again per product. */
+const PAGE = path.join(ROOT, 'tools', 'app-page.html');
 const ARCHIVE_BASE = '<base href="../../">\n';
 const ARCHIVE_MANIFEST = '<!-- archived: the manifest points at the live root, so this page does not install -->';
 const BUILD_MANIFEST = '<link rel="manifest" href="manifest.json">';
@@ -107,8 +114,11 @@ function copyDir(from, to) {
 
 function manifestFor(p) {
   return JSON.stringify({
-    name: p.name,
-    short_name: p.name,
+    /* The installed name is the app's, not the product's: Ali chose
+       "Sigma Track" and a doctor's home screen keeps it, so a phone that has
+       the app installed sees the same name after an update. */
+    name: 'Sigma Track',
+    short_name: 'Sigma Track',
     description: p.name + ' - ' + p.desc + ', by SigmaTrack.',
     id: './',
     start_url: './index.html',
@@ -133,7 +143,7 @@ function manifestFor(p) {
 
 /* Bumped when a product's own files change, so a phone holding the old
    cache is told to fetch the new screen. */
-const CACHE_VERSION = { sigmacard: 2, sigmaspot: 7 };
+const CACHE_VERSION = { sigmacard: 9, sigmaspot: 20 };
 
 function swFor(p) {
   const shell = ['./index.html', './app.css', './product.css', './app.js', './brand.config.js',
@@ -234,9 +244,9 @@ function build(targetRoot) {
        app has even booted. */
     let html = appPage();
     for (const [from, to, what] of [
-      ['<title>SigmaTrack</title>', '<title>' + p.name + '</title>', 'title'],
+      ['<title>SigmaTrack</title>', '<title>Sigma Track</title>', 'title'],
       ['name="apple-mobile-web-app-title" content="SigmaTrack"',
-        'name="apple-mobile-web-app-title" content="' + p.name + '"', 'install name']]) {
+        'name="apple-mobile-web-app-title" content="Sigma Track"', 'install name']]) {
       if (html.indexOf(from) < 0) throw new Error('the app page has no ' + what + ' to rename for ' + p.id);
       html = html.replace(from, to);
     }

@@ -59,6 +59,17 @@
     var o = lsGet(API_OVERRIDE, '');
     return String(o || B.api || '').trim();
   }
+  /* The deployment this page used before, kept as a way back: if the server it
+     was set up on cannot be reached at all, the same request goes to the other
+     one. A refusal is the server answering, and is never sent twice. */
+  function apiFallback() { return String(B.apiFallback || '').trim(); }
+  function netFetch(url, opts) {
+    return fetch(url, opts).catch(function (e) {
+      var from = api(), to = apiFallback();
+      if (!to || !from || from === to || url.indexOf(from) !== 0) throw e;
+      return fetch(to + url.slice(from.length), opts);
+    });
+  }
   function deviceId() {
     var d = lsGet(LS_DEV, '');
     if (d) return d;
@@ -284,7 +295,7 @@
     var u = apiUrl();
     if (!u) return Promise.reject(new Error('no api'));
     var join = u.indexOf('?') < 0 ? '?' : '&';
-    return fetch(u + join + 'action=student_open&t=' + Date.now(), { method: 'GET', cache: 'no-store' })
+    return netFetch(u + join + 'action=student_open&t=' + Date.now(), { method: 'GET', cache: 'no-store' })
       .then(function (r) { return r.json(); })
       .then(function (j) {
         if (!j || !j.ok) throw new Error((j && j.error) || 'bad answer');
@@ -330,10 +341,10 @@
     payload.mode = 'queue';
     var body = JSON.stringify(payload);
     var join = u.indexOf('?') < 0 ? '?' : '&';
-    return fetch(u, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: body })
+    return netFetch(u, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: body })
       .then(function (r) { return r.json(); })
       .catch(function () {
-        return fetch(u + join + 'action=student_checkin&data=' + encodeURIComponent(body), { method: 'GET' })
+        return netFetch(u + join + 'action=student_checkin&data=' + encodeURIComponent(body), { method: 'GET' })
           .then(function (r) { return r.json(); });
       });
   }
@@ -871,7 +882,7 @@
         var body = { studentId: id };
         if (live) body.sessionKey = live.key;
         var u = apiUrl(), join = u.indexOf('?') < 0 ? '?' : '&';
-        fetch(u + join + 'action=student_who&data=' + encodeURIComponent(JSON.stringify(body)), { method: 'GET', cache: 'no-store' })
+        netFetch(u + join + 'action=student_who&data=' + encodeURIComponent(JSON.stringify(body)), { method: 'GET', cache: 'no-store' })
           .then(function (r) { return r.json(); })
           .then(function (j) {
             if (j && j.ok) {

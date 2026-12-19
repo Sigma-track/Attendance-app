@@ -550,6 +550,8 @@
   "That code does not hold a Doctor ID. Type it instead.": "الكود ده مفيهوش رقم دكتور. اكتب الرقم بإيدك.",
   "Connect Google Sheets to change it: the switch lives in the sheet, not on this device.": "وصّل جوجل شيت عشان تغيّر الإعداد ده. بيتحفظ في الشيت، مش على الجهاز.",
   "Connect Google Sheets to see the doctors and their roles.": "وصّل جوجل شيت عشان تشوف الدكاترة وأدوارهم.",
+  "This build has no sheet link yet. Ask your admin.": "النسخة دي لسه مفيهاش لينك شيت. اطلب من الأدمن.",
+  "That link is for another faculty. Ask your admin for this faculty’s link.": "اللينك ده لكلية تانية. اطلب من الأدمن لينك الكلية دي.",
   "The Web App on the sheet is older than this switch. Deploy the new Code.gs to change it here.": "نسخة تطبيق الويب على الشيت أقدم من الإعداد ده. حدّث Code.gs عشان تقدر تغيّره من هنا.",
   "The Web App on the sheet is older than roles. Deploy the new Code.gs, then the team and its roles show up here.": "نسخة تطبيق الويب لسه ما بتدعمش الأدوار. حدّث Code.gs عشان يظهر الفريق وأدواره.",
   "Manual name entry is allowed, and a check-in can go out without a Doctor ID.": "مسموح تكتب الاسم بإيدك، وتسجيل الحضور ممكن يتبعت من غير رقم دكتور.",

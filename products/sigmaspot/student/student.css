@@ -60,7 +60,7 @@ body { background: #F4F6F8; }
 .st-sw { display: flex; gap: 6px; }
 .st-sw button svg { width: 18px; height: 18px; display: block; margin: 0 auto; }
 .st-sw button {
-  width: 38px; height: 38px; border-radius: 999px; border: 1px solid var(--track);
+  width: 44px; height: 44px; border-radius: 999px; border: 1px solid var(--track);
   background: #fff; color: var(--teal); font-weight: 700; font-size: 13px; cursor: pointer;
 }
 
@@ -317,3 +317,12 @@ html[data-theme="dark"] .st-steps li,
 html[data-theme="dark"] .st-warn li { color: #ABB7C0; }
 html[data-theme="dark"] .st-sheet-x { border-color: #26323C; color: #ABB7C0; }
 html[data-theme="dark"] .st-num { background: #16202A; color: #8AD6E9; }
+
+/* The student page loads the app's own stylesheet, and that stylesheet gives a
+   window 1024px and wider a two-column body: a 264px rail for the doctor's
+   sidebar, then the screen. This page has no sidebar, so the card landed in
+   that 264px rail and the rest of the window stayed empty. The page is one
+   column at every width. */
+@media (min-width: 1024px) {
+  body { display: block; grid-template-columns: none; }
+}

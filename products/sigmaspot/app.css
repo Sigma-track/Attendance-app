@@ -3184,3 +3184,15 @@ html[data-theme="dark"] .dayrep .dstate.closed, html[data-theme="dark"] .dayrep 
   .dayrep .dtable thead th { background: #EEF2F4 !important; }
   .dayrep .dlect, .dayrep .dtable tr { page-break-inside: avoid; }
 }
+
+/* The department field's input, beside the department button: the cell a
+   Supervisor's reports are cut by. This rule lived only in the root copy while
+   the products were built from an older stylesheet, so the field was drawn as a
+   plain box on both. The build carries it to both now. */
+.sheetbox .deptin {
+  width: 100%; height: calc(96 * var(--k)); border-radius: calc(20 * var(--k));
+  border: calc(3 * var(--k)) solid #E3E8EB; padding: 0 calc(20 * var(--k));
+  font: inherit; font-size: max(12px, calc(28 * var(--k))); color: #16232B; background: #fff;
+  margin-bottom: calc(12 * var(--k));
+}
+.sheetbox .deptin:focus { outline: none; border-color: var(--teal); }

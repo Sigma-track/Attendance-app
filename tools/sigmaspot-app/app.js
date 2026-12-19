@@ -308,7 +308,9 @@
     r.setProperty('--ink', C.text);
     r.setProperty('--muted', C.muted);
     r.setProperty('--label', C.label);
-    document.title = (PRODUCT_SPEC ? productName() : 'Attendance Sheet') + (PROFILE.short ? ' \u00b7 ' + PROFILE.short : '');
+    /* Chrome names a home-screen shortcut after the page title, not after the
+       manifest, so the title is the product's one fixed name. */
+    document.title = 'Sigma Track';
   }
 
   /* The same artwork rules serve profile cards, sign-in and the footer.
@@ -403,8 +405,12 @@
 
   /* The build this file is. Bump it with the cache name so a doctor can tell
      from the app itself whether the phone took the new version. */
-  var BUILD_VERSION = 'V94';
+  var BUILD_VERSION = 'V95';
   function appVersion() { return BUILD_VERSION; }
+  /* The release a printed report names. Ali named the current release 365;
+     BUILD_VERSION stays the internal build counter the app shows in Settings,
+     so a report a reviewer keeps says one fixed thing. */
+  function releaseLabel() { return ui('Release 365', 'الإصدار 365'); }
   function productMarkup(cls) {
     return PRODUCT.show && PRODUCT.logo ? themedLogo(PRODUCT, cls, PRODUCT.name || '') : '';
   }
@@ -447,14 +453,40 @@
   function pad(n) { return (n < 10 ? '0' : '') + n; }
   function todayISO(d) { d = d || new Date(); return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); }
   function nowHM(d) { d = d || new Date(); return pad(d.getHours()) + ':' + pad(d.getMinutes()); }
-  function fmtHM(hm) {
-    if (!hm) return '';
-    var p = String(hm).split(':');
-    var h = parseInt(p[0], 10), m = p[1] || '00';
-    var ap = I18N.lang() === 'ar' ? (h >= 12 ? 'م' : 'ص') : (h >= 12 ? 'PM' : 'AM');
-    h = h % 12; if (h === 0) h = 12;
-    return h + ':' + m + ' ' + ap;
+  /* One clock for the whole app: twelve hours, seconds on the end, and the
+     Arabic marker in Arabic. What is stored keeps its own shape (a lecture's
+     start is "16:14", a registration window carries a full ISO stamp), so this
+     only decides how a time is written, never what is kept. */
+  function fmtClock(v) {
+    if (!v) return '';
+    var str = String(v).trim();
+    var h, m, sec;
+    if (str.indexOf('T') > 0 || /^\d{4}-\d{2}-\d{2}/.test(str)) {
+      var d = new Date(str);
+      if (isNaN(d.getTime())) return '';
+      h = d.getHours(); m = d.getMinutes(); sec = d.getSeconds();
+    } else {
+      var q = str.split(':');
+      h = parseInt(q[0], 10); m = parseInt(q[1] || '0', 10); sec = parseInt(q[2] || '0', 10);
+      if (isNaN(h)) return '';
+      if (isNaN(m)) m = 0;
+      if (isNaN(sec)) sec = 0;
+    }
+    var ap = I18N.lang() === 'ar' ? (h >= 12 ? '\u0645' : '\u0635') : (h >= 12 ? 'PM' : 'AM');
+    var hh = h % 12; if (hh === 0) hh = 12;
+    return hh + ':' + pad(m) + ':' + pad(sec) + ' ' + ap;
   }
+  function fmtHM(hm) { return fmtClock(hm); }
+  /* A time cell in a spreadsheet is written the way the screen writes it. A
+     value that is already written that way is left alone, so re-exporting an
+     imported file never turns 4:19 PM into 4:19 AM. */
+  function clockCell(v) {
+    var s = String(v == null ? '' : v).trim();
+    if (!s) return '';
+    if (/[AP]M|\u0645|\u0635/.test(s)) return s;
+    return fmtClock(s) || s;
+  }
+
   var DAYS = ['SUNDAY', 'MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY'];
   var MONTHS = ['JANUARY', 'FEBRUARY', 'MARCH', 'APRIL', 'MAY', 'JUNE', 'JULY', 'AUGUST', 'SEPTEMBER', 'OCTOBER', 'NOVEMBER', 'DECEMBER'];
   var MSHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -667,6 +699,140 @@
     auditAdd({ action: 'restore', session: s.Id, sessionLabel: s.field_1,
       before: ui('cancelled', 'ملغاة'), after: ui('held', 'اتقدّمت') });
   }
+
+  /* ---------------- cancel requests ----------------
+     A doctor no longer cancels a lecture on his own: he asks, and the Admin
+     decides. The request is a row in the book (tab Cancellations), so it
+     reaches the Admin on another phone. Until the Admin approves it the lecture
+     stays in every sum; the approval is what takes it out, exactly the way the
+     old immediate cancel did. */
+  var LS_CANCELREQ = 'att.cancelreq.v1.' + PROFILE_ID;
+  function cancelReqMap() { return lsGet(LS_CANCELREQ, {}); }
+  function cancelReqGet(key) { return cancelReqMap()[String(key || '')] || null; }
+  function cancelReqSet(key, rec) {
+    var m = cancelReqMap();
+    if (rec) m[String(key)] = rec; else delete m[String(key)];
+    lsSet(LS_CANCELREQ, m);
+  }
+  function cancelPendingList() {
+    var m = cancelReqMap();
+    return Object.keys(m).map(function (k) { return m[k]; })
+      .filter(function (r) { return r && r.status === 'pending'; })
+      .sort(function (a, b) { return String(b.at).localeCompare(String(a.at)); });
+  }
+  function cancelReqQueued() {
+    var m = cancelReqMap();
+    return Object.keys(m).filter(function (k) { return m[k] && m[k].queued; }).length;
+  }
+  /* What the sheet says is the truth; the local copy is only a mirror of it. */
+  function mergeCancelRequests(rows) {
+    if (!Array.isArray(rows) || !rows.length) return 0;
+    var map = cancelReqMap(), changed = 0;
+    rows.forEach(function (r) {
+      var key = String((r && r.key) || '');
+      if (!key) return;
+      var prev = map[key];
+      map[key] = {
+        key: key, status: String(r.status || 'pending').toLowerCase(), reason: r.reason || '',
+        at: r.at || '', by: r.by || '', decidedBy: r.decidedBy || '', decidedAt: r.decidedAt || '',
+        note: r.note || '', lecture: r.lecture || '', date: r.date || '',
+        doctorId: r.doctorId || '', doctor: r.doctor || '', queued: false
+      };
+      changed++;
+      /* An approval is the decision: from here the lecture leaves the sums. */
+      if (map[key].status === 'approved' && (!prev || prev.status !== 'approved')) {
+        var lec = sessionById(key);
+        if (lec && !isCancelled(lec)) cancelLecture(lec, map[key].reason || '');
+      }
+    });
+    lsSet(LS_CANCELREQ, map);
+    return changed;
+  }
+  function cloudPullCancels() {
+    var u = cloudUrl();
+    if (!u || !db.me) return Promise.resolve();
+    var join = u.indexOf('?') < 0 ? '?' : '&';
+    return cloudFetch(u + join + 'action=cancellations&id=' + encodeURIComponent(db.me.id), { method: 'GET' })
+      .then(looseJson).then(function (j) {
+        if (!j || !j.ok) return;
+        var n = mergeCancelRequests(j.requests || []);
+        if (n && route.name === 'home') renderHome();
+        if (n && route.name === 'cancels') renderCancelRequests();
+      }).catch(function () { });
+  }
+  var cancelPullAt = 0;
+  function cancelPullThrottled() {
+    var now = Date.now();
+    if (now - cancelPullAt < 45000) return;
+    cancelPullAt = now;
+    setTimeout(function () { flushCancelQueue(); cloudPullCancels(); }, 320);
+  }
+  function pushCancelRequest(rec, after) {
+    var u = cloudUrl();
+    if (!u) { if (after) after(); return Promise.resolve(); }
+    var join = u.indexOf('?') < 0 ? '?' : '&';
+    var body = { sessionKey: rec.key, lecture: rec.lecture, date: rec.date, doctorId: rec.doctorId, reason: rec.reason };
+    return cloudFetch(u + join + 'action=cancelrequest&id=' + encodeURIComponent(rec.doctorId) +
+      '&data=' + encodeURIComponent(JSON.stringify(body)), { method: 'GET' })
+      .then(looseJson).then(function (j) {
+        if (j && j.ok) {
+          rec.queued = false;
+          if (j.request && j.request.at) rec.at = j.request.at;
+          cancelReqSet(rec.key, rec);
+        }
+      }).catch(function () { });
+  }
+  function flushCancelQueue() {
+    if (!cloudOn()) return;
+    var m = cancelReqMap();
+    Object.keys(m).forEach(function (k) {
+      if (m[k] && m[k].queued) pushCancelRequest(m[k], null);
+    });
+  }
+  function sendCancelRequest(s, reason, after) {
+    var key = String(s.Id);
+    var rec = {
+      key: key, status: 'pending', reason: String(reason || '').trim(),
+      at: new Date().toISOString(), by: String((db.me && db.me.name) || ''),
+      lecture: sessionName(s), date: String(s.field_2 || ''),
+      doctorId: String((db.me && db.me.id) || ''), doctor: String((db.me && db.me.name) || ''),
+      decidedBy: '', decidedAt: '', note: '', queued: true
+    };
+    cancelReqSet(key, rec);
+    auditAdd({ action: 'cancel_request', session: s.Id, sessionLabel: s.field_1,
+      after: ui('requested', 'طلب إلغاء') + (rec.reason ? ' \u00b7 ' + rec.reason : '') });
+    pushCancelRequest(rec, after);
+    return rec;
+  }
+  function decideCancel(key, decision, note, after) {
+    var rec = cancelReqGet(key);
+    if (!rec) return Promise.resolve(false);
+    var u = cloudUrl();
+    if (!u) {
+      toast(ui('Approving needs the sheet: connect Google Sheets first.',
+        'الموافقة محتاجة الشيت: وصّل جوجل شيت الأول.'), 'err');
+      return Promise.resolve(false);
+    }
+    var join = u.indexOf('?') < 0 ? '?' : '&';
+    var body = { sessionKey: String(key), decision: decision, note: String(note || '') };
+    return cloudFetch(u + join + 'action=canceldecide&id=' + encodeURIComponent(String((db.me && db.me.id) || '')) +
+      '&data=' + encodeURIComponent(JSON.stringify(body)), { method: 'GET' })
+      .then(looseJson).then(function (j) {
+        if (!j || !j.ok) {
+          toast((j && j.error) || ui('The sheet refused the decision', 'الشيت رفض القرار'), 'err');
+          return false;
+        }
+        mergeCancelRequests([j.request]);
+        auditAdd({ action: decision === 'approve' ? 'cancel_approve' : 'cancel_reject',
+          session: key, sessionLabel: rec.lecture || '',
+          after: (decision === 'approve' ? ui('approved', 'اتوافق عليه') : ui('rejected', 'اترفض')) + (note ? ' \u00b7 ' + note : '') });
+        if (after) after();
+        return true;
+      }).catch(function () {
+        toast(ui('No connection to the sheet', 'مفيش اتصال بالشيت'), 'err');
+        return false;
+      });
+  }
   /* Only the doctor the lecture belongs to, and an Admin. The owner is the
      DoctorId the lecture was written with; a lecture from before that column
      existed falls back to the name on it. Hiding the control is not the guard:
@@ -748,7 +914,7 @@
   function absenceFor(studentId) {
     var id = String(studentId || '').trim();
     var held = 0, missed = 0;
-    (db.sessions || []).forEach(function (s) {
+    sessionsInScope().forEach(function (s) {
       if (!sessionHeld(s)) return;
       if (expectedIds(s).indexOf(id) < 0) return;
       held++;
@@ -870,7 +1036,7 @@
   function absenceOfKinds(studentId, kinds, course) {
     var id = String(studentId || '').trim();
     var held = 0, missed = 0, heldByKind = {};
-    (db.sessions || []).forEach(function (s) {
+    sessionsInScope().forEach(function (s) {
       if (!sessionHeld(s)) return;
       var kind = activityKind(s);
       if (kinds.indexOf(kind) < 0) return;
@@ -913,7 +1079,7 @@
 
   function todaySessions() {
     var t = todayISO();
-    return db.sessions.filter(function (s) { return s.field_2 === t; });
+    return sessionsInScope().filter(function (s) { return s.field_2 === t; });
   }
   function isEnded(s) { return !!(s.field_4 && String(s.field_4).trim()); }
 
@@ -1091,6 +1257,1300 @@
     } : null;
     if (action === 'student_open') return Promise.resolve({ ok: true, windows: win ? [win] : [] });
     if (action === 'regstate') return Promise.resolve({ ok: true, window: win });
+    if (action === 'attendance') {
+      var dm = /date=([0-9-]+)/.exec(String(extra || ''));
+      return Promise.resolve({ ok: true, rows: dayRepLocalRows(dm ? dm[1] : todayISO()) });
+    }
+    if (action === 'lecturestate') {
+      var students = ids.map(function (id) {
+        var st = null;
+        for (var i = 0; i < (db.students || []).length; i++) {
+          if (String(db.students[i].field_1) === String(id)) { st = db.students[i]; break; }
+        }
+        return { id: id, name: (st && st.Title) || id, state: here[id] ? 'confirmed' : 'not-confirmed' };
+      });
+      return Promise.resolve({
+        ok: true,
+        counts: {
+          registered: rows.length, confirmed: rows.length, notConfirmed: 0, refused: 0,
+          review: 0, present: rows.length, absent: Math.max(ids.length - rows.length, 0),
+          total: ids.length
+        },
+        students: students
+      });
+    }
+    return Promise.resolve({ ok: true });
+  }
+
+  /* Every read that is scoped by who is asking carries his Doctor ID. The
+     sheet cannot cut a report to a department if it is not told who is reading;
+     without it, it refuses the read instead of answering the whole faculty. */
+  function whoParam() { return 'id=' + encodeURIComponent((db.me && db.me.id) || ''); }
+  function cloudGet(action, extra) {
+    if (demoOn()) return demoAnswer(action, extra);
+    var u = cloudUrl();
+    if (!u) return Promise.reject(new Error('No link saved'));
+    var join = u.indexOf('?') < 0 ? '?' : '&';
+    return cloudFetch(u + join + 'action=' + encodeURIComponent(action) + (extra ? '&' + extra : ''), { method: 'GET' }).then(cloudJson);
+  }
+
+  function cloudPost(recs) {
+    var u = cloudUrl();
+    var body = JSON.stringify({ action: 'checkin', items: recs });
+    var join = u.indexOf('?') < 0 ? '?' : '&';
+    /* text/plain keeps this a simple request: no preflight, which Apps Script
+       cannot answer. If the POST is blocked anyway, the same payload goes
+       through as a GET. Either way the sheet dedupes, so a retry is safe. */
+    return cloudFetch(u, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: body })
+      .then(cloudJson)
+      .catch(function () {
+        return cloudFetch(u + join + 'action=checkin&data=' + encodeURIComponent(body), { method: 'GET' }).then(cloudJson);
+      });
+  }
+
+  /* The sheet is the list: it replaces the students on this device. An empty
+     answer never wipes them. */
+  function cloudPullStudents() {
+    return cloudGet('students').then(function (j) {
+      var rows = j.students || [];
+      var fromSheet = [];
+      rows.forEach(function (r, i) {
+        var id = String(r && r.id != null ? r.id : '').trim();
+        if (!id) return;
+        var code = String(r.code == null ? '' : r.code).trim();
+        fromSheet.push({
+          Id: 800000 + i,
+          Title: String(r.name == null ? '' : r.name).trim() || id,
+          field_1: id,
+          field_2: code,
+          QRCode: code,
+          group: String(r.group == null ? '' : r.group).trim(),
+          level: String((r.level != null ? r.level : (r.year != null ? r.year : (r.Level != null ? r.Level : (r.LevelName != null ? r.LevelName : (r.grade != null ? r.grade : ''))))) || '').trim()
+        });
+      });
+      if (j.groups && typeof j.groups === 'object') { db.groups = j.groups; lsSet(LS_GROUPS, j.groups); }
+      if (!fromSheet.length) return 0;
+      var d = lsGet(LS_DB, { sessions: [], students: [], attendance: [] });
+      d.students = fromSheet;
+      lsSet(LS_DB, d);
+      db.students = fromSheet;
+      cloud.cfg.lastSync = Date.now();
+      cloud.cfg.students = fromSheet.length;
+      cloud.cfg.lastError = '';
+      cloudSave();
+      cloudStaleSync();
+      return fromSheet.length;
+    });
+  }
+
+  function cloudQueue(rec) {
+    if (!cloudOn()) return;
+    /* A row carries the doctor's number and nothing secret: the sheet takes the
+       Doctor ID on its own. */
+    if (rec) delete rec.pin;
+    var key = cloudKey(rec);
+    var q = queueList();
+    for (var i = 0; i < q.length; i++) if (q[i].key === key) { cloudFlush(); return; }
+    q.push({ key: key, rec: rec, tries: 0, ts: Date.now() });
+    queueSet(q);
+    cloudFlush();
+  }
+
+  function cloudFlush() {
+    if (!cloudOn() || cloud.sending) return;
+    var q = queueList();
+    if (!q.length) return;
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) { cloudScheduleRetry(); return; }
+    cloud.sending = true;
+    var batch = q.slice(0, 20);
+    var mine = String((db.me && db.me.id) || '').toLowerCase();
+    cloudPost(batch.map(function (i) {
+      return Object.assign({}, i.rec || {});
+    })).then(function (j) {
+      /* The sheet answers in the order it was asked, and normalises the key,
+         so an answer is matched by position first and by key second. */
+      var done = {};
+      var refused = [];
+      (j.results || []).forEach(function (r, i) {
+        if (!r) return;
+        if (r.added || r.duplicate) {
+          if (batch[i]) done[batch[i].key] = 1;
+          if (r.key) done[r.key] = 1;
+          return;
+        }
+        /* The sheet answered and said no: retrying would say no again, so the
+           record leaves the queue and the doctor is told why. */
+        if (r.error) {
+          refused.push(r.error);
+          if (batch[i]) done[batch[i].key] = 1;
+          if (r.key) done[r.key] = 1;
+        }
+      });
+      var left = [];
+      queueList().forEach(function (item) {
+        if (done[item.key]) return;
+        item.tries = (item.tries || 0) + 1;
+        left.push(item);
+      });
+      queueSet(left);
+      cloud.cfg.lastSync = Date.now();
+      cloud.cfg.lastError = refused.length
+        ? refused.length + ' check-in' + (refused.length === 1 ? '' : 's') + ' refused by the sheet: ' + refused[0]
+        : (left.length ? 'Some check-ins are still waiting' : '');
+      cloudSave();
+      cloud.sending = false;
+      cloud.retryDelay = 0;
+      cloudRefreshNote();
+      cloudStaleSync();
+      if (refused.length) toast(cloud.cfg.lastError, 'err');
+      if (left.length) cloudScheduleRetry();
+    }).catch(function (e) {
+      cloud.sending = false;
+      cloud.cfg.lastError = (e && e.message) || 'Could not reach the sheet';
+      cloudSave();
+      cloudScheduleRetry();
+      cloudRefreshNote();
+      cloudStaleSync();
+    });
+  }
+
+  function cloudScheduleRetry() {
+    if (cloud.retryTimer) return;
+    cloud.retryDelay = cloud.retryDelay ? Math.min(cloud.retryDelay * 2, 300000) : 15000;
+    cloud.retryTimer = setTimeout(function () { cloud.retryTimer = null; cloudFlush(); }, cloud.retryDelay);
+  }
+
+  /* The sheet may have the switch the other way round from this device: an
+     identity typed by hand is valid again as soon as it says OFF. */
+  function syncSettingsRoute() {
+    if (route.name !== 'signin') return;
+    if (db.me && entryRoute().name === 'home') return go({ name: 'home' });
+    renderSignIn();
+  }
+
+  /* The tab can promote or demote a doctor after they signed in. This only
+     updates the name and the admin flag; it never signs anyone out mid-lecture. */
+  function cloudDoctorRefresh() {
+    if (!cloudOn() || !db.me || !db.me.id) return Promise.resolve();
+    return cloudAsk('doctor', 'id=' + encodeURIComponent(db.me.id)).then(function (j) {
+      if (!j || !j.ok || !j.doctor) return;
+      var known = typeof j.doctor.role === 'string' || typeof j.doctor.admin === 'boolean';
+      var legacy = known ? false : !!(db.me && db.me.legacy);
+      var role = known ? (j.doctor.role || (j.doctor.admin ? 'Admin' : 'Doctor')) : 'Admin';
+      var admin = role === 'Admin';
+      var anyAdmin = typeof j.anyAdmin === 'boolean' ? j.anyAdmin : admin;
+      var name = String(j.doctor.name || db.me.name || '').trim();
+      if (role === roleOf() && anyAdmin === db.me.anyAdmin && legacy === !!db.me.legacy && name === db.me.name) return;
+      var next = Object.assign({}, db.me, { name: name || db.me.name, role: role, admin: admin, anyAdmin: anyAdmin, legacy: legacy });
+      meSet(next);
+      if (route.name === 'sheets') go({ name: 'sheets' });
+      else if (route.name === 'home') go({ name: 'home' });
+      else if (route.name === 'settings' && !db.me) go({ name: 'sheets' });
+    }).catch(function () { });
+  }
+
+  function cloudInit() {
+    window.addEventListener('online', function () {
+      cloudSettings().then(syncSettingsRoute);
+      cloud.retryDelay = 0;
+      cloudFlush();
+      if (!cloudOn()) return;
+      cloudPullStudents().then(function (n) {
+        if (n && route.name === 'home') go({ name: 'home' });
+      }).catch(function () { });
+    });
+    if (!cloudOn()) return;
+    cloudSettings().then(syncSettingsRoute);
+    cloudDoctorRefresh();
+    cloudPullStudents().then(function (n) {
+      if (n && route.name === 'home') go({ name: 'home' });
+    }).catch(function (e) {
+      cloud.cfg.lastError = (e && e.message) || 'Could not reach the sheet';
+      cloudSave();
+      cloudStaleSync();
+    }).then(function () { cloudFlush(); });
+  }
+
+  /* ---------------- doctor identity ----------------
+     A doctor signs in once with the Doctor ID from the Doctors tab of the
+     connected sheet. The device keeps the name and the ID, so the app opens
+     straight on the lectures after that, online or not. With no Doctors tab,
+     or with no connection, the doctor can type a name instead and the app
+     marks it as not verified. */
+  var signin = { view: 'id', busy: false, error: '', note: '', id: '', name: '' };
+
+  /* The one switch that is not stored on the device: it lives in the sheet's
+     Settings tab, so every phone follows it. The device keeps the last value
+     it read, which is what it uses while it is offline. */
+  var appSet = { requireDoctorId: true };
+  function appSetLoad() {
+    var v = lsGet(LS_SET, null);
+    if (v && typeof v.requireDoctorId === 'boolean') appSet.requireDoctorId = v.requireDoctorId;
+  }
+  function appSetSave() { lsSet(LS_SET, { requireDoctorId: appSet.requireDoctorId, at: Date.now() }); }
+  function requireId() { return appSet.requireDoctorId !== false; }
+
+  function cloudSettings() {
+    if (!cloudOn()) return Promise.resolve(appSet.requireDoctorId);
+    return cloudGet('settings').then(function (j) {
+      var v = j && j.settings ? j.settings.requireDoctorId : undefined;
+      if (typeof v === 'boolean') { appSet.requireDoctorId = v; appSetSave(); }
+      return appSet.requireDoctorId;
+    }).catch(function () { return appSet.requireDoctorId; });
+  }
+
+  function cloudSetRequire(v) {
+    var u = cloudUrl();
+    if (!u) return Promise.reject(new Error('No link saved'));
+    var who = (db.me && db.me.id) || '';
+    var body = JSON.stringify({ action: 'settings', doctorId: who, settings: { requireDoctorId: !!v } });
+    var join = u.indexOf('?') < 0 ? '?' : '&';
+    return cloudFetch(u, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: body })
+      .then(cloudJson)
+      .catch(function () {
+        return cloudFetch(u + join + 'action=settings&id=' + encodeURIComponent(who) +
+          '&data=' + encodeURIComponent(body), { method: 'GET' }).then(cloudJson);
+      });
+  }
+
+  function meGet() {
+    var m = lsGet(LS_ME, null);
+    if (m && 'pin' in m) { delete m.pin; lsSet(LS_ME, m); }
+    return (m && String(m.name || '').trim()) ? m : null;
+  }
+
+  /* A build before this one saved the PIN on the device, in the doctor record
+     and in every queued check-in. This clears both, once, on the first open of
+     this version. Nothing else on the device carries a PIN. */
+  function scrubStoredPins() {
+    try {
+      var me = lsGet(LS_ME, null);
+      if (me && 'pin' in me) { delete me.pin; lsSet(LS_ME, me); }
+      var q = queueList(), dirty = false;
+      q.forEach(function (it) {
+        if (it && it.rec && 'pin' in it.rec) { delete it.rec.pin; dirty = true; }
+      });
+      if (dirty) queueSet(q);
+      var ro = lsGet(LS_ROSTERS, []), rd = false;
+      (Array.isArray(ro) ? ro : []).forEach(function (r) { if (r && 'pin' in r) { delete r.pin; rd = true; } });
+      if (rd) lsSet(LS_ROSTERS, ro);
+    } catch (e) { }
+  }
+  function meSet(m) {
+    var save = Object.assign({}, m);
+    delete save.pin;
+    lsSet(LS_ME, save);
+    db.me = save;
+    db.doctor = save.name || '';
+    try { localStorage.setItem(LS_DOCTOR, db.doctor); } catch (e) { }
+  }
+  function meClear() {
+    try { localStorage.removeItem(LS_ME); localStorage.removeItem(LS_DOCTOR); } catch (e) { }
+    db.me = null;
+    db.doctor = '';
+    team = { loaded: false, loading: false, list: [], error: '', edit: '', busy: false };
+  }
+  function meVerified() { return !!(db.me && db.me.verified && db.me.id); }
+  /* Admin | Supervisor | Doctor, as the sheet says. */
+  /* ---------------- live now ----------------
+     Nobody pings anything. A lecture is live while it has a start time and no
+     end time, which is the record the app already writes. The sheet is only
+     read when an Admin or a Supervisor opens the screen, and only to add the
+     check-ins that other doctors' phones wrote. */
+  var nowState = { loading: false, rows: null, error: '', at: 0 };
+
+  function roleOf() {
+    var m = db.me;
+    if (!m) return '';
+    /* An older Code.gs says nothing about permissions. The app then behaves as
+       it did before roles existed, and Settings says a redeploy is needed. */
+    if (m.legacy) return 'Admin';
+    /* A phone that signed in before the two were merged still holds the old
+       word: it means the same role, and it is read as one. */
+    if (m.role === 'DeptHead') return 'Supervisor';
+    if (m.role) return m.role;
+    return m.admin ? 'Admin' : 'Doctor';
+  }
+  /* The Settings screen and the team belong to the Admin. */
+  function isAdmin() { return !!(meVerified() && roleOf() === 'Admin'); }
+  /* Reports and exporting: an Admin, who reads every department, or a
+     Supervisor, whose own reports are cut to the department he heads. Merging
+     other doctors' sheets stays with those two because it writes. */
+  function canReport() { var r = roleOf(); return meVerified() && (r === 'Admin' || r === 'Supervisor'); }
+  /* Sending a message writes a row in the sheet, and the script allows an Admin
+     and a Supervisor only (Code.gs sendMessage_). The button follows the same
+     rule, so a head of department is never offered a button that answers
+     FORBIDDEN. */
+  function canMessage() { var r = roleOf(); return meVerified() && (r === 'Admin' || r === 'Supervisor'); }
+  /* Connecting, disconnecting, syncing and sending the queue all change what
+     this phone does with the sheet: the Admin's, not a reader's. */
+  function canConnect() { return isAdmin(); }
+  /* A lecture belongs to the doctor who started it: its Doctor ID, or its name
+     on a lecture recorded before IDs were asked for. */
+  function myLecture(s) {
+    if (!s || !db.me) return false;
+    var myId = String(db.me.id || '').trim().toLowerCase();
+    var owner = String(s.DoctorId || '').trim().toLowerCase();
+    if (owner) return !!(myId && owner === myId);
+    var mine = String(db.me.name || '').trim().toLowerCase();
+    var his = String(s.DoctorName || '').trim().toLowerCase();
+    return !!(mine && his && mine === his);
+  }
+  /* An Admin reads every doctor's lectures on the device. A Supervisor reads
+     the doctors of his own department and a Doctor his own lectures: one rule,
+     inScope() below, so no screen can disagree with another. */
+  function seesEveryDoctor() { return isAdmin(); }
+  /* The department a Supervisor heads, as the Doctors tab spells it, and the
+     doctors who belong to it. The sheet answers both at sign-in, and only for a
+     Supervisor: an Admin reads every department anyway. */
+  function myDepartment() { return String((db.me && db.me.department) || '').trim(); }
+  function deptIds() {
+    return ((db.me && db.me.colleagues) || []).map(function (x) { return String(x).toLowerCase(); });
+  }
+  function deptNames() {
+    return ((db.me && db.me.colleagueNames) || []).map(function (x) { return String(x).toLowerCase(); });
+  }
+  /* Is this lecture inside what the reader may see? Admin: everything.
+     Supervisor: his own lectures and those of the doctors in his department.
+     Doctor: his own lectures only. */
+  function inScope(s) {
+    if (!s || !db.me) return false;
+    if (seesEveryDoctor()) return true;
+    if (myLecture(s)) return true;
+    if (roleOf() !== 'Supervisor') return false;
+    var id = String(s.DoctorId || '').trim().toLowerCase();
+    if (id) return deptIds().indexOf(id) >= 0;
+    /* A lecture recorded before Doctor IDs were asked for: its doctor's name is
+       all there is to place it by. */
+    var nm = String(s.DoctorName || '').trim().toLowerCase();
+    return !!(nm && deptNames().indexOf(nm) >= 0);
+  }
+  function sessionsInScope() { return (db.sessions || []).filter(inScope); }
+  /* The one line that says what a reader's reports cover. Empty for an Admin,
+     who reads every department and has no need to be told so. */
+  function deptScopeLine() {
+    if (!meVerified() || seesEveryDoctor()) return '';
+    if (roleOf() === 'Supervisor') {
+      var d = myDepartment();
+      return d ? ui('Your department: ' + d, '\u0642\u0633\u0645\u0643: ' + d)
+        : ui('No department is set for you yet', '\u0645\u0641\u064a\u0634 \u0642\u0633\u0645 \u0645\u062a\u062d\u062f\u062f \u0644\u0643 \u0644\u0633\u0647');
+    }
+    return ui('Your own lectures only', '\u0645\u062d\u0627\u0636\u0631\u0627\u062a\u0643 \u0627\u0646\u062a \u0628\u0633');
+  }
+  /* The same rule for a row read from the Attendance sheet: its Doctor ID
+     places it, and its doctor's name only when the row has no ID. */
+  function rowInScope(r) {
+    if (seesEveryDoctor()) return true;
+    if (roleOf() !== 'Supervisor') return false;
+    var id = String(r.doctorId || '').trim().toLowerCase();
+    if (id) return id === String((db.me && db.me.id) || '').toLowerCase() || deptIds().indexOf(id) >= 0;
+    var nm = String(r.doctor || '').trim().toLowerCase();
+    if (!nm) return false;
+    return nm === String((db.me && db.me.name) || '').toLowerCase() || deptNames().indexOf(nm) >= 0;
+  }
+  /* A head of department reads and changes nothing, so every write is hidden.
+     A Supervisor is that head: the role the sheet used to call DeptHead. */
+  function readOnlyRole() { return roleOf() === 'Supervisor'; }
+  /* The role as the doctor reads it, in the language of the app. */
+  function roleLabel(r) {
+    var v = String(r || '');
+    if (v === 'Admin') return ui('Admin', 'أدمن');
+    if (v === 'Supervisor') return ui('Supervisor', 'مشرف');
+    if (v === 'DeptHead') return ui('Supervisor', 'مشرف');
+    if (v === 'Student') return ui('Student', 'طالب');
+    if (v === 'Doctor') return ui('Doctor', 'دكتور');
+    return v;
+  }
+  function settingsLine() {
+    var who = db.me && db.me.name ? db.me.name : 'No doctor';
+    return who + ' \u00b7 ' + (cloudOn() ? 'Sheets connected' : 'Sheets off');
+  }
+
+  /* A GET that hands back the sheet's own answer even when it says no: the
+     sign-in screen needs the difference between a wrong ID and no connection. */
+  function looseJson(res) {
+    return parseSheetJson(res);
+  }
+
+  function cloudAsk(action, extra) {
+    var u = cloudUrl();
+    if (!u) return Promise.reject(new Error('No link saved'));
+    var join = u.indexOf('?') < 0 ? '?' : '&';
+    return cloudFetch(u + join + 'action=' + encodeURIComponent(action) + (extra ? '&' + extra : ''), { method: 'GET' })
+      .then(looseJson);
+  }
+
+  function doctorSignIn(id) {
+    if (!cloudOn()) return Promise.resolve({ ok: false, code: 'OFFLINE', error: 'Google Sheets is not connected' });
+    var u = cloudUrl();
+    var body = JSON.stringify({ action: 'doctor', id: id });
+    var join = u.indexOf('?') < 0 ? '?' : '&';
+    return cloudFetch(u, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: body })
+      .then(looseJson)
+      .catch(function () {
+        return cloudFetch(u + join + 'action=doctor&id=' + encodeURIComponent(id) +
+          '&data=' + encodeURIComponent(body), { method: 'GET' }).then(looseJson);
+      })
+      .then(function (j) {
+      if (j && j.ok && j.doctor) {
+        return { ok: true, doctor: {
+          id: String(j.doctor.id == null ? id : j.doctor.id).trim() || String(id),
+          name: String(j.doctor.name || '').trim() || String(id),
+          role: j.doctor.role || (j.doctor.admin ? 'Admin' : (j.doctor.role === undefined ? '' : j.doctor.role)),
+          admin: !!j.doctor.admin,
+          /* undefined when the deployed script is older than the role column:
+             the app then shows no Settings row and no warning either way. */
+          anyAdmin: typeof j.anyAdmin === 'boolean'
+            ? j.anyAdmin
+            : (typeof j.doctor.admin === 'boolean' ? !!j.doctor.admin : undefined),
+          /* Active, or Frozen by an Admin. An older script says nothing, and
+             the app then treats the account as active. */
+          title: String(j.doctor.title || ''),
+          status: String(j.doctor.status || 'Active'),
+          statusNote: String(j.doctor.statusNote || ''),
+          /* A Supervisor's scope: the department he heads, and the doctors in
+             it. The sheet answers both, and only for a Supervisor. */
+          department: String(j.doctor.department || j.department || ''),
+          colleagues: (j.colleagues || []).map(function (x) { return String(x); }),
+          colleagueNames: (j.colleagueNames || []).map(function (x) { return String(x); }),
+          /* true when the deployed script is older than roles: it answers with
+             an id and a name and nothing about permissions. */
+          legacy: !(typeof j.doctor.role === 'string' || typeof j.doctor.admin === 'boolean')
+        } };
+      }
+      var msg = (j && j.error) || 'Could not sign in';
+      var code = (j && j.code) || (/unknown action/i.test(msg) ? 'UNSUPPORTED' : 'ERROR');
+      return { ok: false, code: code, error: msg };
+    }, function (e) {
+      return { ok: false, code: 'OFFLINE', error: (e && e.message) || 'No connection to the sheet' };
+    });
+  }
+
+  /* ---------------- icons ---------------- */
+  var ICON_NOW = '<svg viewBox="0 0 30 38" aria-hidden="true"><g fill="none" stroke="' + C.ink + '" stroke-width="2.8" stroke-linecap="round"><circle cx="15" cy="19" r="4.4"/><path d="M7.4 11.4a11.6 11.6 0 0 0 0 15.2M22.6 11.4a11.6 11.6 0 0 1 0 15.2"/></g></svg>';
+  var ICON_DOC = '<svg viewBox="0 0 30 38" aria-hidden="true"><rect x="1.4" y="1.4" width="27.2" height="35.2" rx="4.6" fill="none" stroke="' + C.ink + '" stroke-width="2.8"/><path d="M8 12.5h14M8 19h14M8 25.5h9" stroke="' + C.ink + '" stroke-width="2.8" stroke-linecap="round"/></svg>';
+  var ICON_BACK = '<svg viewBox="0 0 34 34" aria-hidden="true"><path d="M23 1.5 6.5 17 23 32.5" fill="none" stroke="currentColor" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  var ICON_CHEV = '<svg class="chev" viewBox="0 0 34 34" aria-hidden="true"><path d="M11 3 24 17 11 31" fill="none" stroke="' + C.label + '" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  var ICON_TICK = '<svg viewBox="0 0 45 45" aria-hidden="true"><path d="M11 23.5 19 31.5 34 15" fill="none" stroke="' + C.ok + '" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  var ICON_DASH = '<svg viewBox="0 0 45 45" aria-hidden="true"><path d="M14 22.5h17" fill="none" stroke="' + C.label + '" stroke-width="3.4" stroke-linecap="round"/></svg>';
+  var ICON_CLOSE = '<svg viewBox="0 0 40 40" aria-hidden="true"><path d="M11 11l18 18M29 11L11 29" fill="none" stroke="#fff" stroke-width="3.6" stroke-linecap="round"/></svg>';
+  var ICON_CLOCK = '<svg viewBox="0 0 26 26" aria-hidden="true"><circle cx="13" cy="13" r="11.2" fill="none" stroke="' + C.label + '" stroke-width="2.1"/><path d="M13 6.6v6.9l4.3 2.6" fill="none" stroke="' + C.label + '" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  var ICON_SCAN = '<svg viewBox="0 0 46 46" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 15V9.5A6 6 0 0 1 9.5 3.5H15"/><path d="M31 3.5h5.5a6 6 0 0 1 6 6V15"/><path d="M42.5 31v5.5a6 6 0 0 1-6 6H31"/><path d="M15 42.5H9.5a6 6 0 0 1-6-6V31"/></g><rect x="16.5" y="16.5" width="13" height="13" rx="3.4" fill="currentColor"/></svg>';
+  var ICON_NOENTRY = '<svg viewBox="0 0 34 34" aria-hidden="true"><circle cx="17" cy="17" r="12.2" fill="none" stroke="currentColor" stroke-width="3"/><path d="M8.7 25.3 25.3 8.7" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg>';
+  var ICON_UNDO = '<svg viewBox="0 0 34 34" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M7.6 17a9.4 9.4 0 0 1 16-6.7l3.2 3.1"/><path d="M26.8 5.6v8.1h-8.1"/><path d="M26.4 17a9.4 9.4 0 0 1-16 6.7L7.2 20.6"/><path d="M7.2 28.4v-8.1h8.1"/></g></svg>';
+
+  /* ---------------- views ---------------- */
+  /* Minutes since a lecture started. A lecture from an earlier day counts as
+     older than a day, so a forgotten one keeps showing as a warning. */
+  function minutesSinceStart(s) {
+    var parts = String(s.field_3 || '0:00').split(':');
+    var start = (parseInt(parts[0], 10) || 0) * 60 + (parseInt(parts[1], 10) || 0);
+    var now = new Date();
+    var nowM = now.getHours() * 60 + now.getMinutes();
+    var day = String(s.field_2 || '');
+    var today = todayISO();
+    if (day === today) return nowM - start;
+    var diff = Math.round((new Date(today + 'T00:00:00') - new Date(day + 'T00:00:00')) / 86400000);
+    if (!isFinite(diff)) return nowM - start;
+    return diff * 1440 + (nowM - start);
+  }
+
+  /* Every lecture that has not been ended, newest first. */
+  function liveSessions() {
+    return sessionsInScope().filter(function (s) { return !isEnded(s); })
+      .sort(function (a, b) { return minutesSinceStart(a) - minutesSinceStart(b); });
+  }
+
+  /* Check-ins per lecture: what this device recorded, plus what the sheet says
+     for the same lecture and date (other doctors' phones write there). */
+  function checkinCountFor(s, sheetRows) {
+    var local = attendanceFor(s.Id).length;
+    if (!sheetRows || !sheetRows.length) return local;
+    var seen = {}, n = 0;
+    attendanceFor(s.Id).forEach(function (a) { seen[String(a.field_1 || '').trim()] = 1; });
+    sheetRows.forEach(function (r) {
+      if (String(r.lecture || '') !== String(s.field_1 || '')) return;
+      if (String(r.date || '') !== String(s.field_2 || '')) return;
+      var sid = String(r.studentId || '').trim();
+      if (!sid || seen[sid]) return;
+      seen[sid] = 1;
+      n++;
+    });
+    return local + n;
+  }
+
+  /* The last check-in of every doctor today: the local rows (with the doctor
+     taken from their lecture) and the sheet rows, which carry it directly. */
+  function lastCheckinByDoctor(sheetRows) {
+    var today = todayISO();
+    var byId = {};
+    function put(id, name, hm) {
+      if (!id && !name) return;
+      var k = String(id || name);
+      if (!byId[k] || String(hm) > String(byId[k].hm)) byId[k] = { id: id, name: name, hm: hm };
+    }
+    sessionsInScope().forEach(function (s) {
+      if (String(s.field_2) !== today) return;
+      attendanceFor(s.Id).forEach(function (a) {
+        put(s.DoctorId || s.DoctorName, s.DoctorName || '', a.field_3);
+      });
+    });
+    (sheetRows || []).forEach(function (r) {
+      if (String(r.date || '') !== today) return;
+      put(r.doctorId || r.doctor, r.doctor || '', r.time);
+    });
+    return Object.keys(byId).map(function (k) { return byId[k]; })
+      .sort(function (a, b) { return String(b.hm).localeCompare(String(a.hm)); });
+  }
+
+  function nowSummary(sheetRows) {
+    var live = liveSessions();
+    var late = live.filter(function (s) { return minutesSinceStart(s) > 120; });
+    return { live: live, late: late, count: live.length };
+  }
+
+  /* The one-line card at the top of Home. Admin and Supervisor only. */
+  /* The Live now permission: an Admin always sees it, everyone else needs the
+     Live now cell in the Doctors tab to say Yes. */
+  function canSeeNow() {
+    if (!meVerified()) return false;
+    if (roleOf() === 'Admin') return true;
+    return !!(db.me && db.me.live);
+  }
+
+  function nowCard() {
+    if (!canSeeNow()) return '';
+    var sum = nowSummary(nowState.rows);
+    var warn = sum.late.length ? '<span class="nowwarn">' + sum.late.length + ' over 2h</span>' : '';
+    return '<a class="nowcard' + (sum.count ? ' on' : '') + '" data-nav="now" href="#">' +
+      '<span class="nowdot"></span>' +
+      '<span class="nowtext"><b>Live lectures now: ' + sum.count + '</b>' + warn + '</span>' +
+      '<span class="chev">' + ICON_CHEV + '</span></a>';
+  }
+
+  function renderNow() {
+    if (!canSeeNow()) {
+      toast('Live lectures are not switched on for your ID. Ask an admin.', 'err');
+      return renderHome();
+    }
+    var rows = nowState.rows;
+    var sum = nowSummary(rows);
+    var lectureRows = sum.live.map(function (s) {
+      var mins = minutesSinceStart(s);
+      var late = mins > 120;
+      var n = checkinCountFor(s, rows);
+      return '<li class="nowrow' + (late ? ' late' : '') + '">' +
+        '<span class="avatar">' + esc(initials(s.DoctorName || 'Doctor')) + '</span>' +
+        '<div class="who"><h2>' + (s.DoctorName ? datum(s.DoctorName) : I18N.t('Doctor')) + '</h2>' +
+        '<p>' + datum(sessionName(s)) + ' &middot; ' + esc(fmtDateShort(s.field_2)) + ui(' &middot; started ',' &middot; بدأت الساعة ') + clockLabel(s.field_3) + '</p></div>' +
+        '<span class="nowcount"><b>' + n + '</b> in</span></li>';
+    }).join('') || '<li class="nonote">No lecture is running right now.</li>';
+
+    var warnings = sum.late.map(function (s) {
+      /* bdi keeps an Arabic name from re-ordering the English sentence around it. */
+      return '<li class="nowwarnrow">' + (s.DoctorName ? datum(s.DoctorName) : I18N.t('A doctor')) + ui(' started ', ' بدأ ') +
+        datum(sessionName(s)) + ui(' at ', ' الساعة ') + clockLabel(s.field_3) + ui(' and never ended it (', ' ولسه مفتوحة (من ') +
+        Math.floor(minutesSinceStart(s) / 60) + ui('h ago).', ' ساعة).') + '</li>';
+    }).join('');
+
+    var last = lastCheckinByDoctor(rows).map(function (d) {
+      return '<li class="nowrow"><span class="avatar">' + esc(initials(d.name || 'Doctor')) + '</span>' +
+        '<div class="who"><h2>' + (d.name ? datum(d.name) : I18N.t('Doctor')) + '</h2><p>ID ' + esc(d.id || '') + '</p></div>' +
+        '<span class="nowcount">' + esc(fmtHM(d.hm)) + '</span></li>';
+    }).join('') || '<li class="nonote">No check-ins today yet.</li>';
+
+    var sheetLine = !cloudOn()
+      ? 'Only this device is counted. Connect Google Sheets to include the other doctors.'
+      : (nowState.loading ? 'Reading the sheet\u2026'
+        : (nowState.error ? 'The sheet could not be read: ' + esc(nowState.error)
+          : 'Includes the check-ins other doctors sent to the sheet.'));
+
+    app.innerHTML =
+      '<main class="screen sheets settings now">' +
+        '<div class="topbar">' +
+          '<a class="back" data-nav="settings" href="#" aria-label="Back">' + ICON_BACK + '</a>' +
+          '<div class="head-text"><h1>' + esc(ui('Live lectures now', 'محاضرات شغالة دلوقتي')) + '</h1><p>' + esc(fmtDateLong()) + '</p></div>' +
+        '</div>' +
+        '<section class="cloudcard"><p class="cstat' + (sum.count ? '' : ' bad') + '">' +
+          (sum.count ? sum.count + ' lecture' + (sum.count === 1 ? '' : 's') + ' running' : 'Nothing is running now') +
+        '</p><p class="cline">' + sheetLine + '</p></section>' +
+        (warnings ? '<section class="cloudcard warnbox"><p class="cstat bad">Started over 2 hours ago, never ended</p>' +
+          '<ul class="nowwarnlist">' + warnings + '</ul></section>' : '') +
+        '<div class="section-head"><span class="accent"></span><span class="label">RUNNING NOW</span></div>' +
+        '<ul class="list">' + lectureRows + '</ul>' +
+        '<div class="section-head"><span class="accent"></span><span class="label">LAST CHECK-IN PER DOCTOR TODAY</span></div>' +
+        '<ul class="list">' + last + '</ul>' +
+      '</main>';
+
+    if (cloudOn() && !nowState.loading && !nowState.at) loadNowSheet();
+  }
+
+  /* One read of the sheet, when the screen opens, and only for an Admin or a
+     Supervisor. Nothing is written and no phone is polled. */
+  function loadNowSheet() {
+    if (!cloudOn() || !canSeeNow()) return;
+    nowState.loading = true;
+    nowState.at = Date.now();
+    cloudGet('attendance', whoParam()).then(function (j) {
+      nowState.loading = false;
+      nowState.error = '';
+      nowState.rows = (j && j.rows) || [];
+      if (route.name === 'now') renderNow();
+    }, function (e) {
+      nowState.loading = false;
+      nowState.error = (e && e.message) || 'Could not reach the sheet';
+      nowState.rows = nowState.rows || [];
+      if (route.name === 'now') renderNow();
+    });
+  }
+
+
+  /* ---------------- help screens ----------------
+     Two reference screens a doctor can read on the phone, offline: what to
+     check before a lecture, and the fix for each message the app can show. */
+  /* Two lines each: what it looks like, and what to do. The rest of the
+     troubleshooting moved to the printed guide, because a doctor standing in a
+     lecture hall cannot read eight cards of the same weight. */
+  var HELP_BEFORE = [
+    { t: "Check before you start", items: [
+      "Settings: Google Sheets is connected, and Sync students now was tapped today.",
+      "Start Lecture: the roster is the right one, and its expected count is the class.",
+      "Camera allowed, phone charged, screen lock long enough."
+    ] },
+    { t: "The first minute", items: [
+      "Name the lecture, choose its roster, start.",
+      "Scan the card or type the ID. Check the name and the count after each one."
+    ] }
+  ];
+
+  var HELP_ISSUES = [
+    { t: "Camera does not open", items: [
+      "The screen stays black, or the app says the camera is blocked.",
+      "Allow the camera for this site, close other apps using it, then open Scan again."
+    ] },
+    { t: "The code is not reading", items: [
+      "The camera is on, but the card is not picked up.",
+      "Keep the whole code inside the box, steady, with enough light. If it still fails, type the student ID."
+    ] },
+    { t: "No sound or vibration", items: [
+      "A student is added and you hear nothing.",
+      "Check the name and the count on screen. Tap the screen once, and check the phone\u2019s silent switch."
+    ] },
+    { t: "Blank screen", items: [
+      "The app opens to an empty screen.",
+      "Open the link in a normal browser tab. If a new-version bar appears, tap it. Do not clear site data: it deletes the lectures on the phone."
+    ] },
+    { t: "Check-ins waiting to sync", items: [
+      "A strip says check-ins are waiting.",
+      "Tap the strip to retry. They stay on the phone until the sheet answers."
+    ] },
+    { t: "Fewer students than the class", items: [
+      "The count is lower than the roster.",
+      "Check the lecture\u2019s roster. If the sheet is connected, open Settings and tap Sync students now."
+    ] }
+  ];
+
+  /* One line to the guide and the admin, instead of a card of instructions. */
+  var HELP_ISSUES_TAIL = "Anything else: the printed guide, or ask your admin.";
+
+  var HELP_AFTER = [
+    "Tap End Lecture when attendance is finished. The lecture stays available to view or export.",
+    "Open Attendance sheets, choose the lecture and tap Export sheet (xlsx). Keep this copy even if Google Sheets is connected."
+  ];
+
+  /* One help screen: the steps around a lecture, then the messages a doctor
+     actually meets. The two screens shared most of their advice, so they are
+     one list in one place. */
+  function renderHelp() {
+    var cards = function (list, from) {
+      return list.map(function (g, i) {
+        var head = '<p class="hstep"><span class="hnum">' + (from + i) + '</span>' + esc(g.t || g.p) + '</p>' +
+          (g.msg ? '<p class="hmsg">' + esc(g.msg) + '</p>' : '');
+        var items = (g.items || g.fix || []).map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('');
+        return '<section class="hcard">' + head + '<ol class="hlist">' + items + '</ol></section>';
+      }).join('');
+    };
+    var afterCard = '<section class="hcard">' +
+      '<p class="hstep"><span class="hnum">' + (HELP_BEFORE.length + 1) + '</span>' + esc(ui('After the lecture', 'بعد المحاضرة')) + '</p>' +
+      '<ol class="hlist">' + HELP_AFTER.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ol>' +
+      '</section>';
+    /* The two rules that answer the two questions asked most: why the figure
+       is not the whole class, and where a check-in goes before it reaches the
+       sheet. Both used to sit on Home and in Settings. */
+    var notes = '<section class="hcard">' +
+      '<p class="hstep"><span class="hnum">i</span>' + esc(ui('Two rules worth knowing', 'قاعدتين تستاهل تعرفهم')) + '</p>' +
+      '<ol class="hlist">' +
+        '<li>' + esc(ui('Class attendance counts against each lecture\u2019s roster.', 'حضور كل محاضرة بيتحسب على كشفها.')) + '</li>' +
+        '<li>' + esc(ui('Attendance stays on this device. To sync new check-ins, use the Web App link and App Key from your admin.', 'الحضور بيتحفظ على الجهاز ده. لمزامنة التسجيلات الجديدة، استخدم لينك تطبيق الويب ومفتاح التطبيق من الأدمن.')) + '</li>' +
+      '</ol></section>';
+
+    app.innerHTML =
+      '<main class="screen sheets help">' +
+        '<div class="topbar">' +
+          '<a class="back" data-nav="home" href="#" aria-label="Back">' + ICON_BACK + '</a>' +
+          '<div class="head-text"><h1>' + esc(ui('Before the lecture and after it', 'قبل المحاضرة وبعدها')) + '</h1>' +
+            '<p>' + esc(ui('Five minutes before the students come in, and what to do if something goes wrong.',
+              'خمس دقايق قبل ما الطلاب يدخلوا، وإيه اللي تعمله لو حصلت مشكلة.')) + '</p></div>' +
+        '</div>' +
+        '<div class="helplist">' +
+          '<p class="hgroup">' + esc(ui('Before and after', 'قبل وبعد')) + '</p>' +
+          cards(HELP_BEFORE, 1) + afterCard +
+          '<p class="hgroup">' + esc(ui('Common issues', 'مشاكل شائعة')) + '</p>' +
+          cards(HELP_ISSUES, 1) +
+          '<p class="hnote">' + esc(HELP_ISSUES_TAIL) + '</p>' +
+          notes +
+        '</div>' +
+      '</main>';
+  }
+
+  /* A frozen doctor keeps the app working on the phone, but nothing they
+     record reaches the sheet. Saying nothing would let them finish a lecture
+     believing the record is safe, so the warning sits at the top of Home. */
+  function frozenNote() {
+    if (!db.me || String(db.me.status || '') !== 'Frozen') return '';
+    return '<section class="frozenbar">' +
+      '<p class="fhead">Your account is frozen</p>' +
+      '<p class="ftext">You can still record attendance on this phone, but nothing reaches the sheet. ' +
+        'Send this to the admin and ask them to restore it.</p>' +
+      (db.me.statusNote ? '<p class="fnote">' + esc(db.me.statusNote) + '</p>' : '') +
+      '</section>';
+  }
+
+  /* The groups the signed-in doctor teaches, as the sheet says. Empty means
+     every group: an older sheet, or an admin who teaches the whole year. */
+  function myGroups() {
+    var map = db.groups || {};
+    var id = db.me && db.me.id ? String(db.me.id).toLowerCase() : '';
+    var list = id && map[id] ? map[id] : [];
+    return Array.isArray(list) ? list : [];
+  }
+
+  function homeDayTotals(today) {
+
+    var cancelled = cancelledMap();
+    var lectures = new Map();
+    var people = new Set();
+    var expected = 0, present = 0;
+    today.forEach(function (s) {
+      if (cancelled[String(s.Id)]) return;
+      var want = new Set(expectedIds(s));
+      lectures.set(String(s.Id), { expected: want, present: new Set() });
+      expected += want.size;
+    });
+    db.attendance.forEach(function (a) {
+      var lecture = lectures.get(sessionOfKey(a.SessionStudentKey));
+      var id = String(a.field_1 || '').trim();
+      if (!lecture || !id) return;
+      people.add(id);
+      if (lecture.expected.has(id) && !lecture.present.has(id)) {
+        lecture.present.add(id);
+        present++;
+      }
+    });
+
+    // Count each person once for the day, but each expected attendance once
+    // per lecture for the ratio. One person's two lectures are two places.
+    return { people: people.size, present: present, expected: expected };
+  }
+
+  function homeDaySummary(today, counts) {
+    if (!today.length) return ''; // The lecture list already explains the empty day.
+    var expected = counts.expected, present = counts.present;
+    var ratio = expected ? present + '/' + expected + ' (' + Math.round(present * 100 / expected) + '%)' : ui('N/A', 'غير متاح');
+    var compact = Math.max(expected, counts.people) >= 1000;
+    var ratioDetail = expected ? ui('Present out of expected across today’s lectures', 'الحضور من المتوقع في محاضرات النهاردة')
+      : ui('No expected attendees', 'مفيش حضور متوقع');
+    return '<dl class="day-strip' + (compact ? ' day-strip-compact' : '') + '" data-noi18n aria-label="' + ui('Today on this device', 'النهاردة على الجهاز') + '">' +
+      '<div><dt>' + ui('Lectures', 'المحاضرات') + '</dt><dd><bdi>' + today.length + '</bdi></dd></div>' +
+      '<div><dt title="' + ui('Unique people checked in today', 'عدد الأشخاص اللي سجّلوا النهاردة بدون تكرار') + '">' + ui(compact ? 'People' : 'Checked in', 'سجّلوا') + '</dt><dd><bdi>' + counts.people + '</bdi></dd></div>' +
+      '<div><dt title="' + ratioDetail + '">' + ui(compact ? 'Rate' : 'Present', 'الحضور') + '</dt><dd><bdi id="dayRatio" dir="' + (expected ? 'ltr' : 'auto') + '">' + ratio + '</bdi></dd></div>' +
+      '</dl>';
+  }
+
+  /* ---------------- cancelling a lecture ----------------
+     One control wherever a lecture is listed, and one dialog behind it. The
+     reason is asked for because the record it leaves is the answer to "why is
+     this lecture outside the numbers?" on the accreditation report. */
+  /* Only the doctor the lecture belongs to, and an Admin. The owner is the
+     DoctorId the lecture was written with; a lecture from before that column
+     existed falls back to the name on it. Hiding the control is not the guard:
+     every handler checks again before it writes anything. */
+  function canCancelLecture(s) {
+    if (!s || !db.me) return false;
+    var myId = String(db.me.id || '').trim().toLowerCase();
+    if (myId && isAdmin()) return true;
+    var owner = String(s.DoctorId || '').trim().toLowerCase();
+    if (owner) return !!(myId && owner === myId);
+    var mine = String(db.me.name || '').trim().toLowerCase();
+    var theirs = String(s.DoctorName || '').trim().toLowerCase();
+    return !!(mine && theirs && mine === theirs);
+  }
+  function cancelAuditText(s) {
+    var r = cancelRecord(s);
+    if (!r) return '';
+    var who = r.byName || r.by || ui('Unknown doctor', 'دكتور غير معروف');
+    var when = r.at ? fmtWhen(r.at) : '';
+    var why = r.reason || ui('No reason recorded', 'مفيش سبب مسجّل');
+    return ui('Cancelled by ', 'اتلغت بواسطة ') + who + (when ? ' \u00b7 ' + when : '') + ' \u00b7 ' + why;
+  }
+  function expectedIds(s) {
+    var ids;
+    if (s && s.rosterId) {
+      var roster = rosterById(s.rosterId);
+      ids = Array.isArray(s.expected) ? s.expected : (roster && roster.ids) || [];
+    } else {
+      ids = (db.students || []).map(function (st) { return st.field_1; });
+    }
+    return Array.from(new Set(ids.map(function (id) { return String(id == null ? '' : id).trim(); }).filter(Boolean)));
+  }
+  /* ---------------- levels and absence ----------------
+     A student's level (الفرقة / السنة) comes from the sheet when the sheet has
+     one, from the roster they were imported on, or from the doctor editing it
+     on the Students screen. An empty level is a real answer, not a fault:
+     those students are shown as unassigned and are their own row in every
+     count, so nothing breaks when a level has not been filled in yet. */
+  function studentLevel(st) { return String((st && st.level) || '').trim(); }
+  function levelLabel(v) { return v ? v : ui('Unassigned', 'غير محدّد'); }
+  /* Every level this class knows about: the ones students carry, the ones the
+     rosters are set to, and any the sheet names outright. The filter offers all
+     of them, so a level with no student yet is still there to filter by. */
+  function levelList() {
+    var seen = {}, out = [];
+    function add(v) {
+      v = String(v == null ? '' : v).trim();
+      if (v && !seen[v]) { seen[v] = 1; out.push(v); }
+    }
+    (db.students || []).forEach(function (st) { add(studentLevel(st)); });
+    (db.rosters || []).forEach(function (r) { add(r.year); add(r.level); });
+    (db.levels || []).forEach(add);
+    if (db.meta && Array.isArray(db.meta.levels)) db.meta.levels.forEach(add);
+    return out.sort(function (a, b) {
+      var na = parseFloat(a), nb = parseFloat(b);
+      if (!isNaN(na) && !isNaN(nb) && na !== nb) return na - nb;
+      return String(a).localeCompare(String(b));
+    });
+  }
+
+  /* A lecture counts as held when it was not cancelled and something was
+     actually recorded for it: at least one check-in, or an end time. A lecture
+     that was started and abandoned is "never recorded", and it stays out of
+     every denominator, exactly as the report says on its own face. */
+  function sessionHeld(s) {
+    if (!s || isCancelled(s)) return false;
+    if (String(s.field_4 || '').trim()) return true;
+    return attendanceFor(s.Id).length > 0;
+  }
+  function sessionCourse(s) {
+    var r = (s && s.rosterId) ? rosterById(s.rosterId) : null;
+    /* The course picked from the institution's list wins: it is the one the
+       lecture says it belongs to, and the roster's subject is only a fallback
+       for a lecture started before there was a list. */
+    return String((s && s.courseName) || (s && s.subject) || (r && r.subject) || '').trim();
+  }
+  /* What one student actually missed: only the held lectures they were expected
+     in, so a lecture for another cohort never counts against them. */
+  function absenceFor(studentId) {
+    var id = String(studentId || '').trim();
+    var held = 0, missed = 0;
+    sessionsInScope().forEach(function (s) {
+      if (!sessionHeld(s)) return;
+      if (expectedIds(s).indexOf(id) < 0) return;
+      held++;
+      var there = attendanceFor(s.Id).some(function (a) { return String(a.field_1 || '').trim() === id; });
+      if (!there) missed++;
+    });
+    return { held: held, missed: missed, rate: held ? missed / held : 0 };
+  }
+  /* ---------------- absence by activity type ----------------
+     The university sets a different limit for each kind of session, and the
+     warning is raised when the student REACHES the percentage, not when they
+     pass it. Lectures and sections share one equation because they share one
+     75% rule; lab and practical each have their own 80% rule. */
+  var ABS_SCALES = {
+    lecture: [{ at: 10, tone: 'green', n: 1 }, { at: 15, tone: 'orange', n: 2 }, { at: 25, tone: 'red', n: 3 }],
+    lab: [{ at: 10, tone: 'green', n: 1 }, { at: 15, tone: 'orange', n: 2 }, { at: 20, tone: 'red', n: 3 }],
+    practical: [{ at: 10, tone: 'green', n: 1 }, { at: 15, tone: 'orange', n: 2 }, { at: 20, tone: 'red', n: 3 }]
+  };
+  /* The line where the university denies the student, which is the last step of
+     each scale and is printed on the report even where a scale has no colour of
+     its own for it. */
+  var ABS_DENY = { lecture: 25, lab: 20, practical: 20 };
+  function scaleOf(kind) { return ABS_SCALES[kind] || ABS_SCALES.lecture; }
+  function kindLabel(kind) {
+    if (kind === 'lecture') return ui('Lectures and sections', 'المحاضرات والسكاشن');
+    if (kind === 'lab') return ui('Lab', 'المعمل');
+    if (kind === 'practical') return ui('Practical', 'العملي');
+    return kind;
+  }
+  function warningAt(rate, kind) {
+    var pct = rate * 100, out = null;
+    scaleOf(kind).forEach(function (st) { if (pct + 1e-9 >= st.at) out = st; });
+    return out;
+  }
+  /* The short form of the standing, for the printed table cell. */
+  function standing(kind, rate, ar) {
+    var deny = ABS_DENY[kind], pct = rate * 100, pass = 100 - deny;
+    if (pct > deny + 1e-9) return ar ? 'فوق الحد: محروم' : 'above the limit: denied';
+    if (pct >= deny - 1e-9) return ar ? 'على الحد: جوّه القاعدة ومش محروم' : 'at the limit: inside the rule, not denied';
+    return '';
+  }
+  /* The rule in words only, for the printed report: the report names the level a
+     student has reached and leaves every figure to the app, so no threshold
+     percentage is printed anywhere on the page. */
+  function rulesSentence(ar) {
+    return ar
+      ? 'كل نوع نشاط له حد من الجامعة: الطالب اللي غيابه يعدّي الحد بيتحرم، واللي على الحد بالظبط لسه جوّه القاعدة. التقرير ده بيقول الطالب وصل لأنّي مستوى، والأرقام في التطبيق.'
+      : 'Each kind of session has its own limit set by the university: a student whose absence passes that limit is denied, and a student sitting exactly on the limit is still inside the rule. This report names the level a student has reached and leaves the figures to the app.';
+  }
+  /* The printed report names the warning in words and nothing else: no
+     percentage and no threshold. */
+  function docWarnName(n) {
+    return [ui('First warning', 'إنذار أول'), ui('Second warning', 'إنذار ثاني'), ui('Warning', 'تحذير')][n - 1] || '';
+  }
+  /* What kind of session this is. New lectures record it; a lecture from before
+     that is read from the label the start dialog wrote ("Lab 2", "العملي الرابع"). */
+  function activityKind(s) {
+    var t = String((s && s.type) || '').toLowerCase();
+    if (t === 'lecture' || t === 'section' || t === 'lab' || t === 'practical') return t;
+    var l = String((s && s.field_1) || '');
+    if (/معمل|^lab\b/i.test(l)) return 'lab';
+    if (/عملي|^practical\b/i.test(l)) return 'practical';
+    if (/سيكشن|^section\b/i.test(l)) return 'section';
+    return 'lecture';
+  }
+  /* "Day 4" / «اليوم الرابع», for the per-day practical table. */
+  function dayLabel(s) {
+    var d = sessionNo(s);
+    if (!d) return ui('Practical', 'عملي');
+    return I18N.lang() === 'ar' ? 'اليوم ' + (ORD_M[d - 1] || d) : 'Day ' + d;
+  }
+  /* The session's own name, built from its type and its number, never from the
+     raw stored name. A session recorded before the type was a field still has
+     an English name like "Practical 2" or an Arabic one like "العملي الرابع";
+     the type is read the same way and the label is written in the language on
+     screen, so the Arabic interface never shows an English name. */
+  function sessionNo(s) {
+    var stored = parseInt((s && s.day), 10);
+    if (stored > 0) return stored;
+    var l = String((s && s.field_1) || '');
+    var m = /(\d+)/.exec(l);
+    if (m) return parseInt(m[1], 10);
+    var last = l.trim().split(/\s+/).pop();
+    var i = (typeof ORD_M !== 'undefined' ? ORD_M : []).indexOf(last);
+    if (i >= 0) return i + 1;
+    var j = (typeof ORD_F !== 'undefined' ? ORD_F : []).indexOf(last);
+    if (j >= 0) return j + 1;
+    return 0;
+  }
+  function sessionName(s) {
+    /* A build without numbered lecture types has no number to show: the
+       doctor typed the name himself, so that name is the title. The number
+       rule below belongs to a faculty that teaches in numbered lectures. */
+    if (!LECTURE_TYPES_ON) {
+      var typed = String((s && s.field_1) || '').trim();
+      if (typed) return typed;
+      return I18N.lang() === 'ar' ? 'محاضرة' : 'Lecture';
+    }
+    var kind = activityKind(s), n = sessionNo(s);
+    var base;
+    if (kind === 'practical') base = dayName(n);
+    else {
+      var ty = (typeof typeById === 'function' ? typeById(kind) : null) || { ar: 'محاضرة', en: 'Lecture' };
+      var noun = I18N.lang() === 'ar' ? ty.ar : ty.en;
+      base = n ? noun + ' ' + n : noun;
+    }
+    /* The course the lecture belongs to, when the record carries one: the same
+       line the doctor saw when he started it. */
+    var cn = String((s && s.courseName) || '').trim();
+    return cn ? (cn + ' \u00b7 ' + base) : base;
+  }
+  /* One fraction for a set of activity kinds. The denominator is the plan: how
+     many lectures the course is meant to hold, from the institution's own
+     Courses list, so a student is measured against the term and not against
+     however many lectures happened to be recorded. A course whose Lectures cell
+     is empty keeps the older rule and divides by what was recorded, and a
+     lecture that was never recorded is not an absence either way. The numerator
+     stays the sessions the student was expected in and missed. */
+  function absenceOfKinds(studentId, kinds, course) {
+    var id = String(studentId || '').trim();
+    var held = 0, missed = 0, heldByKind = {};
+    sessionsInScope().forEach(function (s) {
+      if (!sessionHeld(s)) return;
+      var kind = activityKind(s);
+      if (kinds.indexOf(kind) < 0) return;
+      if (course && (sessionCourse(s) || ui('No course', 'بدون كورس')) !== course) return;
+      if (expectedIds(s).indexOf(id) < 0) return;
+      held++;
+      heldByKind[kind] = (heldByKind[kind] || 0) + 1;
+      var there = attendanceFor(s.Id).some(function (a) { return String(a.field_1 || '').trim() === id; });
+      if (!there) missed++;
+    });
+    /* The plan covers lectures. Sections, labs and practicals keep the plan the
+       app has always used for them until the sheet counts them too. */
+    var denom = 0, fromPlan = false;
+    kinds.forEach(function (k) {
+      var p = (k === 'lecture') ? courseLectures(course) : null;
+      if (p != null) { denom += p; fromPlan = true; }
+      else denom += (heldByKind[k] || 0);
+    });
+    return { held: held, missed: missed, planned: denom, fromPlan: fromPlan,
+      rate: denom ? missed / denom : 0 };
+  }
+  /* Lectures and sections are one scale; lab and practical each their own. */
+  function absenceKinds() { return { lecture: ['lecture', 'section'], lab: ['lab'], practical: ['practical'] }; }
+  function presentCount(rows, expected) {
+    var roster = new Set(expected), checked = new Set();
+    rows.forEach(function (a) {
+      var id = String(a.field_1 || '').trim();
+      if (roster.has(id)) checked.add(id);
+    });
+    return checked.size;
+  }
+  function studentById(id) {
+    var want = String(id || '').trim();
+    for (var i = 0; i < db.students.length; i++) if (String(db.students[i].field_1).trim() === want) return db.students[i];
+    return null;
+  }
+  function sessionsOfRoster(id) {
+    return db.sessions.filter(function (s) { return String(s.rosterId || '') === String(id); });
+  }
+
+  function todaySessions() {
+    var t = todayISO();
+    return sessionsInScope().filter(function (s) { return s.field_2 === t; });
+  }
+  function isEnded(s) { return !!(s.field_4 && String(s.field_4).trim()); }
+
+  /* ---------------- cloud sync: Google Sheets web app ----------------
+     Optional, and off until a link is saved. With no link, flow() above is
+     still the only store and nothing leaves the device. With a link, the
+     students list is pulled when the app opens and every check-in is posted
+     to the sheet. A check-in that cannot be sent stays in a queue on this
+     device and is retried until the sheet acknowledges it, so nothing is
+     lost and nothing is written twice: the sheet keeps one row per student
+     per lecture. */
+  var LS_CLOUD = 'att.cloud.v1.' + PROFILE_ID;
+  var LS_QUEUE = 'att.queue.v1.' + PROFILE_ID;
+  var CLOUD_TIMEOUT = 12000;
+
+  /* The sheet this institution talks to: the profile's own when it has one, the
+     build's otherwise. Two institutions on one phone never share a sheet. */
+  function sheetExec() {
+    return String((PROFILE.cloud && PROFILE.cloud.exec) || (BRAND.cloud && BRAND.cloud.exec) || '').trim();
+  }
+  function sheetKeySeed() {
+    return String((PROFILE.cloud && PROFILE.cloud.key) || (BRAND.cloud && BRAND.cloud.key) || '').trim();
+  }
+
+  var cloud = {
+    cfg: lsGet(LS_CLOUD, {
+      url: sheetExec(),
+      key: '', connected: false, lastSync: 0, lastError: '', keyError: false, students: 0
+    }),
+    sending: false,
+    retryTimer: null,
+    retryDelay: 0,
+    staleShown: false
+  };
+
+  function cloudSave() { lsSet(LS_CLOUD, cloud.cfg); }
+  /* A deployment handed to a whole faculty can carry its App Key in the config,
+     so a fresh install starts with the key already in place. A key typed on the
+     device always wins, and nothing counts as connected until the sheet
+     answers: this only fills the field on the connect screen. */
+  if (sheetKeySeed() && !cloud.cfg.key) {
+    cloud.cfg.key = sheetKeySeed();
+    cloudSave();
+  }
+  function cloudUrl() { return String(cloud.cfg.url || '').trim(); }
+  function cloudKeyVal() { return String(cloud.cfg.key || '').trim(); }
+  function cloudOn() { return !!(cloud.cfg.connected && cloudUrl()); }
+  /* The App Key rides on every request, GET or POST, so one place adds it. */
+  function withKey(url) {
+    var k = cloudKeyVal();
+    if (!k) return url;
+    var join = url.indexOf('?') < 0 ? '?' : '&';
+    return url + join + 'key=' + encodeURIComponent(k);
+  }
+  /* A refusal from the sheet about the key is worth showing on any screen, so
+     every answer passes through here. */
+  function noteKeyAnswer(j) {
+    if (!j || typeof j !== 'object') return;
+    if (j.code === 'BAD_KEY' && !cloud.cfg.keyError) { cloud.cfg.keyError = true; cloudSave(); }
+    else if (j.ok === true && cloud.cfg.keyError) { cloud.cfg.keyError = false; cloudSave(); }
+  }
+  function queueList() { return lsGet(LS_QUEUE, []); }
+  function queueSet(list) { lsSet(LS_QUEUE, list); }
+  function queueCount() { return queueList().length; }
+  function cloudKey(rec) { return [rec.date, rec.lecture, rec.studentId].join('|'); }
+
+  function cloudStatusLine() {
+    if (!cloudOn()) return 'Google Sheets \u00b7 not connected';
+    var q = queueCount();
+    return 'Google Sheets \u00b7 connected' + (q ? ' \u00b7 ' + q + ' waiting' : '');
+  }
+
+  function fmtWhen(ts) {
+    if (!ts) return '';
+    var d = new Date(ts);
+    return fmtDateShort(todayISO(d)) + ' \u00b7 ' + pad(d.getHours()) + ':' + pad(d.getMinutes());
+  }
+
+  function cloudNote() {
+    var n = queueCount();
+    if (!n) return '';
+    var why = cloud.cfg.lastError ? ' \u00b7 ' + esc(cloud.cfg.lastError) : '';
+    return '<button class="syncnote" id="syncNote" type="button">' +
+      n + ' check-in' + (n === 1 ? '' : 's') + ' waiting to sync' + why + ' \u00b7 Tap to retry</button>';
+  }
+  /* Connected, but the sheet has not answered since. The device keeps working;
+     the warning stays on Home until an answer actually comes back, so a doctor
+     never believes a lecture reached a sheet that is refusing every call. */
+  function cloudStale() { return !!(cloudOn() && cloud.cfg.lastError); }
+  function cloudStaleNote() {
+    cloud.staleShown = cloudStale();
+    if (!cloudStale()) return '';
+    return '<p class="cloudstale">' +
+      esc('The sheet is not answering. Check-ins stay on this phone and go up when it does.') + '</p>';
+  }
+
+  /* A doctor should never have to leave Home to find out the sheet stopped
+     answering, so the line is redrawn the moment its state changes. */
+  function cloudStaleSync() {
+    var now = cloudStale();
+    if (now === cloud.staleShown) return;
+    cloud.staleShown = now;
+    if (route.name === 'home') go({ name: 'home' });
+  }
+
+  function cloudBindNote() {
+    var el = document.getElementById('syncNote');
+    if (el) el.addEventListener('click', function () { cloudFlush(); toast('Trying to sync\u2026'); });
+  }
+  function cloudRefreshNote() {
+    var el = document.getElementById('syncNote');
+    if (!el) return;
+    var n = queueCount();
+    if (!n) { if (el.parentNode) el.parentNode.removeChild(el); return; }
+    el.textContent = n + ' check-in' + (n === 1 ? '' : 's') + ' waiting to sync' +
+      (cloud.cfg.lastError ? ' \u00b7 ' + cloud.cfg.lastError : '') + ' \u00b7 Tap to retry';
+  }
+
+  /* One request helper for both directions. Apps Script answers a POST with a
+     redirect to googleusercontent; fetch follows it and reads the JSON. */
+  /* The server the app was set up to talk to, and the one it falls back to.
+     The fallback is the deployment this build used before: if the new server
+     cannot be reached at all, the app goes back to the old one rather than
+     leaving the doctor with nothing. What counts as "cannot be reached", and
+     how long the app stays there, is set out at cloudFetch below. */
+  function cloudFallbackUrl() {
+    return String((PROFILE.cloud && PROFILE.cloud.fallback) || (BRAND.cloud && BRAND.cloud.fallback) || '').trim();
+  }
+  function swapToFallback(url) {
+    var from = cloudUrl();
+    var to = cloudFallbackUrl();
+    if (!from || !to || from === to) return '';
+    if (url.indexOf(from) !== 0) return '';
+    return to + url.slice(from.length);
+  }
+
+  /* The fallback is a rescue, not a mirror, and it is rationed.
+     It is used only when the main server cannot be reached at all: no network,
+     the timeout fired, or the server itself answered 5xx. A 4xx, a BAD_KEY, a
+     NO_DOCTOR or any other refusal is the server doing its job, so it goes
+     straight back to the caller and the fallback is never touched: asking the
+     other server the same question would only produce a second, different
+     answer.
+     After a rescue the app stays on the fallback for a minute before it tries
+     the main server again, so one bad minute does not cost a twelve-second
+     timeout on every screen. The first request after that minute goes to the
+     main server, and one answer from it puts the app back on it for good. The
+     fallback is also the older deployment, so every request that lands there
+     is a request the Google account has to serve: the cooldown is what keeps
+     that rare. */
+  var FALLBACK_COOL_MS = 60000;
+  var fallbackCoolingUntil = 0;
+
+  function fallbackCooling() { return Date.now() < fallbackCoolingUntil; }
+  /* A server that answered is a server that works, whatever it answered. Only
+     "cannot be reached" and "the server itself broke" are reasons to leave. */
+  function serverUnreachable(res) { return !!res && res.status >= 500; }
+
+  function cloudFetch(url, opts) {
+    var alt = swapToFallback(url);
+    if (!alt) return cloudFetchOnce(withKey(url), opts);
+    if (fallbackCooling()) return cloudFetchOnce(withKey(alt), opts);
+    return cloudFetchOnce(withKey(url), opts).then(function (res) {
+      if (!serverUnreachable(res)) return res;
+      fallbackCoolingUntil = Date.now() + FALLBACK_COOL_MS;
+      return cloudFetchOnce(withKey(alt), opts);
+    }, function (e) {
+      fallbackCoolingUntil = Date.now() + FALLBACK_COOL_MS;
+      return cloudFetchOnce(withKey(alt), opts).then(function (res) { return res; },
+        function () { throw e; });
+    });
+  }
+
+  function cloudFetchOnce(url, opts) {
+    var ctl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+    var timer = setTimeout(function () { if (ctl) { try { ctl.abort(); } catch (e) { } } }, CLOUD_TIMEOUT);
+    opts = opts || {};
+    if (ctl) opts.signal = ctl.signal;
+    opts.cache = 'no-store';
+    return fetch(url, opts).then(function (r) {
+      clearTimeout(timer);
+      return r.text().then(function (t) { return { ok: r.ok, status: r.status, text: t }; });
+    }, function (e) {
+      clearTimeout(timer);
+      throw new Error(e && e.name === 'AbortError' ? 'The sheet took too long to answer' : 'No connection to the sheet');
+    });
+  }
+
+  /* A Web App on Apps Script always answers 200, but a server that does set a
+     status still sends the JSON, so the body is read first either way. */
+  function parseSheetJson(res) {
+    var t = String(res.text || '').replace(/^\)\]\}'\s*/, '').trim();
+    var j = null;
+    try { j = JSON.parse(t); } catch (e) { j = null; }
+    if (j && typeof j === 'object') { noteKeyAnswer(j); return j; }
+    if (!res.ok) throw new Error('The sheet did not answer properly');
+    throw new Error('The link did not answer with sheet data. Check it is the Web App link and that access is set to anyone.');
+  }
+
+  function cloudJson(res) {
+    var j = parseSheetJson(res);
+    if (j.ok === false) throw new Error(j.error || 'The sheet refused the request');
+    /* It answered: whatever was wrong before is over, and the warning goes. */
+    if (cloud.cfg.lastError) {
+      cloud.cfg.lastError = '';
+      cloudSave();
+      cloudStaleSync();
+    }
+    return j;
+  }
+
+
+  /* The trial answers the app's own questions itself. The hall is open on the
+     demo lecture, and every count comes from the check-ins this device holds:
+     no request is made, and no address is called. */
+  function demoAnswer(action, extra) {
+    var live = liveSessions()[0] || null;
+    var rows = live ? attendanceFor(live.Id) : [];
+    var here = {};
+    rows.forEach(function (a) { here[String(a.field_1 || '').trim()] = 1; });
+    var ids = live ? expectedIds(live) : [];
+    var win = live ? {
+      key: String(live.Id), course: String(live.field_1 || ''), open: true,
+      opensAt: live.field_2 + 'T' + (live.field_3 || '00:00') + ':00',
+      closesAt: live.field_2 + 'T23:59:00',
+      date: live.field_2, hall: true, lat: 30.0, lng: 31.0, radius: 100
+    } : null;
+    if (action === 'student_open') return Promise.resolve({ ok: true, windows: win ? [win] : [] });
+    if (action === 'regstate') return Promise.resolve({ ok: true, window: win });
+    if (action === 'attendance') {
+      var dm = /date=([0-9-]+)/.exec(String(extra || ''));
+      return Promise.resolve({ ok: true, rows: dayRepLocalRows(dm ? dm[1] : todayISO()) });
+    }
     if (action === 'lecturestate') {
       var students = ids.map(function (id) {
         var st = null;
@@ -1391,15 +2851,17 @@
     /* An older Code.gs says nothing about permissions. The app then behaves as
        it did before roles existed, and Settings says a redeploy is needed. */
     if (m.legacy) return 'Admin';
+    /* A phone that signed in before the two were merged still holds the old
+       word: it means the same role, and it is read as one. */
+    if (m.role === 'DeptHead') return 'Supervisor';
     if (m.role) return m.role;
     return m.admin ? 'Admin' : 'Doctor';
   }
   /* The Settings screen and the team belong to the Admin. */
   function isAdmin() { return !!(meVerified() && roleOf() === 'Admin'); }
-  /* Reports and exporting: Admin, Supervisor, or a head of department, who
-     reads them and changes nothing. Merging other doctors' sheets stays with
-     the Admin and the Supervisor because it writes. */
-  /* The spot build reports for Admin and Supervisor only. */
+  /* Reports and exporting: an Admin, who reads every department, or a
+     Supervisor, whose own reports are cut to the department he heads. Merging
+     other doctors' sheets stays with those two because it writes. */
   function canReport() { var r = roleOf(); return meVerified() && (r === 'Admin' || r === 'Supervisor'); }
   /* Sending a message writes a row in the sheet, and the script allows an Admin
      and a Supervisor only (Code.gs sendMessage_). The button follows the same
@@ -1420,18 +2882,19 @@
     var his = String(s.DoctorName || '').trim().toLowerCase();
     return !!(mine && his && mine === his);
   }
-  /* An Admin or a Supervisor reads every doctor's lectures on the device; a
-     doctor reads his own. On a shared phone that is the difference between a
-     report of the day and a report of the department. */
-  function seesEveryDoctor() { var r = roleOf(); return meVerified() && (r === 'Admin' || r === 'Supervisor'); }
-  /* A head of department reads only: every write is hidden or refused. */
-  function readOnlyRole() { return roleOf() === 'DeptHead'; }
+  /* An Admin reads every doctor's lectures on the device. A Supervisor reads
+     the doctors of his own department and a Doctor his own lectures: one rule,
+     inScope(), so no screen can disagree with another. */
+  function seesEveryDoctor() { return isAdmin(); }
+  /* A head of department reads and changes nothing, so every write is hidden.
+     A Supervisor is that head: the role the sheet used to call DeptHead. */
+  function readOnlyRole() { return roleOf() === 'Supervisor'; }
   /* The role as the doctor reads it, in the language of the app. */
   function roleLabel(r) {
     var v = String(r || '');
     if (v === 'Admin') return ui('Admin', 'أدمن');
     if (v === 'Supervisor') return ui('Supervisor', 'مشرف');
-    if (v === 'DeptHead') return ui('DeptHead', 'رئيس قسم');
+    if (v === 'DeptHead') return ui('Supervisor', 'مشرف');
     if (v === 'Student') return ui('Student', 'طالب');
     if (v === 'Doctor') return ui('Doctor', 'دكتور');
     return v;
@@ -1483,6 +2946,11 @@
           title: String(j.doctor.title || ''),
           status: String(j.doctor.status || 'Active'),
           statusNote: String(j.doctor.statusNote || ''),
+          /* A Supervisor's scope: the department he heads, and the doctors in
+             it. The sheet answers both, and only for a Supervisor. */
+          department: String(j.doctor.department || j.department || ''),
+          colleagues: (j.colleagues || []).map(function (x) { return String(x); }),
+          colleagueNames: (j.colleagueNames || []).map(function (x) { return String(x); }),
           /* true when the deployed script is older than roles: it answers with
              an id and a name and nothing about permissions. */
           legacy: !(typeof j.doctor.role === 'string' || typeof j.doctor.admin === 'boolean')
@@ -1497,6 +2965,7 @@
   }
 
   /* ---------------- icons ---------------- */
+  var ICON_NOW = '<svg viewBox="0 0 30 38" aria-hidden="true"><g fill="none" stroke="' + C.ink + '" stroke-width="2.8" stroke-linecap="round"><circle cx="15" cy="19" r="4.4"/><path d="M7.4 11.4a11.6 11.6 0 0 0 0 15.2M22.6 11.4a11.6 11.6 0 0 1 0 15.2"/></g></svg>';
   var ICON_DOC = '<svg viewBox="0 0 30 38" aria-hidden="true"><rect x="1.4" y="1.4" width="27.2" height="35.2" rx="4.6" fill="none" stroke="' + C.ink + '" stroke-width="2.8"/><path d="M8 12.5h14M8 19h14M8 25.5h9" stroke="' + C.ink + '" stroke-width="2.8" stroke-linecap="round"/></svg>';
   var ICON_BACK = '<svg viewBox="0 0 34 34" aria-hidden="true"><path d="M23 1.5 6.5 17 23 32.5" fill="none" stroke="currentColor" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
   var ICON_CHEV = '<svg class="chev" viewBox="0 0 34 34" aria-hidden="true"><path d="M11 3 24 17 11 31" fill="none" stroke="' + C.label + '" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/></svg>';
@@ -1526,7 +2995,7 @@
 
   /* Every lecture that has not been ended, newest first. */
   function liveSessions() {
-    return db.sessions.filter(function (s) { return !isEnded(s); })
+    return sessionsInScope().filter(function (s) { return !isEnded(s); })
       .sort(function (a, b) { return minutesSinceStart(a) - minutesSinceStart(b); });
   }
 
@@ -1558,7 +3027,7 @@
       var k = String(id || name);
       if (!byId[k] || String(hm) > String(byId[k].hm)) byId[k] = { id: id, name: name, hm: hm };
     }
-    db.sessions.forEach(function (s) {
+    sessionsInScope().forEach(function (s) {
       if (String(s.field_2) !== today) return;
       attendanceFor(s.Id).forEach(function (a) {
         put(s.DoctorId || s.DoctorName, s.DoctorName || '', a.field_3);
@@ -1637,8 +3106,8 @@
     app.innerHTML =
       '<main class="screen sheets settings now">' +
         '<div class="topbar">' +
-          '<a class="back" data-nav="home" href="#" aria-label="Back">' + ICON_BACK + '</a>' +
-          '<div class="head-text"><h1>Now</h1><p>' + esc(fmtDateLong()) + '</p></div>' +
+          '<a class="back" data-nav="settings" href="#" aria-label="Back">' + ICON_BACK + '</a>' +
+          '<div class="head-text"><h1>' + esc(ui('Live lectures now', 'محاضرات شغالة دلوقتي')) + '</h1><p>' + esc(fmtDateLong()) + '</p></div>' +
         '</div>' +
         '<section class="cloudcard"><p class="cstat' + (sum.count ? '' : ' bad') + '">' +
           (sum.count ? sum.count + ' lecture' + (sum.count === 1 ? '' : 's') + ' running' : 'Nothing is running now') +
@@ -1824,30 +3293,48 @@
       '</main>';
   }
 
-  function renderHelp(which) {
-    var isBefore = which !== 'issues';
-    var cards = (isBefore ? HELP_BEFORE : HELP_ISSUES).map(function (g, i) {
-      var head = '<p class="hstep"><span class="hnum">' + (i + 1) + '</span>' + esc(g.t || g.p) + '</p>' +
-        (g.msg ? '<p class="hmsg">' + esc(g.msg) + '</p>' : '');
-      var items = (g.items || g.fix || []).map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('');
-      return '<section class="hcard">' + head + '<ol class="hlist">' + items + '</ol></section>';
-    }).join('');
-
-    var tail = isBefore
-      ? '<section class="hcard">' +
-          '<p class="hstep"><span class="hnum">' + (HELP_BEFORE.length + 1) + '</span>After the lecture</p>' +
-          '<ol class="hlist">' + HELP_AFTER.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ol>' +
-        '</section>'
-      : '<p class="hnote">' + esc(HELP_ISSUES_TAIL) + '</p>';
+  /* One help screen: the steps around a lecture, then the messages a doctor
+     actually meets. The two screens shared most of their advice, so they are
+     one list in one place. */
+  function renderHelp() {
+    var cards = function (list, from) {
+      return list.map(function (g, i) {
+        var head = '<p class="hstep"><span class="hnum">' + (from + i) + '</span>' + esc(g.t || g.p) + '</p>' +
+          (g.msg ? '<p class="hmsg">' + esc(g.msg) + '</p>' : '');
+        var items = (g.items || g.fix || []).map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('');
+        return '<section class="hcard">' + head + '<ol class="hlist">' + items + '</ol></section>';
+      }).join('');
+    };
+    var afterCard = '<section class="hcard">' +
+      '<p class="hstep"><span class="hnum">' + (HELP_BEFORE.length + 1) + '</span>' + esc(ui('After the lecture', 'بعد المحاضرة')) + '</p>' +
+      '<ol class="hlist">' + HELP_AFTER.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ol>' +
+      '</section>';
+    /* The two rules that answer the two questions asked most: why the figure
+       is not the whole class, and where a check-in goes before it reaches the
+       sheet. Both used to sit on Home and in Settings. */
+    var notes = '<section class="hcard">' +
+      '<p class="hstep"><span class="hnum">i</span>' + esc(ui('Two rules worth knowing', 'قاعدتين تستاهل تعرفهم')) + '</p>' +
+      '<ol class="hlist">' +
+        '<li>' + esc(ui('Class attendance counts against each lecture\u2019s roster.', 'حضور كل محاضرة بيتحسب على كشفها.')) + '</li>' +
+        '<li>' + esc(ui('Attendance stays on this device. To sync new check-ins, use the Web App link and App Key from your admin.', 'الحضور بيتحفظ على الجهاز ده. لمزامنة التسجيلات الجديدة، استخدم لينك تطبيق الويب ومفتاح التطبيق من الأدمن.')) + '</li>' +
+      '</ol></section>';
 
     app.innerHTML =
       '<main class="screen sheets help">' +
         '<div class="topbar">' +
           '<a class="back" data-nav="home" href="#" aria-label="Back">' + ICON_BACK + '</a>' +
-          '<div class="head-text"><h1>' + (isBefore ? 'Before the lecture' : 'Common issues') + '</h1>' +
-            '<p>' + (isBefore ? 'Five minutes before the students come in' : 'Find the message, follow its steps') + '</p></div>' +
+          '<div class="head-text"><h1>' + esc(ui('Before the lecture and after it', 'قبل المحاضرة وبعدها')) + '</h1>' +
+            '<p>' + esc(ui('Five minutes before the students come in, and what to do if something goes wrong.',
+              'خمس دقايق قبل ما الطلاب يدخلوا، وإيه اللي تعمله لو حصلت مشكلة.')) + '</p></div>' +
         '</div>' +
-        '<div class="helplist">' + cards + tail + '</div>' +
+        '<div class="helplist">' +
+          '<p class="hgroup">' + esc(ui('Before and after', 'قبل وبعد')) + '</p>' +
+          cards(HELP_BEFORE, 1) + afterCard +
+          '<p class="hgroup">' + esc(ui('Common issues', 'مشاكل شائعة')) + '</p>' +
+          cards(HELP_ISSUES, 1) +
+          '<p class="hnote">' + esc(HELP_ISSUES_TAIL) + '</p>' +
+          notes +
+        '</div>' +
       '</main>';
   }
 
@@ -1921,9 +3408,16 @@
      this lecture outside the numbers?" on the accreditation report. */
   function cancelBtnHtml(s, where) {
     if (!canCancelLecture(s)) return '';
+    var req = cancelReqGet(s.Id);
     var on = isCancelled(s);
+    /* A request that is still waiting is the state of the lecture: the row says
+       so, and offers no second request for the same lecture. */
+    /* The waiting state is the lecture's own pill, drawn inside the card; the
+       row needs no second control for a lecture that is already asked about. */
+    if (!isAdmin() && req && req.status === 'pending') return '';
     var label = on ? ui('Restore this lecture', 'رجّع المحاضرة دي')
-      : ui('Cancel this lecture', 'الغِ المحاضرة دي');
+      : (isAdmin() ? ui('Cancel this lecture', 'الغِ المحاضرة دي')
+        : ui('Request cancellation', 'طلب إلغاء المحاضرة'));
     return '<button class="lectcancel' + (on ? ' on' : '') + (where ? ' ' + where : '') +
       '" data-cancellect="' + esc(String(s.Id)) + '" type="button" title="' + esc(label) +
       '" aria-label="' + esc(label) + '">' + (on ? ICON_UNDO : ICON_NOENTRY) + '</button>';
@@ -1945,7 +3439,8 @@
           after();
           return;
         }
-        openCancelSheet(s, after);
+        if (isAdmin()) openCancelSheet(s, after);
+        else openCancelRequestSheet(s, after);
       });
     });
   }
@@ -2003,6 +3498,163 @@
       });
     });
     setTimeout(function () { try { ta.focus(); } catch (e) { } }, 40);
+  }
+
+  /* The doctor's version of the same dialog: he is not cancelling, he is
+     asking. The lecture keeps counting until the Admin answers, so the text
+     says that instead of promising the lecture is out of the numbers. */
+  function openCancelRequestSheet(s, after) {
+    closeCancelSheet();
+    var name = sessionName(s);
+    var line = name + (s.field_2 ? ' \u00b7 ' + fmtDateShort(s.field_2) : '') +
+      (sessionCourse(s) ? ' \u00b7 ' + sessionCourse(s) : '');
+    var wrap = document.createElement('div');
+    wrap.id = 'cancelWrap';
+    wrap.className = 'sheetwrap';
+    wrap.setAttribute('role', 'dialog');
+    wrap.setAttribute('aria-modal', 'true');
+    wrap.setAttribute('aria-label', ui('Request a cancellation', 'طلب إلغاء محاضرة'));
+    wrap.innerHTML =
+      '<div class="sheetbg" data-cancelclose="1"></div>' +
+      '<div class="sheetbox cancelsheet">' +
+        '<h2>' + esc(ui('Request a cancellation', 'طلب إلغاء محاضرة')) + '</h2>' +
+        '<p class="sheetsub">' + esc(line) + '</p>' +
+        '<p class="cancelwhy">' + esc(ui(
+          'The request goes to the Admin with your reason. The lecture keeps counting in every percentage until the Admin approves it; approving takes it out the way a cancellation does, and rejecting leaves it exactly as it is.',
+          'الطلب بيروح للأدمن ومعاه السبب. المحاضرة بتفضل محسوبة في كل النسب لحد ما الأدمن يوافق؛ الموافقة بتطلّعها من الحساب زي الإلغاء، والرفض بيسيبها زي ما هي.')) + '</p>' +
+        '<label for="cancelReason">' + esc(ui('Reason for the cancellation (required)', 'سبب الإلغاء (إلزامي)')) + '</label>' +
+        '<textarea id="cancelReason" rows="3" placeholder="' + esc(ui(
+          'For example: the hall was taken by another exam',
+          'مثلاً: القاعة كانت محجوزة لامتحان تاني')) + '"></textarea>' +
+        '<p class="hint" id="cancelHint">' + esc(ui('At least 10 characters: it is what the Admin decides on.',
+          '10 حروف على الأقل: ده اللي الأدمن بيقرر على أساسه.')) + '</p>' +
+        '<div class="actions">' +
+          '<button class="ghost" id="cancelNo" type="button">' + esc(ui('Keep lecture', 'سيبها')) + '</button>' +
+          '<button class="primary" id="cancelYes" type="button" disabled>' + esc(ui('Send the request', 'ابعت الطلب')) + '</button>' +
+        '</div>' +
+      '</div>';
+    document.body.appendChild(wrap);
+    var ta = document.getElementById('cancelReason');
+    var yes = document.getElementById('cancelYes');
+    var no = document.getElementById('cancelNo');
+    no.addEventListener('click', closeCancelSheet);
+    wrap.querySelector('.sheetbg').addEventListener('click', closeCancelSheet);
+    ta.addEventListener('input', function () { yes.disabled = ta.value.trim().length < 10; });
+    yes.addEventListener('click', function () {
+      var reason = ta.value.trim();
+      if (reason.length < 10) return;
+      closeCancelSheet();
+      var rec = sendCancelRequest(s, reason, function () {
+        if (after) after();
+        if (rec.queued && cloudOn()) {
+          toast(ui('The request is saved on this phone and will be sent when the sheet answers.',
+            'الطلب متسجل على الموبايل ده وهيتنشر لما الشيت يرد.'), 'ok');
+        } else if (rec.queued) {
+          toast(ui('The request is saved on this phone. Connect Google Sheets so the Admin sees it.',
+            'الطلب متسجل على الموبايل. وصّل جوجل شيت عشان الأدمن يشوفه.'), 'ok');
+        } else {
+          toast(ui('Request sent to the Admin', 'الطلب اتبعت للأدمن'), 'ok');
+        }
+      });
+      if (after) after();
+    });
+    setTimeout(function () { try { ta.focus(); } catch (e) { } }, 40);
+  }
+
+  /* The Admin's note when he says no. Optional, but it is what the doctor
+     reads, so it gets its own box rather than a browser prompt. */
+  function openRejectSheet(key, after) {
+    closeCancelSheet();
+    var rec = cancelReqGet(key) || {};
+    var wrap = document.createElement('div');
+    wrap.id = 'cancelWrap';
+    wrap.className = 'sheetwrap';
+    wrap.setAttribute('role', 'dialog');
+    wrap.setAttribute('aria-modal', 'true');
+    wrap.innerHTML =
+      '<div class="sheetbg" data-cancelclose="1"></div>' +
+      '<div class="sheetbox cancelsheet">' +
+        '<h2>' + esc(ui('Reject the request', 'رفض الطلب')) + '</h2>' +
+        '<p class="sheetsub">' + esc((rec.lecture || '') + (rec.doctor ? ' \u00b7 ' + rec.doctor : '')) + '</p>' +
+        '<label for="rejectNote">' + esc(ui('A note for the doctor (optional)', 'ملاحظة للدكتور (اختياري)')) + '</label>' +
+        '<textarea id="rejectNote" rows="2" placeholder="' + esc(ui('For example: the lecture was held, the record is right',
+          'مثلاً: المحاضرة اتقدّمت فعلًا والسجل صح')) + '"></textarea>' +
+        '<div class="actions">' +
+          '<button class="ghost" id="rejectNo" type="button">' + esc(ui('Back', 'رجوع')) + '</button>' +
+          '<button class="primary danger" id="rejectYes" type="button">' + esc(ui('Reject', 'ارفض')) + '</button>' +
+        '</div>' +
+      '</div>';
+    document.body.appendChild(wrap);
+    var ta = document.getElementById('rejectNote');
+    document.getElementById('rejectNo').addEventListener('click', closeCancelSheet);
+    wrap.querySelector('.sheetbg').addEventListener('click', closeCancelSheet);
+    document.getElementById('rejectYes').addEventListener('click', function () {
+      var note = ta.value.trim();
+      closeCancelSheet();
+      decideCancel(key, 'reject', note, after);
+    });
+    setTimeout(function () { try { ta.focus(); } catch (e) { } }, 40);
+  }
+
+  /* ---------------- the Admin's list of requests ---------------- */
+  function renderCancelRequests() {
+    if (!isAdmin()) {
+      toast(ui('Cancellation requests are the Admin\u2019s', 'طلبات الإلغاء للأدمن'), 'err');
+      return renderSettings();
+    }
+    var map = cancelReqMap();
+    var all = Object.keys(map).map(function (k) { return map[k]; });
+    var pending = all.filter(function (r) { return r && r.status === 'pending'; })
+      .sort(function (a, b) { return String(b.at).localeCompare(String(a.at)); });
+    var decided = all.filter(function (r) { return r && r.status !== 'pending'; })
+      .sort(function (a, b) { return String(b.decidedAt || b.at).localeCompare(String(a.decidedAt || a.at)); })
+      .slice(0, 20);
+    var card = function (r, live) {
+      return '<section class="cloudcard cancelreq">' +
+        '<p class="cstat">' + esc(r.lecture || r.key) + '</p>' +
+        '<p class="cline">' + esc(r.doctor || r.doctorId || '') +
+          (r.at ? ' \u00b7 ' + esc(ui('requested ', 'طلب ')) + esc(fmtWhen(r.at)) : '') + '</p>' +
+        '<p class="cancelwhy">' + esc(r.reason || '') + '</p>' +
+        (live
+          ? '<div class="cactions">' +
+            '<button class="cbtn primary" data-approve="' + esc(r.key) + '" type="button">' + esc(ui('Approve', 'موافقة')) + '</button>' +
+            '<button class="cbtn ghost" data-reject="' + esc(r.key) + '" type="button">' + esc(ui('Reject', 'رفض')) + '</button>' +
+            '</div>'
+          : '<p class="cline">' + esc(r.status === 'approved' ? ui('Approved', 'اتوافق عليه') : ui('Rejected', 'اترفض')) +
+            (r.decidedBy ? ' \u00b7 ' + esc(r.decidedBy) : '') +
+            (r.decidedAt ? ' \u00b7 ' + esc(fmtWhen(r.decidedAt)) : '') +
+            (r.note ? ' \u00b7 ' + esc(r.note) : '') + '</p>') +
+        '</section>';
+    };
+    app.innerHTML =
+      '<main class="screen sheets settings cancels">' +
+        '<div class="topbar">' +
+          '<a class="back" data-nav="settings" href="#" aria-label="Back">' + ICON_BACK + '</a>' +
+          '<div class="head-text"><h1>' + esc(ui('Cancellations', 'طلبات الإلغاء')) + '</h1>' +
+            '<p>' + esc(ui('A doctor asks, you decide', 'الدكتور بيطلب، وإنت بتقرر')) + '</p></div>' +
+        '</div>' +
+        (pending.length
+          ? '<p class="grp-label">' + esc(ui('Waiting for your decision', 'مستنية قرارك')) + '</p>' +
+            pending.map(function (r) { return card(r, true); }).join('')
+          : '<section class="cloudcard"><p class="cstat">' + esc(ui('Nothing is waiting', 'مفيش طلبات مستنية')) + '</p>' +
+            '<p class="cline">' + esc(ui('A doctor\u2019s request for a cancellation lands here.',
+              'طلب الإلغاء اللي الدكتور بيبعته بيوصل هنا.')) + '</p></section>') +
+        (decided.length
+          ? '<p class="grp-label">' + esc(ui('Already decided', 'اتقرر فيها')) + '</p>' +
+            decided.map(function (r) { return card(r, false); }).join('')
+          : '') +
+      '</main>';
+    [].slice.call(document.querySelectorAll('[data-approve]')).forEach(function (b) {
+      b.addEventListener('click', function () {
+        decideCancel(b.getAttribute('data-approve'), 'approve', '', function () { renderCancelRequests(); });
+      });
+    });
+    [].slice.call(document.querySelectorAll('[data-reject]')).forEach(function (b) {
+      b.addEventListener('click', function () {
+        openRejectSheet(b.getAttribute('data-reject'), function () { renderCancelRequests(); });
+      });
+    });
+    cloudPullCancels();
   }
 
   /* ---------------- the lecture he is running ----------------
@@ -2137,7 +3789,7 @@
       ? ' &middot; ' + esc(myGroups().join(', '))
       : '');
 
-    if (cloudOn()) msgPullThrottled();
+    if (cloudOn()) { msgPullThrottled(); cancelPullThrottled(); }
 
     var live = liveSession();
     var cards = (live ? [live] : []).map(function (s) {
@@ -2174,7 +3826,6 @@
 
     app.innerHTML =
       '<main class="screen home">' +
-        nowCard() +
         frozenNote() +
         '<div class="homerow">' + instMarkup() + '<div class="home-actions">' + languageBtn() + themeBtn() + msgBell() + '</div></div>' +
         '<section class="hero">' +
@@ -2190,14 +3841,14 @@
           /* The hero counts the day on this device only. Class attendance is a
              per-lecture figure and lives on the lecture cards, so the two are
              never mixed into one ratio. */
+          /* The day's own figure, on this device only. The per-lecture number
+             lives on the lecture card and nowhere else, so the two are never
+             shown as one ratio. */
           '<div class="statcard">' +
             '<p class="counter"><span class="num">' + dayCounts.people + '</span>' +
               '<span class="rest">' + esc(IS_SPOT
                 ? ui('presence taps today on this device', 'حضور بالمكان النهاردة على الموبايل ده')
                 : 'checked in today on this device') + '</span></p>' +
-            '<p class="devnote">' + esc(IS_SPOT
-              ? ui('Each lecture counts the students whose tap was inside the hall.', 'كل محاضرة بتعد الطلبة اللي ضغطوا جوّه القاعة.')
-              : 'Class attendance counts against each lecture\u2019s roster.') + '</p>' +
           '</div>' +
         '</section>' +
         '<a class="start" data-nav="start" href="#">' +
@@ -2210,23 +3861,16 @@
         '<div class="section-head"><span class="accent"></span><span class="label">' + esc(ui('TODAY\u2019S LECTURES', 'محاضرات النهاردة')) + '</span>' +
           '<a class="viewall" data-nav="archive" href="#">' + esc(ui('See all', 'شوف الكل')) + '</a></div>' +
         '<ul class="lectures">' + cards + empty + '</ul>' +
-        homeDaySummary(today, dayCounts) +
         printBar('homePrint') +
         cloudStaleNote() +
         cloudNote() +
-        '<div class="helprow ' + (IS_SPOT ? 'four' : 'three') + '">' +
-          '<a class="helptile" data-nav="help:before" href="#">' +
-            '<svg viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4h6v2.2a1 1 0 0 1-1 1h-4a1 1 0 0 1-1-1V4Z"/><path d="M9 5.2H6.6A1.6 1.6 0 0 0 5 6.8v12.6A1.6 1.6 0 0 0 6.6 21h10.8a1.6 1.6 0 0 0 1.6-1.6V6.8a1.6 1.6 0 0 0-1.6-1.6H15"/><path d="m8.6 13.6 2 2 4-4.4"/></g></svg>' +
-            '<span>Before the lecture</span></a>' +
-          '<a class="helptile" data-nav="help:issues" href="#">' +
+        '<div class="helprow">' +
+          '<a class="helptile" data-nav="help" href="#">' +
             '<svg viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.6"/><path d="M9.6 9.4a2.5 2.5 0 1 1 3.6 2.3c-.7.4-1.2 1-1.2 1.8v.3"/><path d="M12 17.2h.01"/></g></svg>' +
-            '<span>Common issues</span></a>' +
-          (IS_SPOT ? '<a class="helptile" data-nav="help:guide" href="#">' +
+            '<span>' + esc(ui('Before the lecture and after it', 'قبل المحاضرة وبعدها')) + '</span></a>' +
+          '<a class="helptile" data-nav="help:guide" href="#">' +
             '<svg viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4.6" y="3.6" width="14.8" height="16.8" rx="2.8"/><path d="M8.4 8.6h7.2M8.4 12h7.2M8.4 15.4h4.6"/></g></svg>' +
-            '<span>' + esc(ui('Instructions', '\u0627\u0644\u062a\u0639\u0644\u064a\u0645\u0627\u062a')) + '</span></a>' : '') +
-          '<a class="helptile" data-nav="settings" href="#">' +
-            '<svg viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3.1"/><path d="M12 3.4v2.2M12 18.4v2.2M4.9 7.9l1.9 1.1M17.2 15l1.9 1.1M4.9 16.1l1.9-1.1M17.2 9l1.9-1.1"/></g></svg>' +
-            '<span>Settings</span></a>' +
+            '<span>' + esc(ui('Instructions', '\u0627\u0644\u062a\u0639\u0644\u064a\u0645\u0627\u062a')) + '</span></a>' +
         '</div>' +
         (PRODUCT.show ? '<div class="product-foot">' + productMarkup('prod-foot') + '</div>' : '') +
         homeDoc(today, dayCounts) +
@@ -2257,8 +3901,10 @@
     [].forEach.call(document.querySelectorAll('.screen.home .lcc'), function (b) {
       b.addEventListener('click', function () { openNames(b.getAttribute('data-count')); });
     });
+    /* The header keeps the three shortcuts — the bell, the language and the
+       theme — and Settings carries the full controls for language and theme. */
     var langToggle = document.getElementById('langToggle');
-    langToggle.addEventListener('click', function () {
+    if (langToggle) langToggle.addEventListener('click', function () {
       changeLanguage(I18N.lang() === 'ar' ? 'en' : 'ar', renderHome, 'langToggle', langToggle);
     });
     var themeToggle = document.getElementById('themeToggle');
@@ -2396,14 +4042,7 @@
   function spotStudentUrl() { return location.href.split('#')[0].replace(/[^/]*$/, '') + 'student/'; }
   /* The times the spot screen shows come from the sheet as full timestamps,
      not as the "HH:MM" clock the local record keeps, so they are read here. */
-  function spotClock(iso) {
-    var d = new Date(iso);
-    if (isNaN(d.getTime())) return '';
-    var h = d.getHours(), m = d.getMinutes();
-    var ap = I18N.lang() === 'ar' ? (h >= 12 ? '\u0645' : '\u0635') : (h >= 12 ? 'PM' : 'AM');
-    h = h % 12; if (h === 0) h = 12;
-    return h + ':' + (m < 10 ? '0' : '') + m + ' ' + ap;
-  }
+  function spotClock(iso) { return fmtClock(iso); }
 
   /* What the server knows about this lecture's registration: the window the
      doctor opened for it, and the names inside it. Nothing is kept on the
@@ -2566,12 +4205,12 @@
         '<p class="sptime">' + esc(spotClock(win.opensAt)) + ' \u2192 ' + esc(spotClock(win.closesAt)) +
         ' &middot; ' + esc(ui('hall radius ', 'نطاق القاعة ') + (win.radius || 100) + ui(' m', ' متر')) + '</p></div>'
       : '<div class="sphead"><span class="srstat off"><i class="srlight" aria-hidden="true"></i>' +
-        '<span class="srlbl">' + esc(ui('No hall open yet', 'مفيش نطاق مفتوح لسه')) + '</span></span></div>';
+        '<span class="srlbl">' + esc(ui('Registration closed', 'التسجيل مقفول')) + '</span></span></div>';
 
     var openForm = win ? '' :
       '<p class="spnote">' + esc(ui('Open the hall and the students register from their own phones inside the radius, with a connection or without one. A tap counts by its own time and place.',
         'افتح النطاق والطلبة يسجلوا من موبايلاتهم جوّه النطاق، بالنت أو من غيره. الضغط بيتحسب بوقته ومكانه.')) + '</p>' +
-      '<p class="splabel">' + esc(ui('Stays open', 'يفضل مفتوح')) + '</p>' +
+      '<p class="splabel">' + esc(ui('Choose how long', 'اختار المدة')) + '</p>' +
       '<div class="spchips">' + [10, 15, 20, 30].map(function (m) {
         return '<button class="spchip' + (spot.minutes === m ? ' on' : '') + '" type="button" data-min="' + m + '">' +
           m + ' ' + esc(ui('min', 'دقيقة')) + '</button>';
@@ -2584,7 +4223,7 @@
         (open
           ? '<button class="spbtn" type="button" data-spot="close">' + esc(ui('Close registration', 'اقفل التسجيل')) + '</button>'
           : '<button class="spbtn" type="button" data-spot="confirm">' + esc(ui('Add to attendance', 'نزّل الحضور')) + '</button>') +
-        '<button class="spbtn ghost" type="button" data-spot="draw">' + esc(ui('Draw 10 students', 'اسحب ١٠ طلاب')) + '</button>' +
+        '<button class="spbtn ghost" type="button" data-spot="draw">' + esc(ui('Draw 10 students', 'اسحب 10 طلاب')) + '</button>' +
         '<button class="spbtn ghost" type="button" data-spot="refresh">' + esc(ui('Refresh', 'تحديث')) + '</button>' +
         '</div>'
       : '';
@@ -2636,16 +4275,14 @@
           (win ? '<ul class="splist">' + rows + '</ul>' + acts : '') +
           (spot.msg ? '<p class="spmsg">' + esc(spot.msg) + '</p>' : '') +
           (spot.err ? '<p class="spmsg">' + esc(ui('The sheet is not answering.', 'الشيت مش بيرد.')) + '</p>' : '') +
+          /* The student page is a door inside the card, under the counters: it
+             belongs to this lecture, so it stays with it instead of printing a
+             truncated address the reader has to decode. */
+          (isEnded(s) || isCancelled(s) ? '' :
+            '<a class="splink" href="' + esc(spotStudentUrl()) + '" target="_blank" rel="noopener">' +
+            esc(ui('Open the student page', 'افتح صفحة الطالب')) + ICON_CHEV + '</a>') +
         '</section>' +
         drawCard +
-        (isEnded(s) || isCancelled(s) ? '' :
-          /* The link, in two pieces: the words stay whole, the address gives way
-             with an ellipsis when the screen is narrow. The address is the same
-             one in href and in the tooltip, so nothing is lost to the shortening
-             and a long press still copies the whole thing. */
-          '<a class="splink" href="' + esc(spotStudentUrl()) + '" target="_blank" rel="noopener" title="' + esc(spotStudentUrl()) + '">' +
-          '<span class="splink-label">' + esc(ui('Student page', 'صفحة الطالب')) + '</span> \u00b7 ' +
-          '<span class="splink-url" dir="ltr">' + esc(shortUrl(spotStudentUrl())) + '</span></a>') +
         (isEnded(s) || isCancelled(s) ? '' :
           '<button class="end" id="endBtn" type="button">' +
           '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l14 14M19 5L5 19" fill="none" stroke="' + C.danger + '" stroke-width="3" stroke-linecap="round"/></svg>' +
@@ -2677,7 +4314,7 @@
   /* Everything that is not the lecture he is running: the ones that ended, and
      the ones that were called off, each with its own final counts. */
   function renderArchive() {
-    var list = db.sessions.filter(function (s) { return isEnded(s) || isCancelled(s); });
+    var list = sessionsInScope().filter(function (s) { return isEnded(s) || isCancelled(s); });
     list.sort(function (a, b) { return String(b.field_2 + b.field_3).localeCompare(String(a.field_2 + a.field_3)); });
     var rows = list.map(function (s) {
       var expected = expectedIds(s);
@@ -2902,7 +4539,8 @@
         renderLive(s);
         return;
       }
-      openCancelSheet(s, function () { renderLive(s); });
+      if (isAdmin()) openCancelSheet(s, function () { renderLive(s); });
+      else openCancelRequestSheet(s, function () { renderLive(s); });
     });
     var eb = document.getElementById('endBtn');
     if (eb) eb.addEventListener('click', function () { endLecture(s); });
@@ -3136,10 +4774,10 @@
     }
     /* a roster with no lecture yet still belongs in the report */
     rostersMine().forEach(function (r) { group(String(r.id), r); });
-    (db.sessions || []).forEach(function (s) {
-      /* A doctor's report is his own lectures; an Admin or a Supervisor reads
-         the whole device. */
-      if (!seesEveryDoctor() && !myLecture(s)) return;
+    sessionsInScope().forEach(function (s) {
+      /* One rule for every report: an Admin reads every department, a
+         Supervisor his own department, a Doctor his own lectures. */
+      if (!inScope(s)) return;
       var rid = String(s.rosterId || '');
       var roster = rid ? rosterById(rid) : null;
       if (rid && !roster) {
@@ -3216,7 +4854,7 @@
   }
   function accUniq(fn) {
     var seen = {}, out = [];
-    (db.sessions || []).forEach(function (s) {
+    sessionsInScope().forEach(function (s) {
       var v = fn(s);
       if (v && !seen[v]) { seen[v] = 1; out.push(v); }
     });
@@ -3228,7 +4866,7 @@
 
   function accCompute() {
     var rows = {}, cancelled = [], never = [], dates = [], heldCount = 0;
-    (db.sessions || []).forEach(function (s) {
+    sessionsInScope().forEach(function (s) {
       if (accFilter.month && accMonthKey(s) !== accFilter.month) return;
       var course = sessionCourse(s) || ui('No course', 'بدون كورس');
       if (accFilter.course && course !== accFilter.course) return;
@@ -3292,9 +4930,11 @@
     return '<header class="acc-head">' +
       '<div class="acc-brand">' + brandMark +
         '<div class="acc-names"><b>' + esc(instName) + '</b>' +
-          (String(PRODUCT.name || '').trim() && String(PRODUCT.name).trim() !== facultyName()
-            ? '<span>' + esc(PRODUCT.name) + (appVersion() ? ' ' + esc(appVersion()) : '')
-            : (appVersion() ? '<span>' + esc(appVersion()) + '</span>' : '')) +
+          /* The report's head names the release, not the build number: the
+             product's own name belongs in the app, and a build number that
+             changes with every deploy is no use on a document a reviewer
+             keeps. */
+          '<span>' + esc(releaseLabel()) + '</span>' +
         '</div>' +
       '</div>' +
       '<h1>' + esc(o.title) + '</h1>' +
@@ -3375,7 +5015,7 @@
 
   /* Every lecture on the device, as a register. */
   function registerDoc() {
-    var items = db.sessions.slice().sort(function (a, b) {
+    var items = sessionsInScope().slice().sort(function (a, b) {
       if (a.field_2 !== b.field_2) return String(b.field_2 || '').localeCompare(String(a.field_2 || ''));
       return b.Id - a.Id;
     });
@@ -3466,7 +5106,7 @@
 
   /* Every student on the device, with the absence that the badge colours. */
   function studentsDoc() {
-    var heldList = (db.sessions || []).filter(sessionHeld);
+    var heldList = sessionsInScope().filter(sessionHeld);
     var per = {};
     heldList.forEach(function (s) {
       var there = {};
@@ -3533,7 +5173,7 @@
        one, then that student's practical total, next to the overall figure the
        activity table already carries. */
     var practicalDays = function () {
-      var list = (db.sessions || []).filter(function (s) { return sessionHeld(s) && activityKind(s) === 'practical'; });
+      var list = sessionsInScope().filter(function (s) { return sessionHeld(s) && activityKind(s) === 'practical'; });
       if (!list.length) return '';
       var rows = [];
       all.forEach(function (st) {
@@ -3707,7 +5347,7 @@
     return (sessionCourse(s) || ui('No course', 'بدون كورس')) === course;
   }
   function courseSessions(course) {
-    return (db.sessions || []).filter(function (s) { return inCourse(s, course); });
+    return sessionsInScope().filter(function (s) { return inCourse(s, course); });
   }
   function minutesOf(hm) {
     var p = String(hm || '').split(':');
@@ -4134,8 +5774,8 @@
         '<section class="card">' +
           '<p class="cstat">' + esc(ui('Recorded', 'المسجّل')) + '</p>' +
           '<div class="typecounts">' + LEC_TYPES.map(function (t) {
-            return '<div class="tc"><b>' + Object.keys(doneByType[t.id] || {}).length + '</b>' +
-              '<span>' + esc(typeName(t.id)) + '</span></div>';
+            return '<div class="tc"><span>' + esc(typeName(t.id)) + '</span>' +
+              '<b>' + Object.keys(doneByType[t.id] || {}).length + '</b></div>';
           }).join('') + '</div>' +
           '<p class="cline">' + esc(ui('Recorded by you on this device.', 'مسجّلة باسمك على الجهاز ده.')) + '</p>' +
         '</section>' : '') +
@@ -4199,8 +5839,230 @@
     return String(s.dept || s.deptAr || '');
   }
 
+  /* lang: the language the rows were named in. A lecture's name is built when
+     the rows are read, so a change of language has to read them again or the
+     cards keep the old language. */
+  var dayRep = { day: '', rows: null, windows: [], err: '', busy: false, local: false, lang: '', noDept: false };
+
+  function dayRepLocalRows(day) {
+    var rows = [];
+    sessionsInScope().forEach(function (s) {
+      if (String(s.field_2 || '') !== day) return;
+      var present = {};
+      attendanceFor(s.Id).forEach(function (a) { present[String(a.field_1 || '').trim()] = a; });
+      var ids = expectedIds(s);
+      if (!ids.length) ids = Object.keys(present);
+      ids.forEach(function (id) {
+        var a = present[String(id)];
+        var st = studentById(id);
+        rows.push({
+          lecture: sessionName(s), doctor: ((db.me && db.me.name) || ''), studentId: String(id),
+          name: (st && st.Title) || '', status: a ? 'present' : 'absent',
+          time: a && a.field_3 ? String(a.field_3) : ''
+        });
+      });
+      Object.keys(present).forEach(function (id) {
+        if (ids.indexOf(id) >= 0) return;
+        var a = present[id], st = studentById(id);
+        rows.push({ lecture: sessionName(s), doctor: ((db.me && db.me.name) || ''), studentId: String(id),
+          name: (st && st.Title) || '', status: 'present', time: a && a.field_3 ? String(a.field_3) : '' });
+      });
+    });
+    /* The doctor reads this list to see who came, so the present sit on top and
+       the absent follow, each group in the roster's own order. */
+    rows.sort(function (x, y) {
+      var px = x.status === 'present' ? 0 : 1, py = y.status === 'present' ? 0 : 1;
+      if (px !== py) return px - py;
+      return String(x.studentId).localeCompare(String(y.studentId), undefined, { numeric: true });
+    });
+    return rows;
+  }
+
+  function dayRepLoad(day, after) {
+    dayRep.day = day; dayRep.err = ''; dayRep.busy = true;
+    if (after) after();
+    var done = function (rows, local) {
+      dayRep.rows = rows; dayRep.local = local; dayRep.busy = false; dayRep.lang = I18N.lang();
+      if (after) after();
+    };
+    /* The self registration's windows for the day, unfiltered: the open one is
+       the app's business, a closed one still explains the lecture. */
+    dayRep.windows = [];
+    cloudGet('regstate', whoParam()).then(function (j) {
+      var list = (j && (j.windows || (j.window ? [j.window] : []))) || [];
+      dayRep.windows = list;
+      if (route.name === 'day' && dayRep.rows) renderDayReports();
+    }).catch(function () { });
+    cloudGet('attendance', whoParam() + '&date=' + encodeURIComponent(day)).then(function (j) {
+      if (!j || !j.ok) throw new Error((j && j.error) || 'refused');
+      /* The sheet cuts a Supervisor's read to his own department already. The
+         same cut is made here as well, so a server that answered more than it
+         should still cannot put another department's lecture on his screen. */
+      dayRep.noDept = !!j.noDepartment;
+      done((j.rows || []).filter(rowInScope), false);
+    }).catch(function (e) {
+      dayRep.err = String((e && e.message) || '');
+      done(dayRepLocalRows(day), true);
+    });
+  }
+
+  /* The rows of one day, grouped into lectures, with the self registration's
+     own window beside each one. */
+  function dayRepLectures(day) {
+    var rows = dayRep.rows || [];
+    var by = {};
+    var order = [];
+    rows.forEach(function (r) {
+      var k = String(r.lecture || '').toLowerCase();
+      if (!by[k]) { by[k] = { name: r.lecture || '', doctor: r.doctor || '', rows: [] }; order.push(k); }
+      by[k].rows.push(r);
+    });
+    var windows = (dayRep.windows || []);
+    var out = order.map(function (k) {
+      var l = by[k];
+      var win = null;
+      for (var i = 0; i < windows.length; i++) {
+        var w = windows[i];
+        if (String(w.course || '').toLowerCase() === String(l.name || '').toLowerCase() && String(w.date || '') === day) { win = w; break; }
+      }
+      var present = l.rows.filter(function (r) { return String(r.status).toLowerCase() === 'present'; }).length;
+      return { name: l.name, doctor: l.doctor, rows: l.rows, win: win, present: present, absent: l.rows.length - present };
+    });
+    /* Opened and nobody registered: the lecture belongs to the day with a zero. */
+    windows.forEach(function (w) {
+      if (String(w.date || '') !== day) return;
+      var name = String(w.course || '');
+      /* A window that carries no rows of its own is only worth a card when the
+         day has nothing else: otherwise the same lecture is already in the list
+         under the name this device gave it, and a second empty card appears. */
+      if (!name || out.length) return;
+      for (var i = 0; i < out.length; i++) {
+        if (String(out[i].name || '').toLowerCase() === name.toLowerCase()) return;
+      }
+      out.push({ name: name, doctor: w.doctor || '', rows: [], win: w, present: 0, absent: 0 });
+    });
+    out.sort(function (a, b) {
+      var wa = (a.win && a.win.opensAt) || '', wb = (b.win && b.win.opensAt) || '';
+      if (wa !== wb) return String(wa).localeCompare(String(wb));
+      return String(a.name).localeCompare(String(b.name));
+    });
+    return out;
+  }
+
+  function dayRepState(l) {
+    if (!l.win) return { cls: 'none', label: ui('Doctor check-in', 'تسجيل من الدكتور') };
+    var now = Date.now();
+    var o = Date.parse(l.win.opensAt || ''), c = Date.parse(l.win.closesAt || '');
+    if (o && c && now >= o && now < c) return { cls: 'open', label: ui('Open now', 'مفتوحة الآن') };
+    return { cls: 'closed', label: ui('Closed', 'مقفلة') };
+  }
+
+  function renderDayReports() {
+    if (dayRep.rows && dayRep.lang && dayRep.lang !== I18N.lang()) { dayRep.rows = null; }
+    if (!canReport()) {
+      toast(ui('The day reports are for an Admin or a Supervisor', 'كشوف اليوم للأدمن أو السوبيرفايزر'), 'err');
+      return renderSettings();
+    }
+    var day = dayRep.day || todayISO();
+    var list = dayRep.rows ? dayRepLectures(day) : null;
+    var present = 0, absent = 0;
+    (list || []).forEach(function (l) { present += l.present; absent += l.absent; });
+    var pctOf = function (n, d) { return d ? Math.round(n / d * 100) + '%' : '—'; };
+    /* The label sits over the figure: the card is read as "present: 7", the
+       name first and the number under it, both centred in the card. */
+    var stat = function (n, label) {
+      return '<div class="dstat"><span>' + esc(label) + '</span><b>' + esc(String(n)) + '</b></div>';
+    };
+    var card = function (l) {
+      var st = dayRepState(l);
+      var when = l.win ? (fmtClock(l.win.opensAt) + (l.win.closesAt ? ' – ' + fmtClock(l.win.closesAt) : '')) : '';
+      /* Present above absent: this list is read to see who came. Inside each group
+       the check-in time orders the row, and an absent row has no time at all,
+       which is why sorting by time alone put the absent on top. */
+      var rows = l.rows.slice().sort(function (a, b) {
+        var pa = String(a.status).toLowerCase() === 'present' ? 0 : 1;
+        var pb = String(b.status).toLowerCase() === 'present' ? 0 : 1;
+        if (pa !== pb) return pa - pb;
+        return String(a.time || '').localeCompare(String(b.time || ''));
+      });
+      return '<section class="dlect">' +
+        '<div class="dhead">' +
+          '<div class="dtop"><h2>' + esc(l.name) + '</h2><div class="dchips">' +
+            '<span class="dchip ok">' + esc(ui('Present ', 'حاضر ')) + l.present + '</span>' +
+            '<span class="dchip bad">' + esc(ui('Absent ', 'غايب ')) + l.absent + '</span>' +
+            '<span class="dchip">' + pctOf(l.present, l.present + l.absent) + '</span>' +
+          '</div></div>' +
+          '<p class="dmeta"><span class="dstate ' + st.cls + '">' + esc(st.label) + '</span>' +
+            (l.doctor ? '<span>' + esc(l.doctor) + '</span>' : '') +
+            (when ? '<span>' + esc(when) + '</span>' : '') + '</p>' +
+        '</div>' +
+        (rows.length
+          ? '<table class="dtable"><thead><tr><th>' + esc(ui('Student', 'الطالب')) + '</th><th>' + esc(ui('ID', 'الرقم')) +
+            '</th><th>' + esc(ui('Status', 'الحالة')) + '</th><th>' + esc(ui('Time', 'الوقت')) + '</th></tr></thead><tbody>' +
+            rows.map(function (r) {
+              return '<tr><td class="dname">' + esc(r.name || '—') + '</td><td class="dnum">' + esc(r.studentId) +
+                '</td><td>' + esc(String(r.status).toLowerCase() === 'present' ? ui('Present', 'حاضر') : ui('Absent', 'غايب')) +
+                '</td><td class="dnum">' + esc(fmtClock(r.time || '')) + '</td></tr>';
+            }).join('') + '</tbody></table>'
+          : '') +
+        '</section>';
+    };
+    app.innerHTML =
+      '<main class="screen sheets dayrep">' +
+        '<div class="topbar">' +
+          '<a class="back" data-nav="settings" href="#" aria-label="Back">' + ICON_BACK + '</a>' +
+          '<div class="head-text"><h1>' + esc(ui('Reports by day', 'الكشوف باليوم')) + '</h1>' +
+            '<p>' + esc(deptScopeLine() || ui('The day\u2019s lectures and how each one stands', 'محاضرات اليوم وحالة كل واحدة')) + '</p></div>' +
+        '</div>' +
+        '<div class="dbar">' +
+          '<button class="dbtn" id="dPrev" type="button" aria-label="previous day">\u2039</button>' +
+          '<input type="date" id="dDate" value="' + esc(day) + '">' +
+          '<button class="dbtn" id="dNext" type="button" aria-label="next day">\u203a</button>' +
+          '<button class="dbtn primary" id="dToday" type="button">' + esc(ui('Today', 'النهاردة')) + '</button>' +
+        '</div>' +
+        '<div class="dwrap">' +
+        (dayRep.noDept
+          ? '<p class="dnote">' + esc(ui('Your row in the Doctors tab has no department yet, so there is nothing to report. Ask the admin to set it.',
+            'صفك في تاب الدكاترة مفيهوش قسم لسه، فمفيش حاجة تتعرض. اطلب من الأدمن يحدده.')) + '</p>' : '') +
+        (dayRep.local && dayRep.rows
+          ? '<p class="dnote">' + esc(ui('No connection to the sheet: this is the record on this phone.',
+            'مفيش اتصال بالشيت: ده السجل اللي على الموبايل.')) + '</p>' : '') +
+        (list
+          ? '<div class="dstats">' + stat(list.length, list.length === 1 ? ui('Lecture', 'محاضرة') : ui('Lectures', 'محاضرات')) + stat(present, ui('Present', 'حاضر')) +
+            stat(absent, ui('Absent', 'غايب')) + stat(pctOf(present, present + absent), ui('Attendance', 'نسبة الحضور')) + '</div>' +
+            (list.length ? list.map(card).join('')
+              : '<div class="dempty">' + esc(ui('No lectures on this day', 'مفيش محاضرات في اليوم ده')) + '</div>')
+          : '<div class="dempty">' + esc(ui('Reading the day\u2026', 'بيقرا اليوم…')) + '</div>') +
+        printBar('dayPrint') +
+        '</div>' +
+      '</main>';
+    var go = function (d) { dayRepLoad(d, function () { renderDayReports(); }); };
+    var pv = document.getElementById('dPrev');
+    if (pv) pv.addEventListener('click', function () { go(dayRepShift(dayRep.day || day, -1)); });
+    var nx = document.getElementById('dNext');
+    if (nx) nx.addEventListener('click', function () { go(dayRepShift(dayRep.day || day, 1)); });
+    var td = document.getElementById('dToday');
+    if (td) td.addEventListener('click', function () { go(todayISO()); });
+    var dt = document.getElementById('dDate');
+    if (dt) dt.addEventListener('change', function () { if (dt.value) go(dt.value); });
+    if (!dayRep.rows && !dayRep.busy) go(day);
+    bindPrint();
+    /* The header's bell, language and theme are mounted by go(); this screen
+       draws itself again when the day arrives, so it mounts them again. */
+    mountTopActions();
+  }
+
+  function dayRepShift(day, n) {
+    var d = new Date(String(day) + 'T12:00:00');
+    if (isNaN(d.getTime())) return todayISO();
+    d.setDate(d.getDate() + n);
+    var m = d.getMonth() + 1, dd = d.getDate();
+    return d.getFullYear() + '-' + (m < 10 ? '0' : '') + m + '-' + (dd < 10 ? '0' : '') + dd;
+  }
+
+
   function renderSheets() {
-    var items = db.sessions.slice().sort(function (a, b) {
+    var items = sessionsInScope().slice().sort(function (a, b) {
       if (a.field_2 !== b.field_2) return String(b.field_2 || '').localeCompare(String(a.field_2 || ''));
       return b.Id - a.Id;
     });
@@ -4215,7 +6077,10 @@
           (sessionDept(s) ? ' &middot; ' + esc(sessionDept(s)) : '') + '</p>' +
         '<p class="sub2">' + n + ' of ' + total + ' present</p></div>' +
         (isCancelled(s) ? '<span class="pill upcoming">Cancelled</span>' :
-          (isEnded(s) ? '<span class="pill upcoming">Ended</span>' : '<span class="pill open"><i class="dot"></i>LIVE</span>')) +
+          ((cancelReqGet(s.Id) || {}).status === 'pending'
+            ? '<span class="pill waiting" title="' + esc((cancelReqGet(s.Id) || {}).reason || '') + '">' +
+              esc(ui('Cancellation requested', 'طلب إلغاء')) + '</span>'
+            : (isEnded(s) ? '<span class="pill upcoming">Ended</span>' : '<span class="pill open"><i class="dot"></i>LIVE</span>'))) +
         ICON_CHEV + '</a>' +
         cancelBtnHtml(s, 'listcancel') +
         (isAdmin() ? '<button class="delrow listdel" data-delsession="' + s.Id + '" type="button" aria-label="Delete lecture">' + ICON_TRASH + '</button>' : '') +
@@ -4317,9 +6182,24 @@
            keeps the record and can be undone. Deleting a lecture outright stays
            on the attendance list, beside the trash, for an Admin only. */
         (canCancelLecture(s)
-          ? '<button class="cancel-lect sheet-cancel' + (isCancelled(s) ? ' on' : '') + '" id="cancelBtn" type="button">' +
-            (isCancelled(s) ? ICON_UNDO : ICON_NOENTRY) +
-            '<span>' + esc(isCancelled(s) ? ui('Restore lecture', 'رجّع المحاضرة') : ui('Cancel lecture', 'الغِ المحاضرة')) + '</span></button>'
+          ? (function () {
+            var req = cancelReqGet(s.Id);
+            if (!isAdmin() && req && req.status === 'pending') {
+              return '<p class="cancelwaiting">' + esc(ui('Cancellation requested \u2014 waiting for the Admin',
+                'طلب إلغاء \u2014 مستني موافقة الأدمن')) +
+                (req.reason ? '<br><b>' + esc(ui('Reason: ', 'السبب: ')) + esc(req.reason) + '</b>' : '') + '</p>';
+            }
+            if (!isAdmin() && req && req.status === 'rejected') {
+              return '<p class="cancelwaiting rejected">' + esc(ui('The Admin rejected the cancellation',
+                'الأدمن رفض طلب الإلغاء')) + (req.note ? ' \u00b7 ' + esc(req.note) : '') + '</p>' +
+                '<button class="cancel-lect sheet-cancel" id="cancelBtn" type="button">' + ICON_NOENTRY +
+                '<span>' + esc(ui('Request cancellation', 'طلب إلغاء المحاضرة')) + '</span></button>';
+            }
+            return '<button class="cancel-lect sheet-cancel' + (isCancelled(s) ? ' on' : '') + '" id="cancelBtn" type="button">' +
+              (isCancelled(s) ? ICON_UNDO : ICON_NOENTRY) +
+              '<span>' + esc(isCancelled(s) ? ui('Restore lecture', 'رجّع المحاضرة')
+                : (isAdmin() ? ui('Cancel lecture', 'الغِ المحاضرة') : ui('Request cancellation', 'طلب إلغاء المحاضرة'))) + '</span></button>';
+          })()
           : '') +
         lectureDoc(s) +
       '</main>';
@@ -4349,7 +6229,8 @@
         renderSheet(sessionById(s.Id) || s);
         return;
       }
-      openCancelSheet(s, function () { renderSheet(sessionById(s.Id) || s); });
+      if (isAdmin()) openCancelSheet(s, function () { renderSheet(sessionById(s.Id) || s); });
+      else openCancelRequestSheet(s, function () { renderSheet(sessionById(s.Id) || s); });
     });
     bindPrint();
   }
@@ -4495,7 +6376,9 @@
       levels.map(function (v) {
         return chip(v, levelFilter === v, ui('Level ' + v, 'الفرقة ' + v), byLevel(v));
       }).join('') +
-      chip('~none', levelFilter === '~none', ui('Unassigned', 'غير محدّد'), byLevel('~none'));
+      (byLevel('~none') || levelFilter === '~none'
+        ? chip('~none', levelFilter === '~none', ui('Unassigned', 'غير محدّد'), byLevel('~none'))
+        : '');
     var options = function (cur) {
       return '<option value=""' + (cur ? '' : ' selected') + '>' + esc(ui('\u2014 none', '\u2014 بدون')) + '</option>' +
         levels.map(function (v) {
@@ -4578,7 +6461,8 @@
         out.push([String(st.field_1 || ''), String(st.Title || ''), studentLevel(st),
           String(st.group || ''), String(st.QRCode || st.field_2 || '')]);
       });
-      downloadXlsx(out, 'Students', 'students-' + (levelFilter && levelFilter !== '~none' ? levelFilter.replace(/[^a-z0-9]+/gi, '-') + '-' : '') + 'sigmatrack.xlsx');
+      var lvl = fileSafeName(levelFilter && levelFilter !== '~none' ? levelFilter : '');
+      downloadXlsx(out, 'Students', 'students-' + (lvl ? lvl + '-' : '') + 'sigmatrack.xlsx');
     });
     bindPrint();
   }
@@ -4627,6 +6511,18 @@
 
   function sheetNameFor(v) {
     return String(v || 'Sheet1').replace(/[\\\/\?\*\[\]:]/g, ' ').slice(0, 31) || 'Sheet1';
+  }
+
+  /* A file name the browser keeps whole: the Arabic (or any other script) stays
+     as it is written, and only what a file system refuses becomes a dash. */
+  function fileSafeName(v) {
+    return String(v == null ? '' : v)
+      .replace(/[\\\/:*?"<>|\u0000-\u001f]+/g, '-')
+      .replace(/\s*-\s*/g, '-')
+      .replace(/\s+/g, ' ')
+      .replace(/-{2,}/g, '-')
+      .replace(/^[\s.\-]+|[\s.\-]+$/g, '')
+      .slice(0, 80);
   }
 
   /* Several sheets in one file: used by "Download everything first". */
@@ -4702,10 +6598,11 @@
       rows.push([
         String(s.field_1 || ''), String(s.courseCode || ''), String(s.courseName || sessionCourse(s) || ''),
         String(sessionDept(s)), String(s.field_2 || ''), String(s.DoctorName || ''), String(s.Title || ''),
-        String(st.field_1), String(st.Title), a ? 'Present' : 'Absent', a ? String(a.field_3 || '') : ''
+        String(st.field_1), String(st.Title), a ? 'Present' : 'Absent', a ? clockCell(a.field_3) : ''
       ]);
     });
-    var file = String(s.field_1 || 'sheet').replace(/[^a-z0-9]+/gi, '-') + '_' + (s.field_2 || '') + '_' + (s.Title || '') + '.xlsx';
+    var named = [s.field_1, s.field_2, s.Title].map(fileSafeName).filter(function (x) { return x; });
+    var file = (named.join('_') || 'attendance') + '.xlsx';
     downloadXlsx(rows, s.field_1 || 'Attendance', file);
     toast('Sheet exported', 'ok');
   }
@@ -4812,7 +6709,7 @@
   function recordedByType() {
     var key = lecturerKey();
     var out = { lecture: {}, section: {}, lab: {}, practical: {} };
-    (db.sessions || []).forEach(function (s) {
+    sessionsInScope().forEach(function (s) {
       if (sessionLecturer(s) !== key) return;
       /* the stored type and day first; the name is only a fallback for records
          made before those fields existed */
@@ -5357,7 +7254,7 @@
       store.forEach(function (s) {
         s.items.forEach(function (i) {
           rows.push([String(s.lecture || ''), String(s.date || ''), String(s.doctor || ''), String(s.session || ''),
-            String(i.id || ''), String(i.name || ''), String(i.status || ''), String(i.time || '')]);
+            String(i.id || ''), String(i.name || ''), String(i.status || ''), clockCell(i.time)]);
         });
       });
       downloadXlsx(rows, 'Merged attendance', 'attendance-merged.xlsx');
@@ -5970,7 +7867,7 @@
   /* ---------------- settings screen ---------------- */
   var dangerConfirm = false;
   var switchConfirm = false;
-  var team = { loaded: false, loading: false, list: [], error: '', edit: '', busy: false };
+  var team = { loaded: false, loading: false, list: [], error: '', edit: '', editDept: '', busy: false };
   /* The team list starts closed: Settings stays short, and the names are one
      tap away. It stays open for the rest of the visit once opened. */
   var teamOpen = false;
@@ -5985,9 +7882,17 @@
       : (m.name ? 'No Doctor ID \u00b7 not verified' : 'Sign in with your Doctor ID');
 
     if (!confirming) {
+      /* A Supervisor's card says which department his reports cover, so he can
+         see the scope without opening a report to find it. */
+      var deptLine = (verified && roleOf() === 'Supervisor')
+        ? '<p class="cline">' + esc(myDepartment()
+            ? ui('Department: ' + myDepartment(), 'القسم: ' + myDepartment())
+            : ui('No department is set yet: ask the admin to fill it in.', 'مفيش قسم متحدد لسه: اطلب من الأدمن يكتبه.')) + '</p>'
+        : '';
       return '<section class="cloudcard doccard">' +
         '<p class="cstat' + (verified ? '' : ' off') + '">' + esc(who) + '</p>' +
         '<p class="cline">' + esc(line) + '</p>' +
+        deptLine +
         '<div class="dacts"><button class="cbtn ghost" id="switchDoctor" type="button">Switch doctor</button></div>' +
         '</section>';
     }
@@ -6023,20 +7928,25 @@
      the students list, each on its own sheet. */
   function downloadEverything() {
     var lec = [['Lecture', 'Date', 'Doctor', 'Start', 'End', 'Present', 'Students']];
-    db.sessions.slice().sort(function (a, b) {
+    sessionsInScope().sort(function (a, b) {
       if (a.field_2 !== b.field_2) return String(b.field_2 || '').localeCompare(String(a.field_2 || ''));
       return b.Id - a.Id;
     }).forEach(function (s) {
       var ids = expectedIds(s);
       lec.push([String(s.field_1 || ''), String(s.field_2 || ''), String(s.DoctorName || ''),
-        String(s.field_3 || ''), String(s.field_4 || ''), presentCount(attendanceFor(s.Id), ids), ids.length]);
+        clockCell(s.field_3), clockCell(s.field_4), presentCount(attendanceFor(s.Id), ids), ids.length]);
     });
 
     var att = [['Lecture', 'Date', 'Doctor', 'Session', 'ID', 'Name', 'Status', 'Time']];
+    /* Only the check-ins of the lectures this reader may see: the file is the
+       same scope as the screens it is exported from. */
+    var visible = {};
+    sessionsInScope().forEach(function (s) { visible[String(s.Id)] = 1; });
     db.attendance.slice().sort(function (a, b) { return (a.Id || 0) - (b.Id || 0); }).forEach(function (a) {
       var s = sessionById(sessionOfKey(a.SessionStudentKey)) || {};
+      if (!visible[String(s.Id)]) return;
       att.push([String(s.field_1 || ''), String(s.field_2 || ''), String(s.DoctorName || ''), String(s.Id || ''),
-        String(a.field_1 || ''), String(a.field_2 || ''), String(a.field_4 || ''), String(a.field_3 || '')]);
+        String(a.field_1 || ''), String(a.field_2 || ''), String(a.field_4 || ''), clockCell(a.field_3)]);
     });
 
     var stu = [['ID', 'Name', 'QR code']];
@@ -6054,7 +7964,7 @@
   }
 
   function downloadCard() {
-    var lec = db.sessions.length, stu = db.students.length;
+    var lec = sessionsInScope().length, stu = db.students.length;
     if (!lec && !stu) return '';
     return '<section class="cloudcard">' +
       '<p class="cstat">Keep a copy</p>' +
@@ -6161,6 +8071,86 @@
       toast((e && e.message) || 'Could not reach the sheet', 'err');
       renderSettings();
     });
+  }
+
+  /* The department a doctor belongs to. It is what a Supervisor's reports are
+     scoped by, so an Admin sets it here, in the Doctors tab's Department cell. */
+  function cloudSetDepartment(targetId, department) {
+    var u = cloudUrl();
+    if (!u) return Promise.reject(new Error('No link saved'));
+    var payload = { action: 'department', actorId: (db.me && db.me.id) || '', doctorId: targetId, department: department };
+    var body = JSON.stringify(payload);
+    var join = u.indexOf('?') < 0 ? '?' : '&';
+    return cloudFetch(u, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: body })
+      .then(looseJson)
+      .catch(function () {
+        return cloudFetch(u + join + 'action=department&id=' + encodeURIComponent((db.me && db.me.id) || '') +
+          '&doctorId=' + encodeURIComponent(targetId) + '&department=' + encodeURIComponent(department) +
+          '&data=' + encodeURIComponent(body), { method: 'GET' }).then(looseJson);
+      });
+  }
+
+  function setDepartment(id, department) {
+    if (team.busy) return;
+    team.busy = true;
+    cloudSetDepartment(id, department).then(function (j) {
+      team.busy = false;
+      if (j && j.ok && j.doctors) {
+        team.list = j.doctors;
+        team.editDept = '';
+        j.doctors.forEach(function (d) {
+          if (db.me && d.id === db.me.id) meSet(Object.assign({}, db.me, { department: d.department || '' }));
+        });
+        renderSettings();
+        toast(department ? 'Department saved: ' + department : 'Department cleared', 'ok');
+        return;
+      }
+      toast((j && j.error) || 'Could not save the department', 'err');
+      renderSettings();
+    }, function (e) {
+      team.busy = false;
+      toast((e && e.message) || 'Could not reach the sheet', 'err');
+      renderSettings();
+    });
+  }
+
+  /* Every department already written on the team list, so the same one is
+     picked instead of typed twice with a different spelling. */
+  function deptChoices() {
+    var seen = {}, out = [];
+    (team.list || []).forEach(function (d) {
+      var v = String(d.department || '').trim();
+      if (v && !seen[v.toLowerCase()]) { seen[v.toLowerCase()] = 1; out.push(v); }
+    });
+    return out.sort();
+  }
+
+  /* The department picker rides over the screen, like the degree one: the same
+     sheet, with the departments already in use and a box for a new one. */
+  function departmentSheet() {
+    if (!team.editDept) return '';
+    var list = (team.list || []).concat(team.doctors || []);
+    var who = '', cur = '';
+    for (var i = 0; i < list.length; i++) {
+      if (list[i] && list[i].id === team.editDept) { who = list[i].name || list[i].id; cur = list[i].department || ''; break; }
+    }
+    var choices = deptChoices();
+    return '<div class="sheetwrap" role="dialog" aria-modal="true" aria-label="Department">' +
+      '<div class="sheetbg" data-deptcancel="1"></div>' +
+      '<div class="sheetbox">' +
+        '<h2>' + esc(ui('Department', 'القسم')) + '</h2>' +
+        '<p class="sheetsub">' + esc(who || team.editDept) + '</p>' +
+        choices.map(function (v) {
+          return '<button class="sheetopt' + (cur === v ? ' on' : '') + '" data-setdept="' + esc(team.editDept) +
+            '" data-deptvalue="' + esc(v) + '" type="button"><span>' + esc(v) + '</span>' +
+            (cur === v ? '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.4 4.4L19 6.6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>' : '') +
+            '</button>';
+        }).join('') +
+        '<label class="deptlab" for="deptIn">' + esc(ui('Or type a department', 'أو اكتب القسم')) + '</label>' +
+        '<input class="deptin" id="deptIn" type="text" autocomplete="off" value="' + esc(cur) + '" placeholder="' + esc(ui('Department', 'القسم')) + '">' +
+        '<button class="cbtn primary" id="deptSave" type="button">' + esc(ui('Save', 'حفظ')) + '</button>' +
+        '<button class="sheetcancel" data-deptcancel="1" type="button">' + esc(ui('Cancel', 'إلغاء')) + '</button>' +
+      '</div></div>';
   }
 
   /* Which groups one doctor teaches. Written to the Groups tab by the script;
@@ -6330,7 +8320,9 @@
   }
 
   var TITLE_LIST = ['Professor', 'Assistant Professor', 'Lecturer', 'Assistant Lecturer', 'Teaching Assistant'];
-  var ROLE_LIST = ['Admin', 'Supervisor', 'DeptHead', 'Doctor', 'Student'];
+  /* One role for the head of a department: Supervisor. A sheet that still says
+     DeptHead is read as Supervisor, so the list here never offers both. */
+  var ROLE_LIST = ['Admin', 'Supervisor', 'Doctor', 'Student'];
 
   /* Everyone in the Doctors tab, and the role each one carries. The admin
      changes a role here instead of opening the sheet. */
@@ -6368,12 +8360,16 @@
           : '<button class="tlive' + (d.live ? ' on' : '') + '" data-live="' + esc(d.id) + '" data-liveon="' + (d.live ? '1' : '0') + '" type="button" aria-label="Live now for ' + esc(d.name) + '">Live now ' + (d.live ? 'Yes' : 'No') + '</button>';
         var degreeBtn = '<button class="tdegree' + (d.title ? ' on' : '') + '" data-degree="' + esc(d.id) + '" type="button" aria-label="Degree for ' + esc(d.name) + '">' +
           (d.title ? esc(d.title) : 'Degree') + '</button>';
+        /* The department a Supervisor's reports are cut by. It sits beside the
+           degree because both are set per doctor, and neither changes a role. */
+        var deptBtn = '<button class="tdept' + (d.department ? ' on' : '') + '" data-dept="' + esc(d.id) + '" type="button" aria-label="Department for ' + esc(d.name) + '">' +
+          (d.department ? esc(d.department) : 'Department') + '</button>';
         var frozen = String(d.status || '') === 'Frozen';
         var statusChip = frozen ? '<span class="tchip r-frozen">Frozen</span>' : '';
         var statusBtn = mine
           ? ''
           : '<button class="tstat' + (frozen ? ' on' : '') + '" data-status="' + esc(d.id) + '" data-frozen="' + (frozen ? '1' : '0') + '" type="button" aria-label="' + (frozen ? 'Restore' : 'Freeze') + ' ' + esc(d.name) + '">' + (frozen ? 'Restore' : 'Freeze') + '</button>';
-        return '<li class="teamrow">' + head + '<div class="tchips">' + chip + statusChip + degreeBtn + liveBtn + statusBtn + '</div></li>';
+        return '<li class="teamrow">' + head + '<div class="tchips">' + chip + statusChip + deptBtn + degreeBtn + liveBtn + statusBtn + '</div></li>';
       }
       return '<li class="teamrow editing">' + head +
         '<div class="troles">' + ROLE_LIST.map(function (r) {
@@ -6695,27 +8691,32 @@
     return messages().filter(function (m) { return !m.read; }).length;
   }
   /* Light / dark, next to the messages bell. A tap overrides the phone. */
+  /* The button names the language it switches to in Latin capitals, the same on
+     both sides: a lone Arabic letter at this size read as a currency sign. */
   function languageBtn() {
     var other = I18N.lang() === 'ar' ? 'en' : 'ar';
     return '<button class="langbtn" id="langToggle" type="button" data-noi18n aria-label="' +
-      ui('Switch to Arabic', 'غيّر اللغة للإنجليزية') + '"><span lang="' + other + '" dir="' +
-      (other === 'en' ? 'ltr">EN' : 'rtl">ع') + '</span></button>';
+      ui('Switch to Arabic', 'غيّر اللغة للإنجليزية') + '"><span lang="en" dir="ltr">' +
+      (other === 'en' ? 'EN' : 'AR') + '</span></button>';
   }
 
   function changeLanguage(next, render, focusId, previousButton) {
     var restoreFocus = document.activeElement === previousButton;
     I18N.setLang(next);
     render();
+    if (demoOn()) mountDemoBar();
     if (restoreFocus) document.getElementById(focusId).focus({ preventScroll: true });
   }
 
+  /* Both icons sit in the button and the page's own theme decides which one is
+     seen. Drawing one icon in JavaScript meant a cold start, with the theme
+     already dark from the last visit, could paint the moon and leave it there:
+     the header is built before the theme reaches the page. */
   function themeBtn() {
-    var dark = document.documentElement.getAttribute('data-theme') === 'dark';
-    return '<button class="themebtn" id="themeToggle" type="button" aria-label="' +
-      (dark ? 'Switch to light' : 'Switch to dark') + '">' +
-      (dark
-        ? '<svg viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.6v2.2M12 19.2v2.2M2.6 12h2.2M19.2 12h2.2M5.4 5.4l1.6 1.6M17 17l1.6 1.6M5.4 18.6l1.6-1.6M17 7l1.6-1.6"/></g></svg>'
-        : '<svg viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20.4 14.6A8.6 8.6 0 0 1 9.4 3.6a8.6 8.6 0 1 0 11 11Z"/></g></svg>') +
+    return '<button class="themebtn" id="themeToggle" type="button" data-noi18n aria-label="' +
+      esc(ui('Switch the theme', 'بدّل الوضع')) + '">' +
+      '<span class="themebtn-icon themebtn-sun"><svg viewBox="2.6 2.6 18.8 18.8" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.41" stroke-linecap="round"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.6v2.2M12 19.2v2.2M2.6 12h2.2M19.2 12h2.2M5.4 5.4l1.6 1.6M17 17l1.6 1.6M5.4 18.6l1.6-1.6M17 7l1.6-1.6"/></g></svg></span>' +
+      '<span class="themebtn-icon themebtn-moon"><svg viewBox="3.7 3.6 16.7 16.7" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"><path d="M20.4 14.6A8.6 8.6 0 0 1 9.4 3.6a8.6 8.6 0 1 0 11 11Z"/></g></svg></span>' +
       '</button>';
   }
 
@@ -6953,7 +8954,7 @@
         (cloud.cfg.lastSync ? '<p class="cline">Last sync ' + esc(fmtWhen(cloud.cfg.lastSync)) + '</p>' : '') +
         (bad ? '<p class="cline">' + esc(cloud.cfg.lastError) + '</p>' : '');
     } else {
-      lines = '<p class="cline">Attendance stays on this device. To sync new check-ins, use the Web App link and App Key from your admin.</p>';
+      lines = '';
     }
 
     app.innerHTML =
@@ -6964,13 +8965,13 @@
         '</div>' +
         doctorCard(switchConfirm) +
         '<section class="cloudcard"><p class="cstat">Language</p>' +
-          '<p class="cline">Switch here or use EN / ع on Home. Names and lecture titles stay the same.</p>' +
+          '<p class="cline">' + esc(ui('Switch here, or use EN / ع on Home. Names and lecture titles stay the same.', 'غيّر اللغة من هنا أو من زر EN / ع في الرئيسية. أسماء الطلاب وعناوين المحاضرات بتفضل زي ما هي.')) + '</p>' +
           '<div class="cactions">' +
             '<button class="cbtn ' + (I18N.lang() === 'ar' ? 'primary' : 'ghost') + '" id="langAr" type="button" lang="ar" aria-pressed="' + (I18N.lang() === 'ar') + '">\u0627\u0644\u0639\u0631\u0628\u064a\u0629</button>' +
             '<button class="cbtn ' + (I18N.lang() === 'en' ? 'primary' : 'ghost') + '" id="langEn" type="button" lang="en" aria-pressed="' + (I18N.lang() === 'en') + '">English</button>' +
           '</div></section>' +
         '<section class="cloudcard"><p class="cstat">Dark mode</p>' +
-          '<p class="cline">Use the moon or sun on Home, or follow the phone here. The choice stays on this device.</p>' +
+          '<p class="cline">' + esc(ui('Follow the phone, or pick Light or Dark. The choice stays on this device.', 'حسب الموبايل، أو اختار فاتح أو ليلي. الاختيار بيتحفظ على الجهاز ده.')) + '</p>' +
           '<div class="cactions">' +
             '<button class="cbtn ' + (I18N.theme() === 'auto' ? 'primary' : 'ghost') + '" id="themeAuto" type="button">Follow the phone</button>' +
             '<button class="cbtn ' + (I18N.theme() === 'light' ? 'primary' : 'ghost') + '" id="themeLight" type="button">Light</button>' +
@@ -6978,6 +8979,18 @@
           '</div></section>' +
         (isAdmin() ? requireCard() : '') +
         (isAdmin() ? teamCard() : '') +
+        (isAdmin() ? '<ul class="setlist">' +
+          '<li><a class="rowcard" data-nav="cancels" href="#"><span class="chip">' + ICON_NOENTRY + '</span>' +
+            '<div class="txt"><h2>' + esc(ui('Cancellation requests', 'طلبات الإلغاء')) +
+              (cancelPendingList().length ? ' <span class="badge">' + cancelPendingList().length + '</span>' : '') +
+            '</h2><p>' + esc(ui('A doctor asks for a lecture to be cancelled, and you approve or reject.',
+              'الدكتور بيطلب إلغاء محاضرة، وإنت توافق أو ترفض.')) +
+            '</p></div>' + ICON_CHEV + '</a></li>' +
+          '<li><a class="rowcard" data-nav="now" href="#"><span class="chip">' + ICON_NOW + '</span>' +
+            '<div class="txt"><h2>' + esc(ui('Live lectures now', 'محاضرات شغالة دلوقتي')) + '</h2><p>' +
+              esc(ui('Every doctor with a lecture running right now, and the last check-in from each.',
+                'محاضرات كل الدكاترة الشغالة دلوقتي، وآخر تسجيل من كل دكتور.')) +
+            '</p></div>' + ICON_CHEV + '</a></li></ul>' : '') +
         '<section class="cloudcard"><p class="cstat ' + cls + '">' + esc(status) + '</p>' + lines +
           (on ? '<p class="cline">' + esc(hostOf(cloudUrl())) + '</p><p class="cline">Disconnecting keeps lectures on this device. To reconnect to a protected sheet, use its App Key.</p>' : '') +
           /* The buttons change what this phone does with the sheet, so they are
@@ -7016,6 +9029,11 @@
         '<ul class="setlist">' +
           '<li><a class="rowcard" data-nav="rosters" href="#"><span class="chip">' + ICON_DOC + '</span>' +
             '<div class="txt"><h2>Rosters</h2><p>A lecture uses its saved roster. With no roster, it uses the student list on this device.</p></div>' + ICON_CHEV + '</a></li>' +
+          /* The day report reads the whole sheet for a day. A doctor's own day
+             is his lecture list, so the row is not offered to him. */
+          (canReport() ? '<li><a class="rowcard" data-nav="day" href="#"><span class="chip">' + ICON_DOC + '</span>' +
+            '<div class="txt"><h2>' + esc(ui('Reports by day', 'الكشوف باليوم')) + '</h2>' +
+            '<p>' + esc(ui('Every lecture on a day, and how each one stands', 'محاضرات اليوم وحالة كل واحدة')) + '</p></div></a></li>' : '') +
           '<li><a class="rowcard" data-nav="report" href="#"><span class="chip">' + ICON_DOC + '</span>' +
             '<div class="txt"><h2>Term report</h2><p>Compare recorded attendance by roster on this device. Cancelled and unrecorded lectures are listed separately. There is no date filter.</p></div>' + ICON_CHEV + '</a></li>' +
           '<li><a class="rowcard" data-nav="accredit" href="#"><span class="chip">' + ICON_DOC + '</span>' +
@@ -7036,6 +9054,7 @@
         '<p class="cnote">' + esc(PRODUCT.name || 'SigmaTrack') +
           (appVersion() ? ' ' + esc(appVersion()) : '') + '</p>' +
         degreeSheet() +
+        departmentSheet() +
       '</main>';
 
     var langAr = document.getElementById('langAr');
@@ -7136,6 +9155,25 @@
         team.editDegree = team.editDegree === id ? '' : id;
         renderSettings();
       });
+    });
+    [].slice.call(app.querySelectorAll('[data-dept]')).forEach(function (b) {
+      b.addEventListener('click', function () {
+        team.editDept = b.getAttribute('data-dept');
+        renderSettings();
+      });
+    });
+    [].slice.call(app.querySelectorAll('[data-setdept]')).forEach(function (b) {
+      b.addEventListener('click', function () {
+        setDepartment(b.getAttribute('data-setdept'), b.getAttribute('data-deptvalue'));
+      });
+    });
+    [].slice.call(app.querySelectorAll('[data-deptcancel]')).forEach(function (b) {
+      b.addEventListener('click', function () { team.editDept = ''; renderSettings(); });
+    });
+    var deptSave = document.getElementById('deptSave');
+    if (deptSave) deptSave.addEventListener('click', function () {
+      var inp = document.getElementById('deptIn');
+      setDepartment(team.editDept, inp ? String(inp.value || '').trim() : '');
     });
     [].slice.call(app.querySelectorAll('[data-settitle]')).forEach(function (b) {
       b.addEventListener('click', function () {
@@ -7327,6 +9365,10 @@
 
   /* The trial says so on every screen it is in, and carries the way out. */
   function mountDemoBar() {
+    /* It is built once at boot, so a language change would leave it in the old
+       one: it is taken down and built again instead. */
+    var old = document.getElementById('demoBar');
+    if (old && old.parentNode) old.parentNode.removeChild(old);
     var bar = document.createElement('div');
     bar.className = 'demobar';
     bar.id = 'demoBar';
@@ -7436,6 +9478,9 @@
         role: doctor.role || '', admin: !!doctor.admin,
         live: !!doctor.live,
         title: doctor.title || '',
+        department: doctor.department || '',
+        colleagues: doctor.colleagues || [],
+        colleagueNames: doctor.colleagueNames || [],
         status: doctor.status || 'Active', statusNote: doctor.statusNote || '',
         anyAdmin: doctor.anyAdmin, legacy: !!doctor.legacy, at: Date.now()
       });
@@ -7604,9 +9649,33 @@
     });
   }
 
+
+  /* The three shortcuts — the bell, the language and the theme — on every
+     screen that carries a header. Home builds them into its own row; every
+     other screen gets them here, so the order and the size never drift. */
+  function mountTopActions() {
+    var bar = document.querySelector('.screen > .topbar');
+    if (!bar || bar.querySelector('.top-actions')) return;
+    var box = document.createElement('div');
+    box.className = 'top-actions';
+    box.innerHTML = languageBtn() + themeBtn() + msgBell();
+    bar.appendChild(box);
+    var lg = box.querySelector('#langToggle');
+    if (lg) lg.addEventListener('click', function () {
+      changeLanguage(I18N.lang() === 'ar' ? 'en' : 'ar', function () { go(route); }, 'langToggle', lg);
+    });
+    var th = box.querySelector('#themeToggle');
+    if (th) th.addEventListener('click', function () {
+      var dark = document.documentElement.getAttribute('data-theme') === 'dark';
+      I18N.setTheme(dark ? 'light' : 'dark');
+      go(route);
+    });
+  }
+
   function go(r) {
     var out = routeGo(r);
     syncNav();
+    mountTopActions();
     return out;
   }
   function routeGo(r) {
@@ -7618,6 +9687,7 @@
     if (r.name === 'rosters') return renderRosters();
     if (r.name === 'roster') return renderRoster(r.id);
     if (r.name === 'report') return renderReport();
+    if (r.name === 'day') return renderDayReports();
     if (r.name === 'accredit') return renderAccredit();
     if (r.name === 'packs') return renderPacks();
     if (r.name === 'admin') {
@@ -7627,6 +9697,7 @@
       }
       return renderAdmin();
     }
+    if (r.name === 'cancels') return renderCancelRequests();
     if (r.name === 'identity') return CAN_SWITCH ? renderIdentity() : renderSettings();
     if (r.name === 'connect') {
       /* Before sign-in anyone may connect: that is how a phone reaches the
