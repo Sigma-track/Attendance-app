@@ -740,6 +740,13 @@ body { display: block; background: #fff; overscroll-behavior-y: none; }
   overflow: hidden;
   margin: 0 auto;
 }
+/* Between the phone and the wide layout the column is wider than a phone and
+   narrower than the rail layout, and the sheet that rises from the bottom edge
+   follows it. */
+@media (min-width: 600px) and (max-width: 1023px) {
+  .screen { max-width: 620px; }
+  .sheetbox { max-width: 620px; }
+}
 .screen.home { background: #fff; }
 .screen.live, .screen.sheets, .screen.sheet { background: #F7F8FA; }
 
@@ -2823,6 +2830,12 @@ html[data-theme="dark"] .docscren .cactions .cbtn.primary { background: #1F4E5F;
   #app { min-height: 100dvh; }
   .screen { width: 100%; max-width: none; margin: 0; height: 100dvh; }
 
+  /* A tall window leaves a band of bare page between the last card and the
+     logo, because the logo is pushed to the foot of the screen. The column is
+     centred instead and the logo closes the content, so the empty room sits
+     evenly above and below rather than all of it in one place. */
+  .screen.home { justify-content: safe center; }
+  .home .product-foot { margin-top: calc(56 * var(--k)); }
   /* one column of cards becomes rows of cards */
   .home .lectures { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .sheets .list, .live .attendees, .now .list, .admin .list, .identity .list {

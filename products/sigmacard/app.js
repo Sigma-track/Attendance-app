@@ -294,7 +294,12 @@
   /* The layout is sized from the real client width, not 100vw, so a visible
      scrollbar can never make the app wider than the screen. */
   function fitWidth() {
-    var w = Math.min(document.documentElement.clientWidth || window.innerWidth || 390, 430);
+    /* A phone column on a tablet leaves more bare page than content either
+       side of it. Between the phone and the wide layout the column takes the
+       room it has, and everything sized from it grows with it. */
+    var vw = document.documentElement.clientWidth || window.innerWidth || 390;
+    var cap = (vw >= 600 && vw < 1024) ? 620 : 430;
+    var w = Math.min(vw, cap);
     document.documentElement.style.setProperty('--w', w + 'px');
   }
 
