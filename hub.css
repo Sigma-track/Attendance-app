@@ -70,7 +70,7 @@ img { display: block; max-width: 100%; }
 .top { padding-top: calc(24 * var(--k)); }
 .top-inner { display: flex; align-items: center; justify-content: space-between; gap: calc(16 * var(--k)); }
 
-.brand { display: inline-flex; align-items: center; }
+.brand { display: inline-flex; align-items: center; min-height: 44px; }
 .brand img { height: calc(96 * var(--k)); width: auto; }
 .brand img.lock--dark { display: none; }
 html[data-theme="dark"] .brand img.lock--light { display: none; }
@@ -82,8 +82,8 @@ html[data-theme="dark"] .brand img.lock--dark { display: block; }
   appearance: none;
   display: inline-grid;
   place-items: center;
-  min-width: calc(84 * var(--k));
-  height: calc(84 * var(--k));
+  min-width: max(calc(84 * var(--k)), 44px);
+  height: max(calc(84 * var(--k)), 44px);
   padding: 0 calc(20 * var(--k));
   border: 1px solid var(--line);
   border-radius: calc(26 * var(--k));
@@ -130,7 +130,19 @@ h1 {
 }
 
 /* ---------------------------------------------------------------- the cards */
-.cards { margin: calc(30 * var(--k)) 0 0; display: flex; flex-direction: column; gap: calc(18 * var(--k)); }
+/* Two columns, so the follow-up products can share one row. SigmaTrack, its
+   two systems and the two follow-up cards all span the full width; only the
+   last row is split. */
+.cards {
+  margin: calc(30 * var(--k)) 0 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  row-gap: calc(14 * var(--k));
+  column-gap: calc(12 * var(--k));
+}
+.cards > .card--hub,
+.cards > .card--sys:not(.card--follow) { grid-column: 1 / -1; }
+.cards > .card--hub { margin-bottom: calc(4 * var(--k)); }
 
 .card {
   display: block;
@@ -181,6 +193,24 @@ html[data-theme="dark"] .card--hub .hub-lock img.lock--dark { display: block; }
 }
 .card--sys .card-main { min-width: 0; flex: 1 1 auto; }
 
+/* SigmaCard and SigmaSpot take the full width, a little roomier than the
+   follow-up row beneath them. */
+.cards > .card--sys:not(.card--follow) { padding: calc(30 * var(--k)) calc(30 * var(--k)); }
+.cards > .card--sys:not(.card--follow) h2 { font-size: max(16px, min(calc(46 * var(--k)), 25px)); }
+
+/* The follow-up products: the same card, smaller, two of them on one row
+   under the two main cards, with the way in at the foot of each. */
+.card--follow { flex-direction: column; align-items: flex-start; gap: calc(6 * var(--k)); padding: calc(16 * var(--k)) calc(18 * var(--k)); }
+.card--follow h2 { font-size: max(13px, min(calc(32 * var(--k)), 17px)); }
+.card--follow .card-tag { font-size: max(10.5px, calc(22 * var(--k))); line-height: 1.45; }
+.card--follow .card-arrow { margin-top: auto; width: calc(26 * var(--k)); height: calc(26 * var(--k)); }
+
+/* Below the narrowest phone the two small cards stack: half of 320 is too
+   narrow for a name that has to stay readable. */
+@media (max-width: 359px) {
+  .cards { grid-template-columns: 1fr; }
+}
+
 /* A system with two pages: the same card, and one named way in for each page,
    under the title so the card keeps its shape on a phone. */
 .card--split { flex-wrap: wrap; align-items: flex-start; }
@@ -189,6 +219,7 @@ html[data-theme="dark"] .card--hub .hub-lock img.lock--dark { display: block; }
   display: inline-flex; align-items: center; gap: calc(8 * var(--k));
   padding: calc(10 * var(--k)) calc(18 * var(--k));
   border: 1px solid var(--line); border-radius: calc(999 * var(--k));
+  min-height: 44px;
   font-size: max(12px, calc(26 * var(--k))); font-weight: 700;
   color: var(--teal); text-decoration: none;
 }

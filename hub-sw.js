@@ -1,12 +1,12 @@
 /* سيجما تراك - offline shell for the page that lists the systems. Network
    first, so an update lands on the next reload and the page still opens with no
    connection. Same worker as the products', with this page's own files. */
-var CACHE = 'st-hub-v3';
+var CACHE = 'st-hub-v4';
 var SHELL = [
   "./index.html",
-  "./hub.css?v=2",
-  "./hub.js?v=5",
-  "./systems.config.js?v=4",
+  "./hub.css?v=3",
+  "./hub.js?v=6",
+  "./systems.config.js?v=5",
   "./manifest.json",
   "./brand/fonts/el-messiri.css",
   "./brand/inter.css",

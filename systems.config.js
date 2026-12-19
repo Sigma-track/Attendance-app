@@ -63,6 +63,35 @@ window.ST_SYSTEMS = {
         body: 'The doctor opens the lecture, and the student registers from his own phone inside the radius. It runs with or without a connection, and the check-ins sync as soon as the network is back. It carries the student page the check-in is taken from, and a Reports by day screen that gathers the day in one place, every time on a twelve-hour clock.',
         points: ['One student page with one button', 'Runs with no connection, with Reports by day on one screen', 'The sheet of the institution it is set up for']
       }
+    },
+    {
+      /* The follow-up products. Their pages are not written yet: the cards open
+         a place holder under the same path they will keep, so a tap lands
+         somewhere that exists and nothing is broken in the meantime. */
+      id: 'card-follow',
+      path: 'products/sigmacard-follow/',
+      follow: true,
+      ar: {
+        name: 'سيجما كارد فولو',
+        tag: 'متابعة الحضور بالكارت'
+      },
+      en: {
+        name: 'SigmaCard Follow',
+        tag: 'Attendance follow-up by card'
+      }
+    },
+    {
+      id: 'spot-follow',
+      path: 'products/sigmaspot-follow/',
+      follow: true,
+      ar: {
+        name: 'سيجما سبوت فولو',
+        tag: 'متابعة الحضور بالمكان'
+      },
+      en: {
+        name: 'SigmaSpot Follow',
+        tag: 'Attendance follow-up by place'
+      }
     }
   ]
 };

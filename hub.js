@@ -74,6 +74,14 @@
             }).join('') +
           '</span></div>';
       }
+      if (s.follow) {
+        /* The follow-up products sit under the two main cards, smaller: the
+           same card, one line of name, and the way in. */
+        return '<a class="card card--sys card--follow" href="' + s.path + '">' +
+          '<span class="card-tag">' + d.tag + '</span>' +
+          '<h2>' + d.name + '</h2>' +
+          '<span class="card-arrow">' + arrow + '</span></a>';
+      }
       return '<a class="card card--sys" href="' + s.path + '">' +
         '<span class="card-main">' +
           '<span class="card-tag">' + d.tag + '</span>' +

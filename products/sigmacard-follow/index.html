@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>سيجما كارد فولو — Sigma Track</title>
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#12181C" media="(prefers-color-scheme: dark)">
+<link rel="icon" href="../../brand/badge-192.png" type="image/png">
+<script>
+/* The theme the hub was left on, before the first paint. */
+(function () {
+  var t = null;
+  try { t = localStorage.getItem('st-hub-theme'); } catch (e) {}
+  if (t !== 'dark' && t !== 'light') {
+    t = (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) ? 'dark' : 'light';
+  }
+  document.documentElement.setAttribute('data-theme', t);
+})();
+</script>
+<link rel="stylesheet" href="../../brand/fonts/el-messiri.css">
+<link rel="stylesheet" href="../../brand/inter.css">
+<link rel="stylesheet" href="../../hub.css?v=3">
+</head>
+<body>
+
+<header class="top">
+  <div class="wrap top-inner">
+    <a class="brand" href="../../" aria-label="سيجما تراك">
+      <img class="lock--light" src="../../brand/lockup-light.png" alt="سيجما تراك" width="1339" height="417" decoding="async">
+      <img class="lock--dark" src="../../brand/lockup-dark.png" alt="" aria-hidden="true" width="1339" height="417" decoding="async">
+    </a>
+  </div>
+</header>
+
+<main>
+  <div class="wrap">
+    <p class="eyebrow">سيجما تراك</p>
+    <h1>سيجما كارد فولو</h1>
+    <p class="lead">هذه الصفحة لم تُكتب بعد. سيجما كارد فولو منتج متابعة يقوم على تسجيل سيجما كارد نفسه: نفس الشيت ونفس المؤسسة، ويُفتح من هنا حين تُكتب صفحته.</p>
+    <div class="cards" style="display:block">
+      <a class="card card--sys" href="../../">
+        <span class="card-main">
+          <span class="card-tag">رجوع</span>
+          <h2>الأنظمة</h2>
+        </span>
+        <span class="card-arrow"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+      </a>
+    </div>
+  </div>
+</main>
+
+<footer class="foot">
+  <div class="wrap"><p>هذه صفحة مؤقتة: المنتج لم تُكتب صفحته بعد، والرابط هنا هو مكانه الذي سيأخذه.</p></div>
+</footer>
+
+</body>
+</html>
