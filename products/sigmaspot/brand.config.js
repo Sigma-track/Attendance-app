@@ -37,7 +37,7 @@ window.BRAND = {
       uniLogo: '',
       uniLogoDark: '',
       cloud: {
-        exec: 'https://sigmaspot-preview.sigmatrack.workers.dev/exec',
+        exec: 'https://script.google.com/macros/s/AKfycbxWwTs4qIm3aTNJAuif2cYAjAfFu24j9af83rEAFohhL2IxlX-45Ct4DchayIt4FQQzBw/exec',
         /* Where the app goes if that server does not answer at all: the
            deployment this build used before, kept as a way back rather than a
            way forward. A refusal (a wrong key, a refused write) is never
@@ -54,7 +54,7 @@ window.BRAND = {
     version: 'V.01'
   },
   cloud: {
-    exec: 'https://sigmaspot-preview.sigmatrack.workers.dev/exec',
+    exec: 'https://script.google.com/macros/s/AKfycbxWwTs4qIm3aTNJAuif2cYAjAfFu24j9af83rEAFohhL2IxlX-45Ct4DchayIt4FQQzBw/exec',
     fallback: 'https://script.google.com/macros/s/AKfycbxWwTs4qIm3aTNJAuif2cYAjAfFu24j9af83rEAFohhL2IxlX-45Ct4DchayIt4FQQzBw/exec',
     key: ''
   },
@@ -91,7 +91,7 @@ window.STUDENT_BRAND = {
   badgeDark: '../assets/sigmatrack-badge-dark.png',
   crest: '',
   crestDark: '',
-  api: 'https://sigmaspot-preview.sigmatrack.workers.dev/exec',
+  api: 'https://script.google.com/macros/s/AKfycbxWwTs4qIm3aTNJAuif2cYAjAfFu24j9af83rEAFohhL2IxlX-45Ct4DchayIt4FQQzBw/exec',
   /* The same way back for the student's page. */
   apiFallback: 'https://script.google.com/macros/s/AKfycbxWwTs4qIm3aTNJAuif2cYAjAfFu24j9af83rEAFohhL2IxlX-45Ct4DchayIt4FQQzBw/exec',
   cache: 'attendance-sigmaspot'
